@@ -79,6 +79,7 @@
     "vue3-print-nb": "^0.1.4",
     "vue3-signature": "^0.2.4",
     "vuedraggable": "^4.1.0",
+    "wangeditor": "^4.7.15",
     "web-storage-cache": "^1.1.1",
     "xml-js": "^1.6.11"
   },

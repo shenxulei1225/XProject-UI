@@ -158,6 +158,7 @@ import * as authUtil from '@/utils/auth'
 import { usePermissionStore } from '@/store/modules/permission'
 import * as LoginApi from '@/api/login'
 import { LoginStateEnum, useFormValid, useLoginState } from './useLogin'
+import { log } from 'console'
 
 defineOptions({ name: 'LoginForm' })
 
@@ -250,7 +251,8 @@ const loading = ref() // ElLoading.service 返回的实例
 const handleLogin = async (params: any) => {
   loginLoading.value = true
   try {
-    await getTenantId()
+   await getTenantId()
+   
     const data = await validForm()
     if (!data) {
       return
@@ -272,6 +274,8 @@ const handleLogin = async (params: any) => {
       authUtil.removeLoginForm()
     }
     authUtil.setToken(res)
+    console.log(".redirect.value",redirect.value);
+    
     if (!redirect.value) {
       redirect.value = '/'
     }
