@@ -1,6 +1,13 @@
 <template>
     <div class="tree-step-container">
-      <el-button type="danger" plain style="margin-bottom: 20px;" size="small" @click="addRootStep">新增根步骤</el-button>
+
+        <div class="treeHeader">
+            <div class="treeTitle">
+                
+            </div>
+            <el-button type="danger" plain class='addBtn' size="small" @click="addRootStep">新增根步骤</el-button>
+        </div>
+        
         <StepItem :data="treeData" @edit-step="editStep" @fillIn="fillIn" @delete-step="deleteStep" @add-step="addStep"/>
 
         <div v-if="showEditDialog" class="edit-dialog-overlay" @click.self="closeEditDialog">
@@ -48,6 +55,8 @@
 import { ref, reactive, defineProps, defineEmits, defineOptions } from 'vue';
 import StepItem from './StepItem.vue';
 import FillInPage from './fillInPage.vue';
+
+// const props = defineProps(['treeData'])
 
 const radio1 = ref(1)
 const treeData = ref([
@@ -268,6 +277,11 @@ const deleteNodeFromTree = (nodes, nodeId) => {
 <style lang="scss" scoped>
 .tree-step-container {
     padding: 20px;
+    .addBtn{
+        // 右对齐
+        // text-align: right;
+        margin-bottom: 20px;
+    }
 }
 
 .edit-dialog-overlay,

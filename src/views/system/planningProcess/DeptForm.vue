@@ -56,7 +56,7 @@
           {{ item.name }}
         </div>
         <div class="tableBody">
-          <TreeStep /> 
+          <TreeStep  /> 
         </div>
         </div>
         
@@ -238,13 +238,13 @@ const getTree = async () => {
   display: flex;
   .tableBox{
       min-width: 300px;
-    .tableHeader{
-     width: 100%;
-     border: 1px solid #ebeef5;
-     font-size: 16px;
-     text-align: center;
-     padding: 5px 0;
-    }
+    // .tableHeader{
+    //  width: 100%;
+    //  border: 1px solid #ebeef5;
+    //  font-size: 16px;
+    //  text-align: center;
+    //  padding: 5px 0;
+    // }
     .tableBody{
       width: 100%;
      height: 400px;
