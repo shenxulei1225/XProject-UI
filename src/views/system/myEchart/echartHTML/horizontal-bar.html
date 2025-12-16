@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="height: 100%; margin: 0">
+  <div id="container" style="height: 100%"></div>
+
+  
+  <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  
+  <script type="text/javascript">
+    var dom = document.getElementById('container');
+    var myChart = echarts.init(dom, null, {
+      renderer: 'canvas',
+      useDirtyRect: false
+    });
+    var app = {};
+    
+    var option;
+
+    var usageData = [
+      { name: "电力电缆", value: 23 },
+      { name: "信息管线", value: 13 },
+      { name: "市政给水管", value: 14 },
+      { name: "通信光缆", value: 18 },
+      { name: "燃气管道", value: 12 },
+      { name: "雨水管线", value: 9 },
+      { name: "热力管道", value: 11 }
+    ];
+
+    var totalUsage = 35;
+
+    var maxUsage = Math.max.apply(null, usageData.map(function(d) { return d.value; }));
+
+    // 计算响应式尺寸
+    var getResponsiveSize = function(baseSize) {
+      var baseWidth = 1920;
+      var currentWidth = window.innerWidth;
+      return Math.round((baseSize * currentWidth) / baseWidth);
+    };
+
+    var fontSize = getResponsiveSize(40);
+
+    option = {
+      grid: { 
+        left: getResponsiveSize(40), 
+        right: getResponsiveSize(120), 
+        top: getResponsiveSize(10), 
+        bottom: getResponsiveSize(10), 
+        containLabel: true 
+      },
+      xAxis: {
+        type: "value",
+        max: maxUsage,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false }
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: usageData.map(function(d) { return d.name; }),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: "#a8a7a6", fontSize: fontSize }
+      },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        textStyle: { fontSize: fontSize },
+        formatter: function(params) {
+          var item = params[0];
+          return item.name + ': ' + item.value + '%';
+        }
+      },
+      series: [
+        {
+          type: "bar",
+          data: usageData.map(function(d) { return d.value; }),
+          barWidth: getResponsiveSize(30),
+          barCategoryGap: "3%",
+          barGap: "2%",
+          itemStyle: {
+            borderRadius: [0, 10, 10, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+              { offset: 0, color: "rgba(56, 203, 165, 0)" },
+              { offset: 0.2, color: "rgba(104, 243, 200, 0.18)" },
+              { offset: 1, color: "rgba(56, 203, 165, 1)" }
+            ])
+          },
+          label: { show: false }
+        },
+        {
+          type: "bar",
+          data: usageData.map(function() { return 100; }),
+          barWidth: getResponsiveSize(16),
+          barCategoryGap: "3%",
+          barGap: "-100%",
+          itemStyle: { color: "transparent" },
+          label: {
+            show: true,
+            position: "right",
+            formatter: function(params) {
+              return usageData[params.dataIndex].value + '%';
+            },
+            color: "#E5E7EB",
+            fontSize: fontSize
+          },
+          // z: 10
+        }
+      ]
+    };
+
+    if (option && typeof option === 'object') {
+      myChart.setOption(option);
+    }
+
+    window.addEventListener('resize', function() {
+      myChart.setOption(option);
+      myChart.resize();
+    });
+  </script>
+</body>
+</html>
+

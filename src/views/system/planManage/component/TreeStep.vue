@@ -23,14 +23,31 @@
                     <el-form-item label="标题" prop="title" required >
                         <el-input v-model="editingStep.title" type="text" placeholder="请输入步骤标题" />
                     </el-form-item>
-                    <el-form-item label="时限" prop="time" required >
-                        <el-input-number v-model="editingStep.time" :min="1" :max="60" placeholder="请输入" />
-                        <el-radio-group v-model="radio1">
-                            <el-radio :value="1" size="large">分钟</el-radio>
-                            <el-radio :value="2" size="large">小时</el-radio>
-                            <el-radio :value="3" size="large">天</el-radio>
-                        </el-radio-group>
-                    </el-form-item>
+                <el-form-item label="时限" prop="time" required >
+                    <el-input-number v-model="editingStep.time" :min="1" :max="60" placeholder="请输入" />
+                    <el-radio-group v-model="radio1">
+                        <el-radio :value="1" size="large">分钟</el-radio>
+                        <el-radio :value="2" size="large">小时</el-radio>
+                        <el-radio :value="3" size="large">天</el-radio>
+                    </el-radio-group>
+                </el-form-item>
+                <el-form-item label="阶段" prop="stepStage">
+                    <el-input v-model="editingStep.stepStage" type="text" placeholder="请输入步骤阶段" />
+                </el-form-item>
+                <el-form-item label="责任角色" prop="responsibleRole">
+                    <el-input v-model="editingStep.responsibleRole" type="text" placeholder="请输入责任角色" />
+                </el-form-item>
+                <el-form-item label="计划开始" prop="plannedStartTime">
+                    <el-date-picker
+                      v-model="editingStep.plannedStartTime"
+                      type="datetime"
+                      placeholder="选择计划开始时间"
+                      style="width: 100%;"
+                    />
+                </el-form-item>
+                <el-form-item label="调度开始(秒)" prop="scheduledStartTime">
+                    <el-input-number v-model="editingStep.scheduledStartTime" :min="0" placeholder="请输入调度起始秒数" />
+                </el-form-item>
                     <!-- <el-form-item label="信息填报" prop="title" required >
                         <el-select v-model="editingStep.report" placeholder="请选择"  style="width: 80%;">
                             <template v-for="item in tableData" :key="item.title" >
@@ -78,6 +95,7 @@ import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
 import expandRightIcon from '@/assets/imgs/expand-right-icon.svg'
 import {tableData} from '@/components/FormConfig/data.js'
+import { createStep, updateStep, deleteStep as deleteStepApi } from '@/api/emergency/step'
 const props  = defineProps({
     treeData: {
         type: Object,
@@ -93,6 +111,14 @@ const props  = defineProps({
     isEditMode:{
         type: Boolean,
         default: false
+    },
+    planId: {
+      type: [Number, String],
+      default: undefined
+    },
+    planLevel: {
+      type: [String, Number],
+      default: undefined
     }
 })
 // 定义 emits
@@ -167,6 +193,10 @@ const updateNodeConfigFields = (nodes, nodeId, configFields) => {
 };
 // 新增：添加根步骤的方法
 const addRootStep = () => {
+  if (!props.planId) {
+    ElMessage.warning('请先创建并保存预案后再添加步骤');
+    return;
+  }
   console.log('新增根步骤');
   isAddingChild.value = false;
   isAddingRoot.value = true; // 正在添加根节点
@@ -175,6 +205,11 @@ const addRootStep = () => {
   editingStep.value = {
     id: '', // 新增节点没有ID
     title: '',
+    parentId: props.planId,
+    stepStage: '',
+    responsibleRole: '',
+    plannedStartTime: '',
+    scheduledStartTime: 0,
     description: '',
     time: 1,
     status: 'pending',
@@ -199,7 +234,8 @@ const deleteResLevel = () => {
 // 编辑步骤
 const editStep = (item) => {
     console.log('编辑步骤:', item);
-    editingStep.value = { ...item }; 
+    const parentId = findParentId(props.treeData.data || [], item.id, props.planId);
+    editingStep.value = { ...item, parentId }; 
     showEditDialog.value = true;
 };
 // 填报功能（测试组件用）
@@ -223,6 +259,10 @@ const deleteStep = (item) => {
 
 // 新增步骤
 const addStep = (item) => {
+    if (!props.planId) {
+      ElMessage.warning('请先创建并保存预案后再添加步骤');
+      return;
+    }
     console.log('新增子步骤:', item);
     isAddingChild.value = true;
     isAddingRoot.value = false; // 不是添加根节点
@@ -230,6 +270,11 @@ const addStep = (item) => {
     editingStep.value = {
         id: '', // 新增节点没有ID
         title: '',
+        parentId: item.id,
+        stepStage: '',
+        responsibleRole: '',
+        plannedStartTime: '',
+        scheduledStartTime: 0,
         description: '',
         time:1,
         status: 'pending',
@@ -253,59 +298,111 @@ const closeDeleteConfirm = () => {
 };
 
 // 保存步骤
-const saveStep = () => {
-  if (isAddingRoot.value) {
-    // 添加根节点
-    const newId = 'node-' + Date.now();
-    const newNode = {
-      ...editingStep.value,
-      id: newId
-    };
-    let obj = {
-        data:[...props.treeData.data, newNode],
-        index: props.index
-    }
-     emit('update-tree-data', obj);
-  } else if (isAddingChild.value) {
-   // 添加子节点
-    const newData = JSON.parse(JSON.stringify(props.treeData.data));
-    const parentNode = findNodeById(newData, parentStep.value.id);
-    
-    if (parentNode) {
-      if (!parentNode.children) {
-        parentNode.children = [];
-      }
-      
-      const newId = 'node-' + Date.now();
+const buildStepPayload = (parentId, stepOrder) => {
+  return {
+    planId: props.planId,
+    planLevel: props.planLevel || props.treeData?.value,
+    parentId,
+    stepOrder,
+    stepTitle: editingStep.value.title,
+    stepStage: editingStep.value.stepStage || '',
+    stepDescription: editingStep.value.description,
+    scheduledStartTime: editingStep.value.scheduledStartTime || 0,
+    responsiblePostId: editingStep.value.responsiblePostId || null,
+    responsibleDeptId: editingStep.value.responsibleDeptId || null,
+    responsibleUserId: editingStep.value.responsibleUserId || null,
+    name: editingStep.value.title || editingStep.value.name,
+    plannedStartTime: editingStep.value.plannedStartTime || '',
+    responsibleRole: editingStep.value.responsibleRole || '',
+    resources: editingStep.value.resources || '[]',
+    contacts: editingStep.value.contacts || '[]'
+  }
+}
+
+const insertAndSort = (list, node) => {
+  const arr = list || [];
+  arr.push(node);
+  arr.sort((a, b) => (a.stepOrder || 0) - (b.stepOrder || 0));
+  return arr;
+};
+
+const saveStep = async () => {
+  if (!props.planId) {
+    ElMessage.warning('请先创建并保存预案后再添加步骤');
+    return;
+  }
+  if (!editingStep.value.title) {
+    ElMessage.warning('请填写步骤标题');
+    return;
+  }
+  try {
+    if (isAddingRoot.value) {
+      const stepOrder = (props.treeData.data?.length || 0) + 1;
+      const payload = buildStepPayload(props.planId, stepOrder);
+      const res = await createStep(payload);
+      const newId = res?.data?.id || res?.data || ('node-' + Date.now());
       const newNode = {
         ...editingStep.value,
-        id: newId
+        id: newId,
+        title: payload.stepTitle,
+        description: payload.stepDescription,
+        stepOrder,
+        level: 1,
+        children: []
       };
+      const newData = insertAndSort([...(props.treeData.data || [])], newNode);
+      emit('update-tree-data', { data: newData, index: props.index });
+      ElMessage.success('新增步骤成功');
+    } else if (isAddingChild.value) {
+      // 添加子节点
+      const newData = JSON.parse(JSON.stringify(props.treeData.data || []));
+      const parentNode = findNodeById(newData, parentStep.value.id);
       
-      parentNode.children.push(newNode);
-
-      let obj = {
-        data: newData,
-        index: props.index
+      if (parentNode) {
+        if (!parentNode.children) {
+          parentNode.children = [];
+        }
+        const stepOrder = (parentNode.children.length || 0) + 1;
+        const payload = buildStepPayload(parentNode.id, stepOrder);
+        const res = await createStep(payload);
+        const newId = res?.data?.id || res?.data || ('node-' + Date.now());
+        const newNode = {
+          ...editingStep.value,
+          id: newId,
+          title: payload.stepTitle,
+          description: payload.stepDescription,
+          stepOrder,
+          level: parentNode.level + 1,
+          children: []
+        };
+        parentNode.children = insertAndSort(parentNode.children, newNode);
+  
+        emit('update-tree-data', { data: newData, index: props.index });
+        ElMessage.success('新增步骤成功');
+      }
+    } else {
+     // 更新现有节点
+      const newData = JSON.parse(JSON.stringify(props.treeData.data || []));
+      const stepOrder = editingStep.value.stepOrder || 1;
+      const payload = {
+        ...buildStepPayload(editingStep.value.parentId, stepOrder),
+        id: editingStep.value.id
+      };
+      await updateStep(payload);
+      updateNodeInTree(newData, { ...editingStep.value });
+      emit('update-tree-data', { data: newData, index: props.index });
+      ElMessage.success('更新步骤成功');
     }
-     emit('update-tree-data', obj);
-    }
-  } else {
-   // 更新现有节点
-    const newData = JSON.parse(JSON.stringify(props.treeData.data));
-    updateNodeInTree(newData, editingStep.value);
-     let obj = {
-        data: newData,
-        index: props.index
-    }
-     emit('update-tree-data', obj);
+  } catch (error) {
+    console.error('保存步骤失败', error);
+    ElMessage.error('操作失败，请稍后重试');
+  } finally {
+    // 重置状态
+    closeEditDialog();
+    isAddingChild.value = false;
+    isAddingRoot.value = false;
+    parentStep.value = null;
   }
-
-  // 重置状态
-  closeEditDialog();
-  isAddingChild.value = false;
-  isAddingRoot.value = false;
-  parentStep.value = null;
 };
 
 // 确认删除步骤
@@ -333,11 +430,25 @@ const findNodeById = (nodes, nodeId) => {
   }
   return null;
 };
+// 查找父节点ID，用于更新接口
+const findParentId = (nodes, nodeId, parentId) => {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (node.id === nodeId) {
+      return parentId;
+    }
+    if (node.children && node.children.length > 0) {
+      const found = findParentId(node.children, nodeId, node.id);
+      if (found) return found;
+    }
+  }
+  return parentId;
+};
 // 在树中更新节点
 const updateNodeInTree = (nodes, updatedNode) => {
     for (let i = 0; i < nodes.length; i++) {
         if (nodes[i].id === updatedNode.id) {
-            nodes[i] = { ...updatedNode };
+            nodes[i] = { ...updatedNode, children: updatedNode.children || [] };
             return true;
         }
 

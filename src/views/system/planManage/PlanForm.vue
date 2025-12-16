@@ -114,6 +114,8 @@
                 :index="resIndex"
                 :isActive="activeTree===resIndex"
                 :isEditMode="isEditMode"
+                :plan-id="planId"
+                :plan-level="item?.value"
                 @update-tree-data="updateTreeData"
                 @change-active="handleChangeActive"
               />  
@@ -179,235 +181,6 @@ const formRules = reactive<FormRules>({
 const formRef = ref() // 表单 Ref
 
 const resLevelList = ref<any>([
-  { name: '一级响应', value: 1,data:[
-    {
-        id: 'node-1',
-        title: '召集会议',
-        description: '详情信息',
-        time:10,
-        status: 'pending',
-        level: 1,
-        // resLevel:1,
-        configFields:{
-    title: "应急响应结束评估表",
-    submitText: "提交",
-    cancelText: "取消",
-    width: "600px",
-    fields: [
-      {
-        id: "field_5001",
-        label: "事件最终等级",
-        fieldName: "finalLevel",
-        type: "radio",
-        span: 24,
-        required: true,
-        options: [
-          { label: "一般", value: "general" },
-          { label: "较大", value: "significant" },
-          { label: "重大", value: "major" },
-          { label: "特别重大", value: "extreme" }
-        ],
-        defaultValue: "general"
-      },
-      {
-        id: "field_5002",
-        label: "人员伤亡情况",
-        fieldName: "casualties",
-        type: "textarea",
-        span: 24,
-        required: true,
-        placeholder: "请说明人员伤亡及救治情况",
-        defaultValue: ""
-      },
-      {
-        id: "field_5003",
-        label: "财产损失评估",
-        fieldName: "propertyLoss",
-        type: "textarea",
-        span: 24,
-        required: false,
-        placeholder: "请说明财产损失情况",
-        defaultValue: ""
-      },
-      {
-        id: "field_5004",
-        label: "经验总结",
-        fieldName: "summary",
-        type: "textarea",
-        span: 24,
-        required: true,
-        placeholder: "请总结本次应急响应的经验教训",
-        defaultValue: ""
-      }
-    ]
-  },
-        children: [
-            {
-                id: 'node-1.1',
-                title: '确定应急响应等级',
-                description: '根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级，纲举而目张。“党的十八大以来，我们把网络生态治理摆在重要位置，不断壮大网上主流价值、主流舆论、主流文化，有效打击遏制网络乱象，网络生态总体向上向好。实践，认识，再实践，再认识。端详中国特色治网之道，有战略判断，也凝练出一套行之有效的方法论：“坚持党的领导、坚持人民至上、坚持守正创新、坚持法治护航、坚持系统观念”。习近平总书记鲜明指出，“要健全网络生态治理长效机制，着力提升治理的前瞻性、精准性、系统性、协同性”。',
-                // description: '根据国家PMB-4.11-W54突发事件总体应急预案确',
-                time:20,
-                status: 'pending',
-                level: 2,
-                configFields:{
-    title: "应急人员派遣表",
-    submitText: "提交",
-    cancelText: "取消",
-    width: "600px",
-    fields: [
-      {
-        id: "field_4001",
-        label: "派遣队伍类型",
-        fieldName: "teamType",
-        type: "select",
-        span: 12,
-        required: true,
-        options: [
-          { label: "医疗救护队", value: "medicalTeam" },
-          { label: "消防救援队", value: "fireRescueTeam" },
-          { label: "工程抢险队", value: "engineeringTeam" },
-          { label: "治安维护队", value: "securityTeam" },
-          { label: "专家咨询组", value: "expertGroup" }
-        ],
-        defaultValue: "medicalTeam"
-      },
-      {
-        id: "field_4002",
-        label: "派遣人数",
-        fieldName: "personnelCount",
-        type: "input",
-        span: 12,
-        required: true,
-        placeholder: "请输入派遣人数",
-        defaultValue: ""
-      },
-      {
-        id: "field_4003",
-        label: "带队负责人",
-        fieldName: "leader",
-        type: "input",
-        span: 12,
-        required: true,
-        placeholder: "请输入带队负责人姓名",
-        defaultValue: ""
-      },
-      {
-        id: "field_4004",
-        label: "联系方式",
-        fieldName: "contact",
-        type: "input",
-        span: 12,
-        required: true,
-        placeholder: "请输入负责人联系电话",
-        defaultValue: ""
-      }
-    ]
-  },
-                children: []
-            },
-            {
-                id: 'node-1.2',
-                title: '准备应急器材',
-                description: '器材清单XXXXXXXXXXXXXXXXXXXX',
-                time:20,
-                status: 'pending',
-                level: 2,
-                children: [
-                    {
-                        id: 'node-1.2.1',
-                        title: '召回休假人员',
-                        description: '详情信息',
-                        time:30,
-                        status: 'pending',
-                        level: 3,
-                        children: []
-                    }
-                ]
-            }
-        ]
-    },
-    {
-        id: 'node-2',
-        title: '现场核实',
-        description: '现场核实情况准确性，确定人员伤亡、财务损失情况',
-        time:60,
-        status: 'pending',
-        level: 1,
-        children: []
-    },
-    {
-        id: 'node-3',
-        title: '上报上级主管部门',
-        description: '主管部门负责人XXXX',
-        time:60,
-        status: 'pending',
-        level: 1,
-        children: []
-    },
-] },
-  { name: '二级响应', value: 2,data:[
-    {
-        id: 'node-1',
-        title: '召集会议',
-        description: '详情信息',
-        time:10,
-        status: 'pending',
-        level: 1,
-        // resLevel:1,
-        children: [
-            {
-                id: 'node-1.1',
-                title: '确定应急响应等级',
-                description: '根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级根据国家PMB-4.11-W54突发事件总体应急预案确定应急响应等级，纲举而目张。“党的十八大以来，我们把网络生态治理摆在重要位置，不断壮大网上主流价值、主流舆论、主流文化，有效打击遏制网络乱象，网络生态总体向上向好。实践，认识，再实践，再认识。端详中国特色治网之道，有战略判断，也凝练出一套行之有效的方法论：“坚持党的领导、坚持人民至上、坚持守正创新、坚持法治护航、坚持系统观念”。习近平总书记鲜明指出，“要健全网络生态治理长效机制，着力提升治理的前瞻性、精准性、系统性、协同性”。',
-                // description: '根据国家PMB-4.11-W54突发事件总体应急预案确',
-                
-                time:20,
-                status: 'pending',
-                level: 2,
-                children: []
-            },
-            {
-                id: 'node-1.2',
-                title: '准备应急器材',
-                description: '器材清单XXXXXXXXXXXXXXXXXXXX',
-                time:20,
-                status: 'pending',
-                level: 2,
-                children: [
-                    {
-                        id: 'node-4',
-                        title: '召回休假人员',
-                        description: '详情信息',
-                        time:30,
-                        status: 'pending',
-                        level: 3,
-                        children: []
-                    }
-                ]
-            }
-        ]
-    },
-    {
-        id: 'node-2',
-        title: '现场核实',
-        description: '现场核实情况准确性，确定人员伤亡、财务损失情况',
-        time:60,
-        status: 'pending',
-        level: 1,
-        children: []
-    },
-    {
-        id: 'node-3',
-        title: '上报上级主管部门',
-        description: '主管部门负责人XXXX',
-        time:60,
-        status: 'pending',
-        level: 1,
-        children: []
-    },
-] },
-  { name: '三级响应', value: 3,data:[]}
 ])
 
 const updateTreeData = (payload: { index: number, data: any[] }) => {
@@ -420,6 +193,7 @@ const updateTreeData = (payload: { index: number, data: any[] }) => {
 
 const activeTree = ref(0)
 const treeStepRef = ref()
+
 const isEditMode = ref(false) // 编辑模式状态
 
 // 切换编辑模式
@@ -548,8 +322,8 @@ const open = async (type: string, id?: number) => {
     formLoading.value = true
     try {
       // TODO: 如果有获取单个预案的接口，在这里调用
-      // const data = await PlanApi.getPlan(id)
-      // formData.value = data
+      const data = await PlanApi.getPlanById({ id })
+      formData.value = data
       planId.value = id
       currentStep.value = 1 // 修改时直接进入流程信息
     } catch (error) {

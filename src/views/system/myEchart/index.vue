@@ -1,6 +1,11 @@
 <template>
   <div class="container">
-    <el-row :gutter="20" >
+    <el-row >
+      <el-col :span="16">
+        <iframe :src="proportionSrc" frameborder="0"></iframe>
+      </el-col>
+    </el-row>
+    <!-- <el-row :gutter="20" >
       <el-col :span="12">
         <Circular />
       </el-col>
@@ -13,16 +18,13 @@
       <el-col :span="12" class="row-space">
         <HorizontalBarV2 />
       </el-col>
-    </el-row>
+    </el-row> -->
   </div>
 </template>
 <script setup>
 
-import Circular from './Circular.vue'
-import HorizontalBar from './HorizontalBar.vue'
-import HorizontalBarV2 from './HorizontalBarV2.vue'
-import Proportion from './Proportion.vue'
-
+const proportionSrc = new URL('./echartHTML/proportion.html', import.meta.url).href
+// const proportionSrc = new URL('./proportionV22.html', import.meta.url).href
 
 </script>
 
@@ -36,6 +38,16 @@ import Proportion from './Proportion.vue'
     width: 100%;
     height: 100vh;
     padding: 10px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart-iframe {
+    /* flex: 1;
+    width: 100%;
+    border: none;
+    background: transparent; */
+    background-color: rgba(0, 0, 0, 0.5);
   }
 
   .row-space {

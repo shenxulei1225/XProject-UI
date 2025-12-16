@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="height: 100%; margin: 0">
+  <div id="container" style="height: 100%"></div>
+
+  
+  <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  
+
+  <script type="text/javascript">
+    var dom = document.getElementById('container');
+    var myChart = echarts.init(dom, null, {
+      renderer: 'canvas',
+      useDirtyRect: false
+    });
+    var app = {};
+    
+    var option;
+
+    var deviceData = [
+      { name: "离线设备1", value: 9 },
+      { name: "离线设备2", value: 12 },
+      { name: "离线设备3", value: 35 },
+      { name: "离线设备4", value: 42 }
+    ];
+
+    var colors = ["#455687", "#3D5DA8", "#4A70D4", "#5081FF"];
+
+    // 计算响应式字体大小
+    var getResponsiveSize = function(baseSize) {
+      var baseWidth = 1920;
+      var currentWidth = window.innerWidth;
+      return Math.round((baseSize * currentWidth) / baseWidth);
+    };
+
+    var fontSize = getResponsiveSize(60);
+    var dotSize = getResponsiveSize(6);
+
+    option = {
+      tooltip: {
+        trigger: "item",
+        formatter: "{b}: {c} ({d}%)",
+        textStyle: { fontSize: fontSize }
+      },
+      series: [
+        {
+          name: "离线设备",
+          type: "pie",
+          radius: ["55%", "70%"],
+          center: ["50%", "50%"],
+          padAngle: 2,
+          avoidLabelOverlap: false,
+          label: {
+            show: true,
+            position: "outside",
+            distance: getResponsiveSize(16),
+            formatter: function(params) {
+              return [
+                "{name|" + params.name + "}",
+                "{value|" + params.value + "}"
+              ].join("\n");
+              
+            },
+            color: "#E4E3E3",
+            fontSize: fontSize,
+            rich: {
+              value: {
+                color: "#fff",
+                // color: "red",
+                fontSize: getResponsiveSize(75),
+                align: "left",
+                padding: [getResponsiveSize(16),0, 0, 0, ]
+              }
+            }
+          },
+          labelLine: {
+            length: getResponsiveSize(46),
+            length2: getResponsiveSize(42),
+            lineStyle: { color: "#5081FF" }
+          },
+          data: deviceData.map(function(item, idx) {
+            return {
+              name: item.name,
+              value: item.value,
+              itemStyle: { color: colors[idx % colors.length] }
+            };
+          })
+        }
+      ]
+    };
+
+    if (option && typeof option === 'object') {
+      myChart.setOption(option);
+    }
+
+    window.addEventListener('resize', function() {
+      fontSize = getResponsiveSize(26);
+      option.tooltip.textStyle.fontSize = fontSize;
+      option.series[0].label.fontSize = fontSize;
+      option.series[0].label.distance = getResponsiveSize(16);
+      option.series[0].labelLine.length = getResponsiveSize(46);
+      option.series[0].labelLine.length2 = getResponsiveSize(22);
+      myChart.setOption(option);
+      myChart.resize();
+    });
+  </script>
+</body>
+</html>
+

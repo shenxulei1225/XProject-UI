@@ -16,12 +16,15 @@
       @add="handleAdd"
     >
       <template #status="{ row }">
-        <el-tag :type="row.status === '1' || row.status === '启用' ? 'success' : 'info'">
-          {{ row.status === '1' || row.status === '启用' ? '启用' : '禁用' }}
+        <el-tag :type="row.status === '0' || row.status === '启用' ? 'success' : 'info'">
+          {{ statusOptions.find((item) => item.value == row.status)?.label }}
         </el-tag>
       </template>
       <template #createTime="{ row }">
         {{ formatCreateTime(row.createTime) }}
+      </template>
+      <template #planType="{ row }">
+        {{ planTypeOptions.find((item) => item.value == row.planType)?.label }}
       </template>
       <template #action="{ row }">
         <el-button
@@ -53,7 +56,7 @@ import * as PlanApi from '@/api/emergency/plan'
 import PlanForm from './PlanForm.vue'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
-
+import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 
 
 const message = useMessage() // 消息弹窗
@@ -71,6 +74,15 @@ const queryParams = reactive({
   planLevel: undefined,
   status: undefined
 })
+
+const planTypeOptions = ref([
+  { label: '自然灾害', value: 1 },
+  { label: '违章事故', value: 2 },
+  { label: '安全隐患', value: 3 },
+  { label: '偷窃', value: 4 }
+])
+
+const statusOptions = ref(getIntDictOptions(DICT_TYPE.START_STOP_STATUS))  
 
 // ProTable 列配置
 const columns = ref<ProColumn[]>([
@@ -97,21 +109,16 @@ const columns = ref<ProColumn[]>([
     search: true,
     searchType: 'select',
     placeholder: '请选择预案类型',
-    options: [
-      { label: '自然灾害', value: '自然灾害' },
-      { label: '违章事故', value: '违章事故' },
-      { label: '安全隐患', value: '安全隐患' },
-      { label: '偷窃', value: '偷窃' }
-    ]
+    options: planTypeOptions.value
   },
-  {
-    prop: 'planLevel',
-    label: '预案级别',
-    minWidth: 100,
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择预案级别'
-  },
+  // {
+  //   prop: 'planLevel',
+  //   label: '预案级别',
+  //   minWidth: 100,
+  //   search: true,
+  //   searchType: 'select',
+  //   placeholder: '请选择预案级别'
+  // },
   {
     prop: 'status',
     label: '状态',
@@ -120,10 +127,7 @@ const columns = ref<ProColumn[]>([
     // search: true,
     searchType: 'select',
     placeholder: '请选择状态',
-    options: [
-      { label: '启用', value: '1' },
-      { label: '禁用', value: '0' }
-    ]
+    options: statusOptions.value
   },
   {
     prop: 'createTime',

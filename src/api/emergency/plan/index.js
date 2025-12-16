@@ -1,7 +1,7 @@
 import request from '@/config/axios'
 
 // 查询预案列表
-export const getPlanList = (params) => {
+export const getPlanById = (params) => {
   return request.get({ url: '/emergency/plan/get', params })
 }
 
