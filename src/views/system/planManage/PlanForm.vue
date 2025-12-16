@@ -27,11 +27,15 @@
         style="padding: 20px;"
       >
         <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="预案编号" prop="planNo" required>
-              <el-input v-model="formData.planNo" placeholder="请输入预案编号" />
+          <!-- <el-col :span="12">
+            <el-form-item label="预案编号" prop="planNo" disabled required>
+              <el-input
+                v-model="formData.planNo"
+                placeholder="系统自动生成"
+                readonly
+              />
             </el-form-item>
-          </el-col>
+          </el-col> -->
           <el-col :span="12">
             <el-form-item label="预案名称" prop="planName" required>
               <el-input v-model="formData.planName" placeholder="请输入预案名称" />
@@ -48,15 +52,12 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <!-- <el-col :span="12">
-            <el-form-item label="预案级别" prop="planLevel" required>
-              <el-select v-model="formData.planLevel" clearable placeholder="请选择预案级别" style="width: 100%">
-                <el-option label="一级" value="一级"/>
-                <el-option label="二级" value="二级"/>
-                <el-option label="三级" value="三级"/>
-              </el-select>
+          <el-col :span="12">
+            <el-form-item label="响应级别" prop="planLevels" required>
+              <!-- 整数输入 -->
+              <el-input-number v-model="formData.planLevels" :min="1" :max="5" :step="1" placeholder="请输入响应级别" style="width: 100%"/>
             </el-form-item>
-          </el-col> -->
+          </el-col>
 
           <el-col :span="12">
             <el-form-item label="状态" prop="status" required>
@@ -145,6 +146,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { FormRules, ElMessageBox } from 'element-plus'
 import { DocumentAdd, Edit, Lock } from '@element-plus/icons-vue'
 import * as PlanApi from '@/api/emergency/plan'
+import * as PlanGroupApi from '@/api/emergency/planGroup'
 import TreeStep from './component/TreeStep.vue'
 
 defineOptions({ name: 'PlanForm' })
@@ -163,7 +165,7 @@ const formData = ref({
   planNo: '',
   planName: '',
   planType: '',
-  planLevel: '',
+  planLevels: '3',
   customConfig: null as Record<string, unknown> | null,
   status: 0
 })
@@ -174,7 +176,7 @@ const formRules = reactive<FormRules>({
   planNo: [{ required: true, message: '预案编号不能为空', trigger: 'blur' }],
   planName: [{ required: true, message: '预案名称不能为空', trigger: 'blur' }],
   planType: [{ required: true, message: '预案类型不能为空', trigger: 'change' }],
-  planLevel: [{ required: true, message: '预案级别不能为空', trigger: 'change' }],
+  planLevels: [{ required: true, message: '响应级别不能为空', trigger: 'change' }],
   status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
 })
 
@@ -182,6 +184,13 @@ const formRef = ref() // 表单 Ref
 
 const resLevelList = ref<any>([
 ])
+
+/** 生成预案唯一码，前缀 + 时间戳 + 随机字符串 */
+const generatePlanNo = (): string => {
+  const timestamp = Date.now().toString(36).toUpperCase()
+  const random = Math.random().toString(36).slice(2, 6).toUpperCase()
+  return `PLAN-${timestamp}${random}`
+}
 
 const updateTreeData = (payload: { index: number, data: any[] }) => {
   console.log(payload)
@@ -264,7 +273,22 @@ const handleCustomConfigBlur = () => {
   }
 }
 
-/** 下一步：创建预案并跳转到流程信息 */
+/** 将数值级别转换为罗马数字数组 */
+const convertPlanLevelsToRomanArray = (level: number | string) => {
+  const romanLevels = ['I', 'II', 'III', 'IV', 'V']
+  const numericLevel = Number(level)
+  if (Number.isNaN(numericLevel) || numericLevel < 1) return []
+  return romanLevels.slice(0, Math.min(numericLevel, romanLevels.length))
+}
+
+// 预案响应分组列表
+const planGroupList = ref<any>([])
+const getPlanGroupList = async () => {
+  const result = await PlanGroupApi.getPlanGroupList({})
+  planGroupList.value = result?.data
+}
+
+/** 下一步：创建/更新预案并跳转到流程信息 */
 const handleNextStep = async () => {
   // 校验表单
   if (!formRef.value) return
@@ -287,18 +311,34 @@ const handleNextStep = async () => {
   // 提交创建预案请求
   formLoading.value = true
   try {
-    const data = {
-      planNo: formData.value.planNo,
-      planName: formData.value.planName,
-      planType: formData.value.planType,
-      planLevel: formData.value.planLevel,
-      customConfig: formData.value.customConfig,
-      status: formData.value.status
+    const planLevels = convertPlanLevelsToRomanArray(formData.value.planLevels)
+    if (formType.value === 'update' && planId.value) {
+      // 修改：更新已有预案
+      const payload = {
+        ...formData.value,
+        id: planId.value,
+        planLevels
+      }
+      await PlanApi.updatePlan(payload)
+      message.success('预案更新成功，请继续填写流程信息')
+    } else {
+      // 新增：创建预案
+      const data = {
+        planNo: generatePlanNo(),
+        planName: formData.value.planName,
+        planType: formData.value.planType,
+        planLevels,
+        customConfig: formData.value.customConfig,
+        status: formData.value.status
+      }
+      console.log('data:', data)
+      const result = await PlanApi.createPlan(data)
+      planId.value = result?.data
+      message.success('预案创建成功，请继续填写流程信息')
     }
-    console.log('data:', data)
-    const result = await PlanApi.createPlan(data)
-    planId.value = result?.data 
-    message.success('预案创建成功，请继续填写流程信息')
+    // 获取预案响应分组列表
+    await getPlanGroupList()
+    console.log('planGroupList:', planGroupList.value)
     // 跳转到下一步
     currentStep.value = 1
   } catch (error) {
@@ -316,16 +356,22 @@ const open = async (type: string, id?: number) => {
   currentStep.value = 0 // 重置到第一步
   planId.value = undefined
   resetForm()
-  
+
   // 修改时，设置数据
   if (id) {
     formLoading.value = true
     try {
       // TODO: 如果有获取单个预案的接口，在这里调用
       const data = await PlanApi.getPlanById({ id })
-      formData.value = data
+      formData.value = {
+        ...formData.value,
+        ...data,
+        // 后端返回的 planLevels 可能为数组，转成可编辑的数值
+        planLevels: Array.isArray(data?.planLevels) ? data.planLevels.length : (data?.planLevels ?? ''),
+        customConfig: data?.customConfig ?? null
+      }
+      customConfigText.value = data?.customConfig ? JSON.stringify(data.customConfig, null, 2) : ''
       planId.value = id
-      currentStep.value = 1 // 修改时直接进入流程信息
     } catch (error) {
       console.error('获取预案信息失败:', error)
     } finally {
@@ -352,7 +398,7 @@ const resetForm = () => {
     planNo: '',
     planName: '',
     planType: '',
-    planLevel: '',
+    planLevels: '',
     customConfig: null,
     status: 0
   }
