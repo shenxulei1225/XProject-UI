@@ -114,6 +114,8 @@
             v-loading="loading"
             :data="data"
             :row-key="rowKey"
+            :tree-props="treeProps"
+            :default-expand-all="defaultExpandAll"
             border
             height="100%"
             style="width: 100%;flex: 1;"
@@ -197,6 +199,9 @@ const props = defineProps<{
   paginationLayout?: string
   // 左侧面板宽度
   leftPanelWidth?: number | string
+  // 树形表格相关
+  treeProps?: { children?: string; hasChildren?: string }
+  defaultExpandAll?: boolean
 }>()
 
 const emit = defineEmits<{

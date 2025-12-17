@@ -23,9 +23,9 @@
       <template #createTime="{ row }">
         {{ formatCreateTime(row.createTime) }}
       </template>
-      <template #planType="{ row }">
+      <!-- <template #planTypeName="{ row }">
         {{ planTypeOptions.find((item) => item.value == row.planType)?.label }}
-      </template>
+      </template> -->
       <template #action="{ row }">
         <el-button
           link
@@ -103,14 +103,23 @@ const columns = ref<ProColumn[]>([
     placeholder: '请输入预案名称'
   },
   {
-    prop: 'planType',
+    prop: 'planTypeName',
     label: '预案类型',
     minWidth: 120,
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择预案类型',
-    options: planTypeOptions.value
+    // search: false,
+    // searchType: 'select',
+    // placeholder: '请选择预案类型',
+    // options: planTypeOptions.value
   },
+  // {
+  //   prop: 'planType',
+  //   label: '预案类型',
+  //   minWidth: 120,
+  //   search: true,
+  //   searchType: 'select',
+  //   placeholder: '请选择预案类型',
+  //   options: planTypeOptions.value
+  // },
   // {
   //   prop: 'planLevel',
   //   label: '预案级别',

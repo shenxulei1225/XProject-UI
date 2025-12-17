@@ -2,16 +2,16 @@
     <!-- 步骤项组件模板 -->
 
     <template v-for="(item, index) in data" :key="index">
-        <div class="step-item" :style="{ marginLeft: `${marginLeft}px` }">
+        <div class="step-item" :style="{ marginLeft: `${marginLeft}px` }" v-if="item">
 
-            <div class="specialLine" v-if="item.children.length && data[index + 1]"></div>
+            <div class="specialLine" v-if="item?.children?.length && data[index + 1]"></div>
             <!-- 节点内容包装器 -->
-            <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand||item.level == 1">
+            <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand||item?.level == 2">
                 <div class="node-title">
                     <span style="font-size: 14px;">
-                        {{ item.title }}
+                        {{ item.stepTitle }}
                         <span style="display: inline-block;color:#46a1ff">
-                            ({{ item.time }}分钟内)
+                            ({{ item.time??10 }}分钟内)
                         </span>
                         <template v-if="isExpand && isEditMode">
                             <span v-if="item.configFields" @click.stop="setFilds(item)" style="color: #67C23A;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">已配置</span>
@@ -26,19 +26,19 @@
 
                     </span>
                     <!-- 水平连接线，仅在特定条件下显示 -->
-                    <div class="hasHorizontalLine" v-if="item.level != 1 && !data[index - 1]"
+                    <div class="hasHorizontalLine" v-if="item.level != 2 && !data[index - 1]"
                         :style="{ width: `${marginLeft + 10}px` }">
                     </div>
                 </div>
                 <!-- 节点描述 -->
                 <el-tooltip 
-                    :content="item.description" 
+                    :content="item.stepDescription" 
                     raw-content
                     placement="top"
-                    :disabled="!item.description"
+                    :disabled="!item.stepDescription"
                     popper-class="node-desc-tooltip"
                 >
-                    <div class="node-desc" v-html="item.description"></div>
+                    <div class="node-desc" v-html="item.stepDescription"></div>
                 </el-tooltip>
 
                 <!-- 节点操作按钮 -->
@@ -61,15 +61,15 @@
 
                 <!-- 垂直连接线，当下一个节点存在时显示 -->
                 <div class="hasVerticalLine"
-                    v-if="(item.children.length > 0 && !data[index + 1]) || (!item.children.length && data[index + 1])">
+                    v-if="(item.children?.length > 0 && !data[index + 1]) || (!item.children?.length && data[index + 1])">
                 </div>
             </div>
             <!-- 节点圆形标识 -->
-            <div class="node-circle" v-if="isExpand||item.level==1">
-                <div class="num" v-if="item.level == 1">{{ index + 1 }}</div>
+            <div class="node-circle" v-if="isExpand||item.level==2">
+                <div class="num" v-if="item.level == 2">{{ index + 1 }}</div>
             </div>
             <!-- 递归渲染子节点 -->
-            <template v-if="item.children.length">
+            <template v-if="item.children?.length">
                 <StepItem :isExpand="isExpand" :data="item.children" :marginLeft="marginLeft" :isEditMode="isEditMode" @edit-step="onEditStep" @fillIn="fillIn"
                     @delete-step="onDeleteStep" @add-step="onAddStep" @form-select="onFormSelect" />
             </template>

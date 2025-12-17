@@ -1,202 +1,261 @@
 <!DOCTYPE html>
 <html lang="en" style="height: 100%">
-<head>
-  <meta charset="utf-8">
-</head>
-<body style="height: 100%; margin: 0">
-  <div id="container" style="height: 100%"></div>
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body style="height: 100%; margin: 0">
+    <div id="container" style="height: 100%"></div>
 
-  
-  <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-  
+    <script
+      type="text/javascript"
+      src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"
+    ></script>
 
-  <script type="text/javascript">
-    var dom = document.getElementById('container');
-    var myChart = echarts.init(dom, null, {
-      renderer: 'canvas',
-      useDirtyRect: false
-    });
-    var app = {};
-    
-    var option;
+    <script type="text/javascript">
+      var dom = document.getElementById("container");
+      var myChart = echarts.init(dom, null, {
+        renderer: "canvas",
+        useDirtyRect: false,
+      });
+      var app = {};
 
-    // 配置数据
-    var segments = [
-      { key: 'danger',  label: '危险', valueLabel: '15%', value: 45, dot: '#f4686d' },
-      { key: 'warning', label: '预警', valueLabel: '23%', value: 69, dot: '#f4955d' },
-      { key: 'notice',  label: '注意', valueLabel: '3%',  value: 9,  dot: '#f5d86c' },
-      { key: 'normal',  label: '正常', valueLabel: '59%', value: 177, dot: '#999' }
-    ];
+      var option;
 
-    // 计算响应式字体大小
-    var getResponsiveSize = function(baseSize) {
-      var baseWidth = 1920;
-      var currentWidth = window.innerWidth;
-      return Math.round((baseSize * currentWidth) / baseWidth);
-    };
-
-    var fontSize = getResponsiveSize(40);
-    var labelFontSize = getResponsiveSize(40);
-    var legendFontSize = getResponsiveSize(40);
-
-    // 计算百分比数据
-    var dataWithPercent = segments.map(function(seg) {
-      return {
-        name: seg.label,
-        value: seg.value,
-        valueLabel: seg.valueLabel,
-        percent: parseFloat(seg.valueLabel),
-        itemStyle: { color: seg.dot }
-      };
-    });
-
-    option = {
-      tooltip: {
-        trigger: "item",
-        formatter: function(params) {
-          var data = params.data;
-          return params.seriesName + ": " + data.originalValue + " (" + data.valueLabel + ")";
+      // 配置数据
+      var segments = [
+        {
+          key: "danger",
+          label: "危险",
+          valueLabel: "15%",
+          value: 45,
+          dot: "#f4686d",
         },
-        textStyle: { fontSize: fontSize }
-      },
-      grid: {
-        left: '5%',
-        right: '5%',
-        top: '25%',
-        bottom: '20%',
-        containLabel: false
-      },
-      xAxis: {
-        type: 'value',
-        max: 100,
-        show: false
-      },
-      yAxis: {
-        type: 'category',
-        data: [''],
-        show: false
-      },
-      series: (function () {
-        // 底部浅灰色进度条（底图）
-        var baseRadius = getResponsiveSize(10);
-        var baseSeries = {
-          name: 'base',
-          type: 'bar',
-          barWidth: getResponsiveSize(25),
-          barGap: '-100%', // 与上层柱子完全重叠
-          silent: true,    // 不响应鼠标事件
-          itemStyle: {
-            color: '#999', // 浅灰色底条
-            borderRadius: [baseRadius, baseRadius, baseRadius, baseRadius]
-          },
-          data: [100],
-          z: 0
-        };
+        {
+          key: "warning",
+          label: "预警",
+          valueLabel: "23%",
+          value: 69,
+          dot: "#f4955d",
+        },
+        {
+          key: "notice",
+          label: "注意",
+          valueLabel: "3%",
+          value: 9,
+          dot: "#f5d86c",
+        },
+        {
+          key: "normal",
+          label: "正常",
+          valueLabel: "59%",
+          value: 177,
+          dot: "#999",
+        },
+      ];
 
-        // 叠加在底图上的各颜色进度条
-        var stackSeries = dataWithPercent.map(function (item, idx) {
-          return {
-            name: item.name,
+      // 计算响应式字体大小
+      var getResponsiveSize = function (baseSize) {
+        var baseWidth = 1920;
+        var currentWidth = window.innerWidth;
+        return Math.round((baseSize * currentWidth) / baseWidth);
+      };
+
+      var fontSize = getResponsiveSize(50);
+      var labelFontSize = getResponsiveSize(50);
+      var legendFontSize = getResponsiveSize(50);
+
+      // 计算百分比数据
+      var dataWithPercent = segments.map(function (seg) {
+        return {
+          name: seg.label,
+          value: seg.value,
+          valueLabel: seg.valueLabel,
+          percent: parseFloat(seg.valueLabel),
+          itemStyle: { color: seg.dot },
+        };
+      });
+
+      option = {
+        tooltip: {
+          trigger: "item",
+          formatter: function (params) {
+            var data = params.data;
+            return (
+              params.seriesName +
+              ": " +
+              data.originalValue +
+              " (" +
+              data.valueLabel +
+              ")"
+            );
+          },
+          textStyle: { fontSize: fontSize },
+        },
+        grid: {
+          left: "5%",
+          right: "5%",
+          top: "25%",
+          bottom: "20%",
+          containLabel: false,
+        },
+        xAxis: {
+          type: "value",
+          max: 100,
+          show: false,
+        },
+        yAxis: {
+          type: "category",
+          data: [""],
+          show: false,
+        },
+        series: (function () {
+          // 底部浅灰色进度条（底图）
+          var baseRadius = getResponsiveSize(50);
+          var baseSeries = {
+            name: "base",
             type: "bar",
-            stack: 'total',
-            barWidth: getResponsiveSize(25),
-            z: 1,
-            data: [{
-              value: item.percent,
-              originalValue: item.value,
-              valueLabel: item.valueLabel,
-              itemStyle: {
-                color: item.itemStyle.color,
-                borderRadius: [getResponsiveSize(10), getResponsiveSize(10), getResponsiveSize(10), getResponsiveSize(10)]
-              }
-            }],
-            label: {
-              show: true,
-              position: 'top',
-              distance: getResponsiveSize(8),
-              formatter: function (params) {
-                var data = params.data;
-                // 使用单个字符串并换行，避免数组被转成带逗号的字符串
-                return "{value|" + data.originalValue + "}{percent|-" + data.valueLabel + "}";
-              },
-              fontSize: labelFontSize,
-              color: "#f5f5f5",
-              rich: {
-                value: {
-                  color: "#f5f5f5",
-                  fontSize: labelFontSize,
-                  align: "center"
-                },
-                percent: {
-                  color: "#d0d0d0",
-                  fontSize: getResponsiveSize(35),
-                  align: "center"
-                }
-              }
-            }
+            barWidth: getResponsiveSize(35),
+            barGap: "-100%", // 与上层柱子完全重叠
+            silent: true, // 不响应鼠标事件
+            itemStyle: {
+              color: "#999", // 浅灰色底条
+              borderRadius: [baseRadius, baseRadius, baseRadius, baseRadius],
+            },
+            data: [100],
+            z: 0,
           };
+
+          // 叠加在底图上的各颜色进度条
+          var stackSeries = dataWithPercent.map(function (item, idx) {
+            return {
+              name: item.name,
+              type: "bar",
+              stack: "total",
+              barWidth: getResponsiveSize(35),
+              z: 1,
+              data: [
+                {
+                  value: item.percent,
+                  originalValue: item.value,
+                  valueLabel: item.valueLabel,
+                  itemStyle: {
+                    color: item.itemStyle.color,
+                    borderRadius: [
+                      getResponsiveSize(50),
+                      getResponsiveSize(50),
+                      getResponsiveSize(50),
+                      getResponsiveSize(50),
+                    ],
+                  },
+                },
+              ],
+              label: {
+                show: true,
+                position: "top",
+                distance: getResponsiveSize(55),
+                formatter: function (params) {
+                  var data = params.data;
+                  // 使用单个字符串并换行，避免数组被转成带逗号的字符串
+                  return (
+                    "{value|" +
+                    data.originalValue +
+                    "}{percent|-" +
+                    data.valueLabel +
+                    "}"
+                  );
+                },
+                fontSize: labelFontSize,
+                color: "#f5f5f5",
+                rich: {
+                  value: {
+                    color: "#f5f5f5",
+                    fontSize: labelFontSize,
+                    align: "center",
+                  },
+                  percent: {
+                    color: "#d0d0d0",
+                    fontSize: getResponsiveSize(35),
+                    align: "center",
+                  },
+                },
+              },
+            };
+          });
+
+          return [baseSeries].concat(stackSeries);
+        })(),
+        legend: {
+          show: true,
+          bottom: 0,
+          left: 10,
+          right: 20, // 一直到右边，占满整行
+          orient: "horizontal",
+          itemWidth: getResponsiveSize(40),
+          itemHeight: getResponsiveSize(40),
+          itemGap: getResponsiveSize(300),
+          textStyle: {
+            color: "#d0d0d0",
+            fontSize: legendFontSize,
+            padding: [0, 0, 0, getResponsiveSize(8)],
+          },
+          icon: "circle",
+          data: dataWithPercent.map(function (item) {
+            return {
+              name: item.name,
+              icon: "circle",
+              itemStyle: { color: item.itemStyle.color },
+            };
+          }),
+        },
+      };
+
+      if (option && typeof option === "object") {
+        myChart.setOption(option);
+      }
+
+      window.addEventListener("resize", function () {
+        fontSize = getResponsiveSize(50);
+        labelFontSize = getResponsiveSize(50);
+        legendFontSize = getResponsiveSize(50);
+
+        option.tooltip.textStyle.fontSize = fontSize;
+        option.legend.textStyle.fontSize = legendFontSize;
+        option.legend.itemGap = getResponsiveSize(300);
+
+        // 更新所有系列的样式
+        option.series.forEach(function (series, idx) {
+          series.barWidth = getResponsiveSize(35);
+
+          // 只有有文字标签的系列才需要更新字体 
+          if (
+            series.label &&
+            series.label.rich &&
+            series.label.rich.value &&
+            series.label.rich.percent
+          ) {
+            series.label.fontSize = labelFontSize;
+            series.label.rich.value.fontSize = labelFontSize;
+            series.label.rich.percent.fontSize = getResponsiveSize(35);
+          }
+
+          // 更新圆角;
+          if (
+            series.data &&
+            series.data.length > 0 &&
+            series.data[0].itemStyle
+          ) {
+            series.data[0].itemStyle.borderRadius = [
+              getResponsiveSize(50),
+              getResponsiveSize(50),
+              getResponsiveSize(50),
+              getResponsiveSize(50),
+            ];
+          }
         });
 
-        return [baseSeries].concat(stackSeries);
-      })(),
-      legend: {
-        show: true,
-        bottom: 0,        
-        left: 10,          
-        right: 20,           // 一直到右边，占满整行
-        orient: 'horizontal',
-        itemWidth: getResponsiveSize(40),
-        itemHeight: getResponsiveSize(40),
-        itemGap: getResponsiveSize(300),   
-        textStyle: {
-          color: "#d0d0d0",
-          fontSize: legendFontSize,
-          padding: [0, 0, 0, getResponsiveSize(8)]
-        },
-        icon: 'circle',
-        data: dataWithPercent.map(function(item) {
-          return {
-            name: item.name,
-            icon: 'circle',
-            itemStyle: { color: item.itemStyle.color }
-          };
-        })
-      }
-    };
-
-    if (option && typeof option === 'object') {
-      myChart.setOption(option);
-    }
-
-    window.addEventListener('resize', function() {
-      fontSize = getResponsiveSize(40);
-      labelFontSize = getResponsiveSize(40);
-      legendFontSize = getResponsiveSize(40);
-      
-      option.tooltip.textStyle.fontSize = fontSize;
-      option.legend.textStyle.fontSize = legendFontSize;
-      option.legend.itemGap = getResponsiveSize(300);
-      
-      // 更新所有系列的样式
-      option.series.forEach(function(series, idx) {
-        series.barWidth = getResponsiveSize(25);
-
-        // 只有有文字标签的系列才需要更新字体
-        if (series.label && series.label.rich && series.label.rich.value && series.label.rich.percent) {
-          series.label.fontSize = labelFontSize;
-          series.label.rich.value.fontSize = labelFontSize;
-          series.label.rich.percent.fontSize = getResponsiveSize(35);
-        }
-        
-        // 更新圆角
-        if (series.data && series.data.length > 0 && series.data[0].itemStyle) {
-          series.data[0].itemStyle.borderRadius = [getResponsiveSize(10), getResponsiveSize(10), getResponsiveSize(10), getResponsiveSize(10)]
-        }
+        myChart.setOption(option);
+        myChart.resize();
       });
-      
-      myChart.setOption(option);
-      myChart.resize();
-    });
-  </script>
-</body>
+    </script>
+  </body>
 </html>

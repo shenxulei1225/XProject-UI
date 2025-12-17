@@ -17,8 +17,8 @@ export const copyStep = (data) => {
   return request.post({ url: '/emergency/plan-steps/copy', data })
 }
 // 查询预案步骤树
-export const getStepTree = () => {
-  return request.get({ url: '/emergency/plan-steps/tree', data })
+export const getStepTree = (params) => {
+  return request.get({ url: '/emergency/plan-steps/tree', params })
 }
 // 获取预案步骤
 export const getStep = (id) => {
