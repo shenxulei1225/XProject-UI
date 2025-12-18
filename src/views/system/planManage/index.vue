@@ -44,6 +44,31 @@
           删除
         </el-button>
       </template>
+      <template #left-panel>
+        <div class="plan-type-tree">
+          <div class="tree-title">
+            <span>预案类型</span>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              @click="handleViewAll"
+            >
+              查看全部
+            </el-button>
+          </div>
+          <el-tree
+            ref="treeRef"
+            :data="planCategoryTreeOptions"
+            :props="{ label: 'name', children: 'children' }"
+            :highlight-current="true"
+            :expand-on-click-node="false"
+            node-key="id"
+            default-expand-all
+            @node-click="handleTreeClick"
+          />
+        </div>
+      </template>
     </ProTable>
   </div>
 
@@ -53,10 +78,12 @@
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as PlanApi from '@/api/emergency/plan'
+import * as PlanGroupApi from '@/api/emergency/planGroup'
 import PlanForm from './PlanForm.vue'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { handleTree } from '@/utils/tree'
 
 
 const message = useMessage() // 消息弹窗
@@ -75,14 +102,48 @@ const queryParams = reactive({
   status: undefined
 })
 
-const planTypeOptions = ref([
-  { label: '自然灾害', value: 1 },
-  { label: '违章事故', value: 2 },
-  { label: '安全隐患', value: 3 },
-  { label: '偷窃', value: 4 }
-])
-
 const statusOptions = ref(getIntDictOptions(DICT_TYPE.START_STOP_STATUS))  
+
+// 预案分类树选项
+const planCategoryTreeOptions = ref<any[]>([])
+const treeRef = ref()
+
+/** 获取预案分类树数据 */
+const getPlanCategoryTreeOptions = async () => {
+  try {
+    const data = await PlanGroupApi.getPlanGroupTree({})
+    // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
+    let treeData: any[] = []
+    if (Array.isArray(data) && data.length > 0 && data[0].children) {
+      treeData = data
+    } else {
+      treeData = handleTree(data || [], 'id', 'parentId', 'children')
+    }
+    planCategoryTreeOptions.value = treeData
+  } catch (error) {
+    console.error('获取预案分类树数据失败:', error)
+    planCategoryTreeOptions.value = []
+  }
+}
+
+/** 树节点点击事件 */
+const handleTreeClick = (data: any) => {
+  // 设置预案类型并搜索
+  queryParams.pageNo = 1
+  queryParams.planType = data.id
+  // 设置树节点为当前选中
+  treeRef.value?.setCurrentKey(data.id)
+  getList()
+}
+
+/** 查看全部 - 清除预案类型筛选 */
+const handleViewAll = () => {
+  queryParams.pageNo = 1
+  queryParams.planType = undefined
+  // 清除树选中状态
+  treeRef.value?.setCurrentKey(null)
+  getList()
+}
 
 // ProTable 列配置
 const columns = ref<ProColumn[]>([
@@ -181,6 +242,8 @@ const handleReset = () => {
   queryParams.planType = undefined
   queryParams.planLevel = undefined
   queryParams.status = undefined
+  // 重置树选中状态
+  treeRef.value?.setCurrentKey(null)
   getList()
 }
 
@@ -249,6 +312,59 @@ const formatCreateTime = (createTime: any) => {
 
 /** 初始化 **/
 onMounted(async () => {
+  await getPlanCategoryTreeOptions()
   await getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.plan-type-tree {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .tree-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--el-border-color-light);
+
+    :deep(.el-button) {
+      padding: 0;
+      font-size: 12px;
+      height: auto;
+    }
+  }
+
+  :deep(.el-tree) {
+    flex: 1;
+    overflow: auto;
+    background-color: transparent;
+
+    .el-tree-node {
+      .el-tree-node__content {
+        height: 32px;
+        padding: 0 4px;
+        cursor: pointer;
+        border-radius: 4px;
+        margin-bottom: 2px;
+
+        &:hover {
+          background-color: var(--el-fill-color-light);
+        }
+      }
+
+      &.is-current > .el-tree-node__content {
+        background-color: var(--el-color-primary-light-9);
+        color: var(--el-color-primary);
+        font-weight: 500;
+      }
+    }
+  }
+}
+</style>

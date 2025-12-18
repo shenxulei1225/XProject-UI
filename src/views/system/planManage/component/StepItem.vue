@@ -8,21 +8,16 @@
             <!-- 节点内容包装器 -->
             <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand||item?.level == 2">
                 <div class="node-title">
-                    <span style="font-size: 14px;">
+                    <span class="step-title-text" style="font-size: 14px;">
                         {{ item.stepTitle }}
                         <span style="display: inline-block;color:#46a1ff">
                             ({{ item.time??10 }}分钟内)
                         </span>
-                        <template v-if="isExpand && isEditMode">
+                        <!-- <template v-if="isExpand && isEditMode">
                             <span v-if="item.configFields" @click.stop="setFilds(item)" style="color: #67C23A;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">已配置</span>
                             <span v-else @click.stop="setFilds(item)" style="color: #999;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">配置表单</span>
-                            
-                            <!-- <img v-if="item.configFields" :src="setSuccessIcon" @click.stop="setFilds(item)"  style="width: 12px;height: 12px;margin-right: 5px;margin-top: 3px;" />
-                            <img :src="noSetIcon" @click.stop="setFilds(item)" v-else style="width: 12px;height: 12px;margin-right: 5px;margin-top: 3px;" /> -->
-                        </template>
-                        <!-- <template v-if="isExpand && !isEditMode && item.configFields">
-                            <span style="color: #67C23A;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">表单预览</span>
                         </template> -->
+
 
                     </span>
                     <!-- 水平连接线，仅在特定条件下显示 -->
@@ -30,33 +25,51 @@
                         :style="{ width: `${marginLeft + 10}px` }">
                     </div>
                 </div>
+                <div style="font-size: 12px;color: #46a1ff;">内容：</div>
                 <!-- 节点描述 -->
                 <el-tooltip 
                     :content="item.stepDescription" 
                     raw-content
-                    placement="top"
+                    placement="left"
                     :disabled="!item.stepDescription"
                     popper-class="node-desc-tooltip"
                 >
                     <div class="node-desc" v-html="item.stepDescription"></div>
                 </el-tooltip>
+                <div style="font-size: 12px;color: #46a1ff;" v-if="isExpand">指令：</div>
+
+                <div  class="instruction-list" v-if="isExpand">
+                    <div class="instruction-item">指令1</div>
+                    <div class="instruction-item">指令2</div>
+                </div>
 
                 <!-- 节点操作按钮 -->
                 <div class="node-actions" :class="{ 'always-visible': isEditMode }" v-if="isExpand">
-                    <!-- <button @click.stop="fillIn(item)" class="action-btn edit-btn">填报</button> -->
-                    <!-- <button @click.stop="editNode(item)" class="action-btn edit-btn">编辑</button>
-                    <button @click.stop="deleteNode(item)" class="action-btn delete-btn">删除</button>
-                    <button @click.stop="addChildNode(item)" class="action-btn add-btn">新增子节点</button> -->
-                    <img :src="editorIcon" @click.stop="editNode(item)" style="width: 12px;height: 12px;margin-right: 5px;" />
-                    <img :src="deleteIcon" @click.stop="deleteNode(item)" style="width: 12px;height: 12px;margin-right: 5px;" />
-                    <img :src="addIcon" @click.stop="addChildNode(item)" style="width: 12px;height: 12px;margin-right: 5px;" />
-
-                    <!-- <span class="node-btn" @click.stop="editNode(item)" >编辑</span>
-                    <span class="node-btn" @click.stop="editNode(item)" >编辑</span>
-                    <span class="node-btn" @click.stop="editNode(item)" >编辑</span> -->
-                
-
-
+                    <el-dropdown trigger="hover" @command="handleCommand">
+                        <el-icon class="gear-icon" :size="16" style="cursor: pointer;color:#46a1ff">
+                            <Setting />
+                        </el-icon>
+                        <template #dropdown>
+                            <el-dropdown-menu>
+                                <el-dropdown-item :command="{ action: 'pointer', item }" >
+                                    <el-icon><Pointer /></el-icon>
+                                    <span style="margin-left: 5px;">添加指令</span>
+                                </el-dropdown-item>
+                                <el-dropdown-item :command="{ action: 'add', item }">
+                                    <el-icon><Plus /></el-icon>
+                                    <span style="margin-left: 5px;">新增子节点</span>
+                                </el-dropdown-item>
+                                <el-dropdown-item :command="{ action: 'edit', item }">
+                                    <el-icon><Edit /></el-icon>
+                                    <span style="margin-left: 5px;">编辑</span>
+                                </el-dropdown-item>
+                                <el-dropdown-item :command="{ action: 'delete', item }" >
+                                    <el-icon><Delete /></el-icon>
+                                    <span style="margin-left: 5px;">删除</span>
+                                </el-dropdown-item>
+                            </el-dropdown-menu>
+                        </template>
+                    </el-dropdown>
                 </div>
 
                 <!-- 垂直连接线，当下一个节点存在时显示 -->
@@ -80,12 +93,8 @@
 
 <script setup>
 import { ref, watch, onMounted } from 'vue';
-import { ElTooltip } from 'element-plus';
-import addIcon from '@/assets/imgs/add-icon.svg'
-import deleteIcon from '@/assets/imgs/delete-icon.svg'
-import editorIcon from '@/assets/imgs/editor-icon.svg'
-import setSuccessIcon from '@/assets/imgs/setSuccess-icon.svg'
-import noSetIcon from '@/assets/imgs/noSet-icon.svg'
+import { ElTooltip, ElDropdown, ElDropdownMenu, ElDropdownItem, ElIcon } from 'element-plus';
+import { Setting, Edit, Delete, Plus, Pointer } from '@element-plus/icons-vue';
 import FormSelector from '@/components/FormSelector/index.vue'
 
 // 定义组件属性
@@ -157,6 +166,22 @@ const addChildNode = (item) => {
     emit('addStep', item);
 };
 
+// 处理下拉菜单命令
+const handleCommand = (command) => {
+    const { action, item } = command;
+    switch (action) {
+        case 'edit':
+            editNode(item);
+            break;
+        case 'delete':
+            deleteNode(item);
+            break;
+        case 'add':
+            addChildNode(item);
+            break;
+    }
+};
+
 // 处理子组件的事件（冒泡）
 const onEditStep = (item) => {
     emit('editStep', item);
@@ -225,10 +250,32 @@ const onAddStep = (item) => {
         // padding: 10px;
         // margin-bottom: 10px;
         // overflow: hidden;
+        // background-color: #f5f5f5;
+        // padding: 5px;
+        // box-sizing: border-box;
 
         &:hover {
             background-color: #f5f5f5;
             
+        }
+
+        .instruction-list{
+            padding-left: 12px;
+            .instruction-item{
+                font-size: 12px;
+                color: #999;
+                cursor: pointer;
+                &::before{
+                    content: '';
+                    display: inline-block;
+                    width: 9px;
+                    height: 9px;
+                    // background-color: #999;
+                    border: 1px solid #999;
+                    border-radius: 50%;
+                    margin-right: 3px;
+                }
+            }
         }
 
         // 垂直连接线样式
@@ -300,6 +347,15 @@ const onAddStep = (item) => {
                 color: #67c23a;
                 border-color: #67c23a;
             }
+
+            .gear-icon {
+                color: #666;
+                transition: color 0.3s;
+                
+                &:hover {
+                    color: #46a1ff;
+                }
+            }
         }
 
         &:hover {
@@ -329,6 +385,15 @@ const onAddStep = (item) => {
         min-width: 20px;
         font-weight: bold;
 
+        .step-title-text {
+            display: inline-block;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
         // 水平连接线样式
         .hasHorizontalLine {
             position: absolute;
@@ -345,15 +410,16 @@ const onAddStep = (item) => {
         position: relative;
         min-height: 20px;
         margin-top: 5px;
-        color: #666;
+        color: #999;
         display: -webkit-box;
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
         overflow: hidden;
         text-overflow: ellipsis;
         word-break: break-word;
         line-height: 1.5;
+        padding-left: 12px;
     }
 }
 

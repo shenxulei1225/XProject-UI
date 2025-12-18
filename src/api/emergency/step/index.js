@@ -25,6 +25,6 @@ export const getStep = (id) => {
   return request.get({ url: '/emergency/plan-steps/get?id=' + id })
 }
 // 删除预案步骤
-export const deleteStep = (id) => {
-  return request.delete({ url: '/emergency/plan-steps/remove?id=' + id })
+export const deleteStep = (params) => {
+  return request.delete({ url: '/emergency/plan-steps/delete', params })
 }

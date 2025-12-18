@@ -251,4 +251,7 @@ export enum DICT_TYPE {
   
   // ========== EMERGENCY - 应急模块 ==========
   START_STOP_STATUS = 'start_stop_status', // 启动停止状态
+  PHASE_CATEGORY = 'phase_category', // 阶段分类
+  PRIORITY = 'priority', // 优先级级别
+  COMMAND_CATEGORY = 'command_category', // 指令分类
 }

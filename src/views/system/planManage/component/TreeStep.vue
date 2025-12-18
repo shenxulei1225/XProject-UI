@@ -22,9 +22,9 @@
                         <el-input v-model="editingStep.stepTitle" type="text" placeholder="请输入步骤标题" />
                     </el-form-item>
                     <el-form-item label="阶段选择" prop="stepStage" >
-                          <el-select v-model="editingStep.stepStage" placeholder="请选择"  style="width: 80%;">
-                            <template v-for="item in stageOptions" :key="item.title" >
-                                <el-option :label="item.title" :value="item.title"/>
+                          <el-select v-model="editingStep.stepStage" placeholder="请选择"  style="width: 80%;" :disabled="isStageLocked">
+                            <template v-for="item in getIntDictOptions(DICT_TYPE.PHASE_CATEGORY)" :key="item.value" >
+                                <el-option :label="item.label" :value="item.value"/>
                             </template>
                         </el-select>
                     </el-form-item>
@@ -49,6 +49,10 @@
                             />
                         </el-select>
                     </el-form-item>
+                    <!-- 排序 -->
+                    <el-form-item label="排序" prop="stepOrder" >
+                        <el-input-number v-model="editingStep.stepOrder" :min="1" :max="100" placeholder="请输入" />
+                    </el-form-item>
                     <el-form-item label="描述" prop="stepDescription" >
                         <Editor v-model="editingStep.stepDescription" height="280px"/>
                     </el-form-item>
@@ -65,6 +69,7 @@
             <div class="delete-confirm">
                 <h3>确认删除</h3>
                 <p>确定要删除 "{{ deletingStep.stepTitle }}" 吗？</p>
+                <p v-if="deletingStep.children && deletingStep.children.length > 0">删除后，该步骤下的所有子步骤将一并删除</p>
                 <div class="dialog-actions">
                     <el-button @click="closeDeleteConfirm" class="cancel-btn">取消</el-button>
                     <el-button @click="confirmDeleteStep" class="delete-btn">删除</el-button>
@@ -83,6 +88,7 @@ import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
 import expandRightIcon from '@/assets/imgs/expand-right-icon.svg'
 import { createStep, updateStep,getStepTree, deleteStep as deleteStepApi } from '@/api/emergency/step'
+import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
 const props  = defineProps({
     treeData: {
@@ -137,6 +143,7 @@ const parentStep = ref(null);
 
 const editingStep = ref({});
 const deletingStep = ref({});
+const isStageLocked = ref(false); // 子节点阶段保持与父节点一致
 
 const stageOptions = [
   { title: '预警阶段' },
@@ -232,6 +239,7 @@ const handleFormSelect = async (result) => {
 };
 // 新增：添加根步骤的方法
 const addRootStep = (item) => {
+  console.log('新增根步骤item:', item);
   if (!props.planId) {
     ElMessage.warning('请先创建并保存预案后再添加步骤');
     return;
@@ -243,13 +251,14 @@ const addRootStep = (item) => {
   isAddingChild.value = false;
   // isAddingRoot.value = false; // 正在添加根节点
   parentStep.value = null;
+  isStageLocked.value = true;
   
   editingStep.value = {
     id: '', // 新增节点没有ID
     stepTitle: '',
     planId: props.planId,
     parentId: item.id, // 根节点的parentId为0
-    stepStage: '',
+    stepStage: Number(item?.stepStage),
     planLevel:props.planLevel,
     level: item.level + 1, // 根节点层级为1
     children: [],
@@ -283,6 +292,7 @@ const editStep = async (item) => {
       responsibleDeptId: item.responsibleDeptId || undefined,
       responsiblePostId: item.responsiblePostId || undefined
     }; 
+    isStageLocked.value = true;
     showEditDialog.value = true;
     // 加载用户列表
     await searchUser('');
@@ -317,6 +327,7 @@ const deleteStep = (item) => {
 
 // 新增步骤
 const addStep = (item) => {
+console.log('item:', item);
     if (!props.planId) {
       ElMessage.warning('请先创建并保存预案后再添加步骤');
       return;
@@ -324,12 +335,13 @@ const addStep = (item) => {
     isAddingChild.value = true;
     isAddingRoot.value = false; // 不是添加根节点
     parentStep.value = item;
+    isStageLocked.value = true;
     editingStep.value = {
         id: '', // 新增节点没有ID
         stepTitle: '',
         planId: props.planId,
         parentId: item.id,
-        stepStage: '',
+        stepStage: Number(item?.stepStage),
         stepDescription: '',
         level: item.level + 1,
         children: [],
@@ -347,6 +359,7 @@ const closeEditDialog = () => {
     showEditDialog.value = false;
     editingStep.value = {};
   isAddingRoot.value = false; 
+  isStageLocked.value = false;
 };
 
 // 关闭删除确认框
@@ -421,8 +434,12 @@ const saveStep = async () => {
 // 确认删除步骤
 const confirmDeleteStep = async () => {
     try {
+      let obj={
+        id: deletingStep.value.id,
+        cascade: true
+      }
       // 调用删除接口
-      await deleteStepApi(deletingStep.value.id);
+      await deleteStepApi(obj);
       ElMessage.success('删除步骤成功');
       
       // 刷新树数据
