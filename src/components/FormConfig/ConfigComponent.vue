@@ -145,7 +145,7 @@
                                 <el-input v-model="formConfig.title" placeholder="表单标题" size="small" />
                             </el-form-item>
 
-                            <div class="compact-row">
+                            <!-- <div class="compact-row">
                                 <el-form-item label="提交按钮" style="flex: 1;">
                                     <el-input v-model="formConfig.submitText" disabled placeholder="提交" size="small" />
                                 </el-form-item>
@@ -153,7 +153,7 @@
                                 <el-form-item label="取消按钮" style="flex: 1;">
                                     <el-input v-model="formConfig.cancelText" disabled placeholder="取消" size="small" />
                                 </el-form-item>
-                            </div>
+                            </div> -->
 
                             <!-- <el-form-item label="弹窗宽度">
                                 <el-input v-model="formConfig.width" placeholder="500px" size="small">
@@ -166,6 +166,7 @@
 
                 <!-- 右侧预览区域 -->
                 <div class="config-right">
+                    <!-- 实时预览卡片 -->
                     <el-card class="preview-card" size="small">
                         <template #header>
                             <div class="card-header">
@@ -189,7 +190,7 @@
                                     <p class="preview-desc">根据左侧配置生成的预览效果</p>
                                 </div>
 
-                                <el-form ref="previewFormRef" :model="previewFormData" label-width="100px" size="small">
+                                <el-form ref="previewFormRef" :model="previewFormData" label-width="80px" size="small">
                                     <el-row :gutter="16">
                                         <template v-for="field in formConfig.fields" :key="field.id">
                                             <el-col :span="field.span">
@@ -260,17 +261,19 @@
                                     </div>
                                 </el-form>
                             </el-card>
-
-                            <!-- 配置信息展示 -->
-                            <el-card shadow="never" class="config-json mt-2" size="small">
-                                <!-- <template #header>
-                                    <span style="font-size: 14px;">配置数据 ({{ formConfig.fields.length }}个字段)</span>
-                                    <el-button type="text" :icon="CopyDocument" size="small" @click="copyConfig"
-                                        title="复制配置" />
-                                </template> -->
-                                <pre>{{ JSON.stringify(formConfig, null, 2) }}</pre>
-                            </el-card>
                         </div>
+                    </el-card>
+
+                    <!-- 配置信息展示卡片（单独卡片） -->
+                    <el-card shadow="never" class="config-json mt-2" size="small">
+                        <template #header>
+                            <div class="card-header">
+                                <span style="font-size: 14px;">配置数据 ({{ formConfig.fields.length }}个字段)</span>
+                                <el-button type="text" :icon="CopyDocument" size="small" @click="copyConfig"
+                                    title="复制配置" />
+                            </div>
+                        </template>
+                        <pre>{{ JSON.stringify(formConfig, null, 2) }}</pre>
                     </el-card>
                 </div>
             </div>

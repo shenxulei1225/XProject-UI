@@ -46,7 +46,6 @@ import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import CommandDrawer from './CommandDrawer.vue'
-import { getType } from 'vue-types/dist/utils'
 
 interface CommandTemplateVO {
   id?: number
@@ -82,9 +81,10 @@ const priorityOptions = ref(getStrDictOptions(DICT_TYPE.PRIORITY))
 const categoryOptions = ref(getStrDictOptions(DICT_TYPE.COMMAND_CATEGORY))
 
 
-const getColorType  = computed(() =>(value: string)=> {
- return getStrDictOptions(DICT_TYPE.PRIORITY).find(item => item.value == value)?.colorType
-})
+const getColorType = (value: string) => {
+  const colorType = getStrDictOptions(DICT_TYPE.PRIORITY).find(item => item.value == value)?.colorType
+  return colorType || undefined
+}
 
 const columns = ref<ProColumn[]>([
   {

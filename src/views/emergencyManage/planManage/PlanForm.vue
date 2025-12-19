@@ -4,8 +4,9 @@
     v-model="dialogVisible" 
     :title="dialogTitle" 
     direction="rtl"
-    size="70%"
+    size="65%"
     class="custom-drawer"
+    @close="handleDrawerClose"
   >
     <!-- 步骤条 - 使用面包屑箭头样式 -->
     <div class="custom-step-navigation">
@@ -117,11 +118,7 @@
       </div>
 
       <div class="table-container">
-        <!-- 当 steps 为空时显示提示 -->
-        <!-- <div v-if="!warningSteps || warningSteps.length === 0" class="tipBox" @click="addFirstStep('warning')">
-          <el-icon class="add-icon"><DocumentAdd /></el-icon>
-          <div class="tip-text">点击添加预警流程</div>
-        </div> -->
+     
         <!-- 当 steps 有数据时显示列表 -->
         <template v-for="(item,resIndex) in warningSteps" :key="resIndex">
           <div
@@ -169,11 +166,7 @@
       </div>
 
       <div class="table-container">
-        <!-- 当 steps 为空时显示提示 -->
-        <!-- <div v-if="!responseSteps || responseSteps.length === 0" class="tipBox" @click="addFirstStep('response')">
-          <el-icon class="add-icon"><DocumentAdd /></el-icon>
-          <div class="tip-text">点击添加响应流程</div>
-        </div> -->
+       
         <!-- 当 steps 有数据时显示列表 -->
         <template v-for="(item,resIndex) in responseSteps" :key="resIndex">
           <div
@@ -194,7 +187,8 @@
                 @change-active="handleChangeActiveResponse"
               />  
             </div>
-            <!-- <div v-if="!item[0]?.children" class="tipBox" @click="addResLevel(item,resIndex,'response')">
+            {{ item }}
+            <!-- <div v-if="!item.children" class="tipBox" @click="addResLevel(item,resIndex,'response')">
               <el-icon class="add-icon"><DocumentAdd /></el-icon>
               <div class="tip-text">点击添加响应流程</div>
             </div> -->
@@ -745,6 +739,7 @@ const open = async (type: string, id?: number) => {
   formType.value = type
   currentStep.value = 0 // 重置到第一步
   planId.value = undefined
+  hasRefreshed.value = false // 重置刷新标志
   resetForm()
 
   // 获取预案分类树数据
@@ -788,13 +783,26 @@ defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
 /** 提交表单 */
 const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
+const hasRefreshed = ref(false) // 标记是否已经刷新过列表
+
 const submitForm = async () => {
   // 这里可以保存流程信息
   // TODO: 调用保存流程信息的接口
   message.success(t('common.createSuccess'))
+  hasRefreshed.value = true // 标记已刷新
   dialogVisible.value = false
   // 发送操作成功的事件
   emit('success')
+}
+
+/** 处理抽屉关闭事件 */
+const handleDrawerClose = () => {
+  // 如果还没有刷新过，则刷新列表（用于处理点击取消按钮的情况）
+  if (!hasRefreshed.value) {
+    emit('success')
+  }
+  // 重置刷新标志
+  hasRefreshed.value = false
 }
 
 /** 重置表单 */
@@ -924,150 +932,160 @@ const resetForm = () => {
 </style>
 
 
-<style>
+<style lang="scss">
 /* 自定义步骤导航样式 - 面包屑箭头风格 */
 .custom-step-navigation {
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 10px;
-  padding:0 0 20px 0;
+  padding: 0 0 20px 0;
   width: 90%;
   max-width: 800px;
   margin-left: auto;
   margin-right: auto;
-}
 
-.custom-step-navigation .step-item {
-  display: flex;
-  align-items: center;
-  position: relative;
-  transition: all 0.3s ease;
-}
+  .step-item {
+    display: flex;
+    align-items: center;
+    position: relative;
+    transition: all 0.3s ease;
 
-.custom-step-navigation .step-content {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 20px;
-  border-radius: 20px;
-  transition: all 0.3s ease;
-  cursor: pointer;
-}
+    &:hover:not(.step-active) {
+      .step-content {
+        background-color: #ecf5ff;
+        transform: translateY(-2px);
+      }
 
-.custom-step-navigation .step-number {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-}
+      .step-number {
+        border-color: #409eff;
+        color: #409eff;
+      }
 
-.custom-step-navigation .step-title {
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: all 0.3s ease;
-}
+      .step-title {
+        color: #409eff;
+      }
+    }
+  }
 
-.custom-step-navigation .arrow-icon {
-  margin: 0 8px;
-  font-size: 16px;
-  color: #dcdfe6;
-  transition: all 0.3s ease;
-}
+  .step-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 20px;
+    border-radius: 20px;
+    transition: all 0.3s ease;
+    cursor: pointer;
+  }
 
-/* 已完成状态 */
-.custom-step-navigation .step-completed .step-content {
-  background-color: #f0f9ff;
-}
+  .step-number {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+  }
 
-.custom-step-navigation .step-completed .step-number {
-  background: linear-gradient(135deg, #67c23a, #85ce61);
-  color: white;
-  border: 2px solid #67c23a;
-}
+  .step-title {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: all 0.3s ease;
+  }
 
-.custom-step-navigation .step-completed .step-title {
-  color: #67c23a;
-  font-weight: 600;
-}
+  .arrow-icon {
+    margin: 0 8px;
+    font-size: 16px;
+    color: #dcdfe6;
+    transition: all 0.3s ease;
+  }
 
-.custom-step-navigation .step-completed .arrow-icon {
-  color: #67c23a;
-}
+  /* 已完成状态 */
+  .step-completed {
+    .step-content {
+      background-color: #f0f9ff;
+    }
 
-.custom-step-navigation .step-completed .check-icon {
-  font-size: 16px;
-}
+    .step-number {
+      background: linear-gradient(135deg, #67c23a, #85ce61);
+      color: white;
+      border: 2px solid #67c23a;
+    }
 
-/* 当前激活状态 */
-.custom-step-navigation .step-active .step-content {
-  background: linear-gradient(135deg, #409eff, #66b1ff);
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
-  transform: scale(1.05);
-}
+    .step-title {
+      color: #67c23a;
+      font-weight: 600;
+    }
 
-.custom-step-navigation .step-active .step-number {
-  background: white;
-  color: #409eff;
-  border: 2px solid white;
-  font-weight: 700;
-}
+    .arrow-icon {
+      color: #67c23a;
+    }
 
-.custom-step-navigation .step-active .step-title {
-  color: white;
-  font-weight: 600;
-}
+    .check-icon {
+      font-size: 16px;
+    }
+  }
 
-.custom-step-navigation .step-active .arrow-icon {
-  color: #409eff;
-  font-weight: bold;
-}
+  /* 当前激活状态 */
+  .step-active {
+    .step-content {
+      background: linear-gradient(135deg, #409eff, #66b1ff);
+      box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
+      transform: scale(1.05);
+    }
 
-/* 待处理状态 */
-.custom-step-navigation .step-pending .step-content {
-  background-color: #f5f7fa;
-}
+    .step-number {
+      background: white;
+      color: #409eff;
+      border: 2px solid white;
+      font-weight: 700;
+    }
 
-.custom-step-navigation .step-pending .step-number {
-  background-color: white;
-  color: #c0c4cc;
-  border: 2px solid #e4e7ed;
-}
+    .step-title {
+      color: white;
+      font-weight: 600;
+    }
 
-.custom-step-navigation .step-pending .step-title {
-  color: #909399;
-}
+    .arrow-icon {
+      color: #409eff;
+      font-weight: bold;
+    }
+  }
 
-.custom-step-navigation .step-pending .arrow-icon {
-  color: #dcdfe6;
-}
+  /* 待处理状态 */
+  .step-pending {
+    .step-content {
+      background-color: #f5f7fa;
+    }
 
-/* 悬停效果 */
-.custom-step-navigation .step-item:hover:not(.step-active) .step-content {
-  background-color: #ecf5ff;
-  transform: translateY(-2px);
-}
+    .step-number {
+      background-color: white;
+      color: #c0c4cc;
+      border: 2px solid #e4e7ed;
+    }
 
-.custom-step-navigation .step-item:hover:not(.step-active) .step-number {
-  border-color: #409eff;
-  color: #409eff;
-}
+    .step-title {
+      color: #909399;
+    }
 
-.custom-step-navigation .step-item:hover:not(.step-active) .step-title {
-  color: #409eff;
+    .arrow-icon {
+      color: #dcdfe6;
+    }
+  }
 }
 
 /* 添加自定义样式减少标题底部间距 */
-.custom-drawer .el-drawer__header {
-  margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+.custom-drawer {
+  .el-drawer__header {
+    margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+  }
 }
+
 .form-title-wrapper {
   display: flex;
   justify-content: space-between;
@@ -1075,25 +1093,64 @@ const resetForm = () => {
   margin-bottom: 12px;
 }
 
+/* 样式1：带左边框的现代样式（当前使用） */
 .form-title {
-  background: linear-gradient(to right, #409EFF, #c2dcf6);
-  padding: 2px 8px;
-  border-radius: 4px 0px 0px 4px;
+  position: relative;
+  padding: 12px 20px;
+  padding-left: 16px;
+  border-left: 4px solid #409EFF;
+  background: linear-gradient(to right, rgba(64, 158, 255, 0.08), transparent);
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
-  min-width: 30px;
   width: fit-content;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
+
+  h4 {
+    margin: 0;
+    color: #303133;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+  }
 }
 
-.form-title h4 {
-  margin: 0;
-  color: white;
-  font-weight: 500;
+/* 样式3：卡片式标题（备用） */
+/* .form-title {
+  padding: 12px 24px;
+  background: #fff;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+
+  h4 {
+    margin: 0;
+    color: #409EFF;
+    font-weight: 600;
+    font-size: 16px;
+    position: relative;
+    padding-left: 12px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 4px;
+      height: 18px;
+      background: #409EFF;
+      border-radius: 2px;
+    }
+  }
+} */
+
+.descriptionText {
+  color: #999;
 }
-.descriptionText{
-  color:#999
-}
-.tagText{
+
+.tagText {
   cursor: pointer;
 }
 </style>

@@ -65,6 +65,7 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
   const res: AppRouteRecordRaw[] = []
   const modulesRoutesKeys = Object.keys(modules)
   for (const route of routes) {
+    console.log('route:', route)
     // 1. 生成 meta 菜单元数据
     const meta = {
       title: route.name,
