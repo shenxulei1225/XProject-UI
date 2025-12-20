@@ -1,0 +1,140 @@
+<template>
+  <div>
+    <ProBindTable 
+      :columns="tableColumns" 
+      :data="tableData" 
+      :treeData="treeData" 
+      :treeNodeProps="treeNodeProps" 
+      :treeDefaultExpandAll="true"
+      :row-key="'id'"
+      :tree-node-key="'id'"
+      @row-drop-to-tree="handleRowDropToTree"
+      @tree-node-reorder="handleTreeNodeReorder"
+    >
+      <template #position="{ row }">
+        {{ getPositionName(row.position) }}
+      </template>
+    </ProBindTable>
+  </div>
+</template>
+<script setup>
+import { computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {tableData,treeData } from './mockData'
+
+const treeNodeProps = {
+  children: 'children',
+  label: 'name',
+}
+
+// 递归提取树中所有节点作为位置选项
+const extractTreeNodes = (nodes, result = []) => {
+  nodes.forEach(node => {
+    result.push({
+      label: node.name,
+      value: node.id
+    })
+    if (node.children && node.children.length > 0) {
+      extractTreeNodes(node.children, result)
+    }
+  })
+  return result
+}
+
+// 根据ID查找节点名称
+const findNodeById = (nodes, id) => {
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node.name
+    }
+    if (node.children) {
+      const found = findNodeById(node.children, id)
+      if (found) return found
+    }
+  }
+  return ''
+}
+
+// 获取位置名称
+const getPositionName = (positionId) => {
+  return findNodeById(treeData, positionId) || `未知位置(${positionId})`
+}
+
+// 生成位置选项
+const positionOptions = computed(() => extractTreeNodes(treeData))
+
+// 处理表格行拖拽到树节点的事件
+const handleRowDropToTree = (rowData, treeNodeData, treeNode) => {
+  console.log('表格行拖拽到树节点:', {
+    rowData,
+    treeNodeData,
+    treeNode
+  })
+  let str = `确认将${rowData.name}放置到${treeNodeData.name}吗？`
+  ElMessageBox.confirm(str, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    console.log('确定')
+    // TODO: 实现表格行数据更新逻辑
+  }).catch(() => {
+    console.log('取消')
+  })
+}
+
+// 处理树节点之间排序的事件
+const handleTreeNodeReorder = (draggedNodeData, draggedNode, targetNodeData, targetNode) => {
+  console.log('树节点排序:', {
+    draggedNodeData,
+    draggedNode,
+    targetNodeData,
+    targetNode
+  })
+  let str = `确认将${draggedNodeData.name}移动到${targetNodeData.name}${targetNode.level === draggedNode.level ? '同级' : '下'}吗？`
+  ElMessageBox.confirm(str, '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    console.log('确定排序')
+    // TODO: 实现树节点排序逻辑
+    // 这里需要更新 treeData，将 draggedNodeData 移动到 targetNodeData 的位置
+  }).catch(() => {
+    console.log('取消排序')
+  })
+}
+
+const tableColumns = computed(() => [
+
+  {
+    prop: 'name',
+    label: '名称（可拖拽）',
+    minWidth: 120,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入名称'
+  },
+
+  {
+    prop: 'position',
+    label: '位置',
+    width: 150,
+    search: true,
+    searchType: 'select',
+    options: positionOptions.value
+  },
+  {
+    prop: 'createTime',
+    label: '创建时间',
+    width: 150,
+    align: 'center'
+  },
+  {
+    prop: 'remark1',
+    label: '备注',
+    minWidth: 80,
+    showOverflowTooltip: true
+  }
+])
+</script>
