@@ -115,12 +115,15 @@
                   class="tree-node-content"
                   :class="{ 
                     'drag-over': dragOverNodeId === getNodeId(data),
+                    'drag-over-before': dragOverNodeId === getNodeId(data) && dragOverPosition === 'before',
+                    'drag-over-after': dragOverNodeId === getNodeId(data) && dragOverPosition === 'after',
+                    'drag-over-inside': dragOverNodeId === getNodeId(data) && dragOverPosition === 'inside',
                     'dragging': draggedTreeNodeData && getNodeId(draggedTreeNodeData) === getNodeId(data)
                   }"
                   draggable="true"
                   @dragstart="handleTreeNodeDragStart($event, data, node)"
                   @dragend="handleTreeNodeDragEnd($event)"
-                  @dragover.prevent="handleTreeDragOver($event, data)"
+                  @dragover.prevent="handleTreeDragOver($event, data, node)"
                   @dragleave="handleTreeDragLeave($event)"
                   @drop.prevent="handleTreeDrop($event, data, node)"
                 >
@@ -260,8 +263,8 @@ const emit = defineEmits<{
   (e: 'tree-node-click', data: any, node: any): void
   // 拖拽到树节点
   (e: 'row-drop-to-tree', rowData: any, treeNodeData: any, treeNode: any): void
-  // 树节点之间排序
-  (e: 'tree-node-reorder', draggedNodeData: any, draggedNode: any, targetNodeData: any, targetNode: any): void
+  // 树节点之间排序，position: 'before' | 'after' | 'inside' 表示拖动到目标节点之前、之后或作为子节点
+  (e: 'tree-node-reorder', draggedNodeData: any, draggedNode: any, targetNodeData: any, targetNode: any, position: 'before' | 'after' | 'inside'): void
 }>()
 
 const searchFormRef = ref()
@@ -269,6 +272,7 @@ const searchModel = reactive<Record<string, any>>({})
 const visibleColumns = ref<string[]>([])
 const sidebarCollapsed = ref(false)
 const dragOverNodeId = ref<string | number | null>(null)
+const dragOverPosition = ref<'before' | 'after' | 'inside' | null>(null) // 拖拽位置：之前、之后、内部
 const draggedRowData = ref<any>(null)
 const draggedTreeNodeData = ref<any>(null)
 const draggedTreeNode = ref<any>(null)
@@ -405,7 +409,7 @@ const handleTreeNodeDragEnd = (event: DragEvent) => {
 }
 
 // 处理树节点拖拽悬停
-const handleTreeDragOver = (event: DragEvent, data: any) => {
+const handleTreeDragOver = (event: DragEvent, data: any, node: any) => {
   event.preventDefault()
   
   // 如果是树节点拖拽，且不是拖拽到自己，才允许放置
@@ -416,13 +420,40 @@ const handleTreeDragOver = (event: DragEvent, data: any) => {
     // 不能拖拽到自己或自己的子节点
     if (draggedId === targetId) {
       event.dataTransfer!.dropEffect = 'none'
+      dragOverNodeId.value = null
+      dragOverPosition.value = null
       return
     }
     
     // 检查是否是拖拽到自己的子节点（需要递归检查）
     if (isDescendant(draggedTreeNodeData.value, data)) {
       event.dataTransfer!.dropEffect = 'none'
+      dragOverNodeId.value = null
+      dragOverPosition.value = null
       return
+    }
+    
+    // 根据鼠标位置判断放置位置
+    const target = event.currentTarget as HTMLElement
+    if (target) {
+      const rect = target.getBoundingClientRect()
+      const mouseY = event.clientY
+      const nodeHeight = rect.height
+      const relativeY = mouseY - rect.top
+      
+      // 计算放置位置：上1/3为before，下1/3为after，中间1/3为inside
+      const threshold = nodeHeight / 3
+      
+      if (relativeY < threshold) {
+        // 拖动到目标节点之前（同级前面）
+        dragOverPosition.value = 'before'
+      } else if (relativeY > nodeHeight - threshold) {
+        // 拖动到目标节点之后（同级后面）
+        dragOverPosition.value = 'after'
+      } else {
+        // 拖动到目标节点下级（作为子节点）
+        dragOverPosition.value = 'inside'
+      }
     }
   }
   
@@ -453,6 +484,7 @@ const handleTreeDragLeave = (event: DragEvent) => {
   const currentTarget = event.currentTarget as HTMLElement
   if (!relatedTarget || !currentTarget?.contains(relatedTarget)) {
     dragOverNodeId.value = null
+    dragOverPosition.value = null
   }
 }
 
@@ -460,7 +492,10 @@ const handleTreeDragLeave = (event: DragEvent) => {
 const handleTreeDrop = (event: DragEvent, data: any, node: any) => {
   event.preventDefault()
   event.stopPropagation()
+  
+  const position = dragOverPosition.value || 'inside' // 默认作为子节点
   dragOverNodeId.value = null
+  dragOverPosition.value = null
   
   // 区分拖拽类型
   if (dragType.value === 'tree' && draggedTreeNodeData.value) {
@@ -484,8 +519,8 @@ const handleTreeDrop = (event: DragEvent, data: any, node: any) => {
       return
     }
     
-    // 触发树节点排序事件
-    emit('tree-node-reorder', draggedTreeNodeData.value, draggedTreeNode.value, data, node)
+    // 触发树节点排序事件，传递位置信息
+    emit('tree-node-reorder', draggedTreeNodeData.value, draggedTreeNode.value, data, node, position)
     
     draggedTreeNodeData.value = null
     draggedTreeNode.value = null
@@ -688,6 +723,7 @@ watch(
     transition: background-color 0.2s ease;
     cursor: move;
     user-select: none;
+    position: relative;
 
     &:hover {
       background-color: var(--el-fill-color-light);
@@ -695,7 +731,25 @@ watch(
 
     &.drag-over {
       background-color: var(--el-color-primary-light-9);
-      border: 1px dashed var(--el-color-primary);
+    }
+
+    // 拖动到之前：顶部边框高亮
+    &.drag-over-before {
+      border-top: 2px solid var(--el-color-primary);
+      padding-top: 0px;
+    }
+
+    // 拖动到之后：底部边框高亮
+    &.drag-over-after {
+      border-bottom: 2px solid var(--el-color-primary);
+      padding-bottom: 0px;
+    }
+
+    // 拖动到内部：整体边框高亮
+    &.drag-over-inside {
+      border: 2px dashed var(--el-color-primary);
+      background-color: var(--el-color-primary-light-9);
+      padding: 0px 2px;
     }
 
     &.tree-dragging {

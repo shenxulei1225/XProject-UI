@@ -84,22 +84,41 @@ const handleRowDropToTree = (rowData, treeNodeData, treeNode) => {
 }
 
 // 处理树节点之间排序的事件
-const handleTreeNodeReorder = (draggedNodeData, draggedNode, targetNodeData, targetNode) => {
+const handleTreeNodeReorder = (draggedNodeData, draggedNode, targetNodeData, targetNode, position) => {
   console.log('树节点排序:', {
     draggedNodeData,
     draggedNode,
     targetNodeData,
-    targetNode
+    targetNode,
+    position
   })
-  let str = `确认将${draggedNodeData.name}移动到${targetNodeData.name}${targetNode.level === draggedNode.level ? '同级' : '下'}吗？`
+  
+  // 根据位置类型显示不同的提示信息
+  let positionText = ''
+  if (position === 'before') {
+    positionText = `之前（同级前面）`
+  } else if (position === 'after') {
+    positionText = `之后（同级后面）`
+  } else if (position === 'inside') {
+    positionText = `下级（作为子节点）`
+  }
+  
+  let str = `确认将"${draggedNodeData.name}"移动到"${targetNodeData.name}"的${positionText}吗？`
   ElMessageBox.confirm(str, '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
   }).then(() => {
-    console.log('确定排序')
+    console.log('确定排序', {
+      position,
+      draggedNode: draggedNodeData.name,
+      targetNode: targetNodeData.name
+    })
     // TODO: 实现树节点排序逻辑
-    // 这里需要更新 treeData，将 draggedNodeData 移动到 targetNodeData 的位置
+    // 根据 position 参数更新 treeData：
+    // - 'before': 将 draggedNodeData 插入到 targetNodeData 同级的前面
+    // - 'after': 将 draggedNodeData 插入到 targetNodeData 同级的后面
+    // - 'inside': 将 draggedNodeData 作为 targetNodeData 的子节点
   }).catch(() => {
     console.log('取消排序')
   })
