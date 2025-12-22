@@ -254,4 +254,5 @@ export enum DICT_TYPE {
   PHASE_CATEGORY = 'phase_category', // 阶段分类
   PRIORITY = 'priority', // 优先级级别
   COMMAND_CATEGORY = 'command_category', // 指令分类
+  BUSINESS_TYPE = 'business_type', // 业务类型
 }

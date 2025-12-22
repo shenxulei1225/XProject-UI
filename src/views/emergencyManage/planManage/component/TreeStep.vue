@@ -15,19 +15,22 @@
 
         <StepItem :isExpand="isActive" :data="treeData?.children ?? []" :isEditMode="isEditMode" @edit-step="editStep" @delete-step="deleteStep" @add-step="addStep" @form-select="handleFormSelect"/>
 
-        <div v-if="showEditDialog" class="edit-dialog-overlay" @click.self="closeEditDialog">
-            <div class="edit-dialog">
+        <div v-if="showEditDialog" class="edit-dialog-overlay" >
+            <div class="edit-dialog" style="padding-top: 40px;">
+                <button class="dialog-close-btn" type="button" @click="closeEditDialog">
+                    <span class="dialog-close-icon">×</span>
+                </button>
                 <el-form  ref="formRef" :model="editingStep" :rules="rules" label-width="90px">
                     <el-form-item label="标题" prop="stepTitle" >
                         <el-input v-model="editingStep.stepTitle" type="text" placeholder="请输入步骤标题" />
                     </el-form-item>
-                    <el-form-item label="阶段选择" prop="stepStage" >
-                          <el-select v-model="editingStep.stepStage" placeholder="请选择"  style="width: 80%;" :disabled="isStageLocked">
+                    <!-- <el-form-item label="阶段选择" prop="stepStage" >
+                          <el-select v-model="editingStep.stepStage" placeholder="请选择"   :disabled="isStageLocked">
                             <template v-for="item in getIntDictOptions(DICT_TYPE.PHASE_CATEGORY)" :key="item.value" >
                                 <el-option :label="item.label" :value="item.value"/>
                             </template>
                         </el-select>
-                    </el-form-item>
+                    </el-form-item> -->
                     <el-form-item label="负责人" prop="responsibleUserId">
                         <el-select 
                             v-model="editingStep.responsibleUserId" 
@@ -39,7 +42,7 @@
                             :remote-method="searchUser"
                             :loading="userLoading"
                             @change="handleResponsibleUserChange"
-                            style="width: 80%;"
+                            
                         >
                             <el-option
                                 v-for="item in userList"
@@ -288,6 +291,7 @@ const editStep = async (item) => {
     editingStep.value = { 
       ...item, 
       planId: props.planId,
+      stepStage:Number(item.stepStage) || '',
       responsibleUserId: item.responsibleUserId || undefined,
       responsibleDeptId: item.responsibleDeptId || undefined,
       responsiblePostId: item.responsiblePostId || undefined
@@ -527,6 +531,8 @@ defineExpose({
         margin-top: 0;
     }
 
+    position: relative;
+
     .form-group {
         margin-bottom: 15px;
 
@@ -590,6 +596,39 @@ defineExpose({
                     background-color: #d44a4a;
                 }
             }
+        }
+    }
+}
+
+.dialog-close-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid #dcdfe6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #ffffff;
+    cursor: pointer;
+    padding: 0;
+    outline: none;
+    transition: all 0.2s;
+
+    .dialog-close-icon {
+        font-size: 16px;
+        line-height: 1;
+        color: #909399;
+    }
+
+    &:hover {
+        background-color: #f5f7fa;
+        border-color: #c0c4cc;
+
+        .dialog-close-icon {
+            color: #606266;
         }
     }
 }

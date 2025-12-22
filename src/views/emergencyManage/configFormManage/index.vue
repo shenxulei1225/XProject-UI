@@ -8,10 +8,10 @@
       :inline="true"
       label-width="68px"
     >
-      <el-form-item label="预案名称" prop="name">
+      <el-form-item label="表单名" prop="name">
         <el-input
           v-model="queryParams.name"
-          placeholder="请输入预案名称"
+          placeholder="请输入表单名"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"
@@ -20,22 +20,8 @@
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
-          type="primary"
-          plain
-          @click="openForm('create')"
-          v-hasPermi="['system:dept:create']"
-        >
-          <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
-        <el-button
-          type="danger"
-          plain
-          :disabled="checkedIds.length === 0"
-          @click="handleDeleteBatch"
-          v-hasPermi="['system:dept:delete']"
-        >
-          <Icon icon="ep:delete" class="mr-5px" /> 批量删除
+        <el-button type="primary" plain @click="openForm('create')">
+          <Icon icon="ep:plus" class="mr-5px" /> 新建表单
         </el-button>
       </el-form-item>
     </el-form>
@@ -43,35 +29,15 @@
 
   <!-- 列表 -->
   <ContentWrap>
-    <el-table
-      v-loading="loading"
-      :data="list"
-      row-key="id"
-      :default-expand-all="isExpandAll"
-      v-if="refreshTable"
-      @selection-change="handleRowCheckboxChange"
-    >
-      <el-table-column type="selection" width="55" />
-      <el-table-column prop="title" label="表单名称" />
-      <!-- <el-table-column prop="type" label="预案类型" 
-      :filters="[
-        { text: '自然灾害', value: '自然灾害' },
-        { text: '违章事故', value: '违章事故' },
-        { text: '安全隐患', value: '安全隐患' },
-        { text: '偷窃', value: '偷窃' },
-      ]"
-      :filter-method="filterHandler"
-      /> -->
-      <el-table-column prop="leader" label="负责人">
+    <el-table v-loading="loading" :data="list" row-key="id">
+      <el-table-column align="center" label="编号" prop="id" width="80" />
+      <el-table-column align="center" label="表单名" prop="name" min-width="150" />
+      <el-table-column align="center" label="状态" prop="status" width="100">
         <template #default="scope">
-          {{ scope.row.leader }}
+          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="状态">
-        <template #default>
-          <el-tag :type="'success'" >启用</el-tag>
-        </template>
-      </el-table-column>
+      <el-table-column align="center" label="备注" prop="remark" min-width="150" show-overflow-tooltip />
       <el-table-column
         label="创建时间"
         align="center"
@@ -79,108 +45,136 @@
         width="180"
         :formatter="dateFormatter"
       />
-      <el-table-column label="操作" align="center">
+      <el-table-column label="操作" align="center" width="200" fixed="right">
         <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row)"
-            v-hasPermi="['system:dept:update']"
-          >
-            修改
+          <el-button link type="primary" @click="openForm('update', scope.row.id)">
+            编辑
           </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:dept:delete']"
-          >
+          <el-button link type="primary" @click="handlePreview(scope.row.id)">
+            预览
+          </el-button>
+          <el-button link type="danger" @click="handleDelete(scope.row.id)">
             删除
           </el-button>
         </template>
       </el-table-column>
     </el-table>
+    <!-- 分页 -->
+    <Pagination
+      v-model:limit="queryParams.pageSize"
+      v-model:page="queryParams.pageNo"
+      :total="total"
+      @pagination="getList"
+    />
   </ContentWrap>
-    <FormConfig ref="formConfigRef" @setData="saveConfig"/>
 
+  <!-- 预览弹窗 -->
+  <Dialog v-model="previewDialogVisible" title="表单预览" width="800">
+    <div v-loading="previewLoading">
+      <form-create
+        v-model="previewForm.value"
+        v-model:api="previewFormApi"
+        :option="previewForm.option"
+        :rule="previewForm.rule"
+      />
+    </div>
+    <template #footer>
+      <el-button @click="previewDialogVisible = false">关 闭</el-button>
+    </template>
+  </Dialog>
 </template>
 <script lang="ts" setup>
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
-import { handleTree } from '@/utils/tree'
-import * as DeptApi from '@/api/system/dept'
-import * as UserApi from '@/api/system/user'
-import { tableData } from '@/components/FormConfig/data.js'
+import { useRouter } from 'vue-router'
+import * as FormApi from '@/api/bpm/form'
+import { setConfAndFields2 } from '@/utils/formCreate'
+import type { ApiAttrs } from '@form-create/element-ui/types/config'
 
-defineOptions({ name: 'SystemDept' })
+defineOptions({ name: 'ConfigFormManage' })
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
+const { currentRoute, push } = useRouter() // 路由
 
 const loading = ref(true) // 列表的加载中
-const list = ref() // 列表的数据
+const total = ref(0) // 列表的总页数
+const list = ref<FormApi.FormVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 100,
-  name: undefined,
-  status: undefined
+  pageSize: 10,
+  name: null
 })
 const queryFormRef = ref() // 搜索的表单
-const isExpandAll = ref(true) // 是否展开，默认全部展开
-const refreshTable = ref(true) // 重新渲染表格状态
-const userList = ref<UserApi.UserVO[]>([]) // 用户列表
 
-/** 查询预案列表 */
+// 预览相关
+const previewDialogVisible = ref(false) // 预览弹窗是否显示
+const previewLoading = ref(false) // 预览加载状态
+const previewFormApi = ref<ApiAttrs>() // 预览表单 API
+const previewForm = ref({
+  rule: [],
+  option: {},
+  value: {}
+}) // 预览表单数据
+
+/** 预览表单 */
+const handlePreview = async (id: number) => {
+  previewLoading.value = true
+  previewDialogVisible.value = true
+  try {
+    const data = await FormApi.getForm(id)
+    // 设置表单配置和字段
+    setConfAndFields2(previewForm, data.conf, data.fields, {})
+    // 禁用表单，预览模式
+    await nextTick()
+    previewFormApi.value?.btn.show(false)
+    previewFormApi.value?.resetBtn.show(false)
+    //@ts-ignore
+    previewFormApi.value?.disabled(true)
+  } catch (error) {
+    message.error('加载表单失败')
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+/** 查询列表 */
 const getList = async () => {
   loading.value = true
   try {
-    // const data = await DeptApi.getDeptList(queryParams)
-    // list.value = handleTree(data)
-    list.value = tableData
+    const data = await FormApi.getFormPage(queryParams)
+    list.value = data.list
+    total.value = data.total
   } finally {
     loading.value = false
   }
 }
 
-// 配置表单的弹窗
-const formConfigRef = ref()
-const addConfigForm = () => {
-  formConfigRef.value.openDrawer()
-}
-
-const saveConfig = (form: any) => {
-  console.log('保存的表单数据:', form)
-  // 没有后端，所以写的假流程，现在数据不更新是因为const定义的假数据
-  // tableData.push(form)
-}
-
-/** 展开/折叠操作 */
-const toggleExpandAll = () => {
-  refreshTable.value = false
-  isExpandAll.value = !isExpandAll.value
-  nextTick(() => {
-    refreshTable.value = true
-  })
-}
-
 /** 搜索按钮操作 */
 const handleQuery = () => {
+  queryParams.pageNo = 1
   getList()
 }
 
 /** 重置按钮操作 */
 const resetQuery = () => {
-  queryParams.pageNo = 1
   queryFormRef.value.resetFields()
   handleQuery()
 }
 
 /** 添加/修改操作 */
-const formRef = ref()
 const openForm = (type: string, id?: number) => {
-  // formRef.value.open(type, id)
-formConfigRef.value.openDrawer()
-
+  const toRouter: { name: string; query: { type: string; id?: number } } = {
+    name: 'BpmFormEditor',
+    query: {
+      type
+    }
+  }
+  // 表单新建的时候id传的是event需要排除
+  if (typeof id === 'number' || typeof id === 'string') {
+    toRouter.query.id = id
+  }
+  push(toRouter)
 }
 
 /** 删除按钮操作 */
@@ -189,43 +183,26 @@ const handleDelete = async (id: number) => {
     // 删除的二次确认
     await message.delConfirm()
     // 发起删除
-    await DeptApi.deleteDept(id)
+    await FormApi.deleteForm(id)
     message.success(t('common.delSuccess'))
     // 刷新列表
     await getList()
   } catch {}
 }
 
-/** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: DeptApi.DeptVO[]) => {
-  checkedIds.value = rows.map((row) => row.id)
-}
-
-const handleDeleteBatch = async () => {
-  try {
-    // 删除的二次确认
-    await message.delConfirm()
-    // 发起批量删除
-    await DeptApi.deleteDeptList(checkedIds.value)
-    checkedIds.value = []
-    message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
-  } catch {}
-}
-
-const filterHandler = (
-  value, row, column
-) => {
-  const property = column['property']
-  return row[property] === value
-}
+/** 表单保存返回后重新加载列表 */
+watch(
+  () => currentRoute.value,
+  () => {
+    getList()
+  },
+  {
+    immediate: true
+  }
+)
 
 /** 初始化 **/
-onMounted(async () => {
-  await getList()
-  // 获取用户列表
-  userList.value = await UserApi.getSimpleUserList()
+onMounted(() => {
+  getList()
 })
 </script>
