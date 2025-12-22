@@ -84,12 +84,17 @@
 
           <el-col :span="16">
             <el-form-item label="状态" prop="status" required>
-              <el-select v-model="formData.status" clearable placeholder="请选择状态" style="width: 100%">
+              <el-select
+                v-model="formData.status"
+                clearable
+                placeholder="请选择状态"
+                style="width: 100%"
+              >
                 <el-option
                   v-for="dict in getIntDictOptions(DICT_TYPE.START_STOP_STATUS)"
-                  :key="parseInt(dict.value as any)"
+                  :key="dict.value"
                   :label="dict.label"
-                  :value="parseInt(dict.value as any)"
+                  :value="dict.value"
                 />
               </el-select>
             </el-form-item>
@@ -187,7 +192,7 @@
                 @change-active="handleChangeActiveResponse"
               />  
             </div>
-            {{ item }}
+            
             <!-- <div v-if="!item.children" class="tipBox" @click="addResLevel(item,resIndex,'response')">
               <el-icon class="add-icon"><DocumentAdd /></el-icon>
               <div class="tip-text">点击添加响应流程</div>
@@ -215,7 +220,7 @@ import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { FormRules, ElMessageBox } from 'element-plus'
 import { DocumentAdd, Edit, Lock, Check, ArrowRight } from '@element-plus/icons-vue'
 import * as PlanApi from '@/api/emergency/plan'
-import * as PlanGroupApi from '@/api/emergency/planGroup'
+import * as CategoryApi from '@/api/system/category'
 import { handleTree } from '@/utils/tree'
 import TreeStep from './component/TreeStep.vue'
 import { createStep } from '@/api/emergency/step'
@@ -245,6 +250,7 @@ interface StepItem {
   value?: string | number
   stepStage?: number | string
   data?: any[]
+  children?: StepItem[]
 }
 
 const formData = ref<{
@@ -261,7 +267,7 @@ const formData = ref<{
   planType: '',
   planLevels: 3,
   customConfig: null,
-  status: 0,
+  status: 1,
   steps: []
 })
 
@@ -323,19 +329,20 @@ const getTableBoxStyle = (
   }
 }
 
-// 预案分类树选项
+// 预案分类树选项（来自业务分类：businessTypeCode = 1）
 const planCategoryTreeOptions = ref<any[]>([])
 
-/** 获取预案分类树数据 */
+/** 获取预案分类树数据（使用分类管理：businessTypeCode = 1） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await PlanGroupApi.getPlanGroupTree({})
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {
       treeData = data
     } else {
-      treeData = handleTree(data || [], 'id', 'parentId', 'children')
+      const list = (data as any)?.list || data || []
+      treeData = handleTree(list, 'id', 'parentId', 'children')
     }
     // 过滤出只有叶子节点可选的树
     planCategoryTreeOptions.value = filterLeafNodesOnly(treeData)
@@ -385,7 +392,7 @@ const getPlanDetailById = async (id) => {
     planLevels: planLevelsValue,
     customConfig: result?.customConfig ?? null,
     steps: result?.steps ?? [],
-    status: result.status ? Number(result.status) : 0
+    status: result?.status ?? 1
   }
 }
 
@@ -705,7 +712,7 @@ const handleNextStep = async () => {
           createStep(thenObj)
         }
       })
-
+      await new Promise(resolve => setTimeout(resolve, 1000))
       message.success('预案创建成功，请继续填写流程信息')
     }
     // 获取预案响应分组列表
@@ -767,7 +774,7 @@ const open = async (type: string, id?: number) => {
         planLevels: planLevelsValue,
         customConfig: data?.customConfig ?? null,
         steps: data?.steps ?? [],
-        status: data.status ? Number(data.status) : 0
+        status: data?.status ?? 1
       }
       customConfigText.value = data?.customConfig ? JSON.stringify(data.customConfig, null, 2) : ''
       planId.value = id
@@ -813,7 +820,7 @@ const resetForm = () => {
     planType: '',
     planLevels: null,
     customConfig: null,
-    status: 0,
+    status: 1,
     steps: []
   }
   customConfigText.value = ''

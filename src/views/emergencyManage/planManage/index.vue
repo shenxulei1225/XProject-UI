@@ -78,7 +78,7 @@
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as PlanApi from '@/api/emergency/plan'
-import * as PlanGroupApi from '@/api/emergency/planGroup'
+import * as CategoryApi from '@/api/system/category'
 import PlanForm from './PlanForm.vue'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
@@ -108,16 +108,17 @@ const statusOptions = ref(getIntDictOptions(DICT_TYPE.START_STOP_STATUS))
 const planCategoryTreeOptions = ref<any[]>([])
 const treeRef = ref()
 
-/** 获取预案分类树数据 */
+/** 获取预案分类树数据（使用业务分类 businessTypeCode = 1） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await PlanGroupApi.getPlanGroupTree({})
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {
       treeData = data
     } else {
-      treeData = handleTree(data || [], 'id', 'parentId', 'children')
+      const list = (data as any)?.list || data || []
+      treeData = handleTree(list, 'id', 'parentId', 'children')
     }
     planCategoryTreeOptions.value = treeData
   } catch (error) {

@@ -50,8 +50,8 @@
           <el-button link type="primary" @click="openForm('update', scope.row.id)">
             编辑
           </el-button>
-          <el-button link type="primary" @click="openForm('copy', scope.row.id)">
-            复制
+          <el-button link type="primary" @click="handlePreview(scope.row.id)">
+            预览
           </el-button>
           <el-button link type="danger" @click="handleDelete(scope.row.id)">
             删除
@@ -67,12 +67,29 @@
       @pagination="getList"
     />
   </ContentWrap>
+
+  <!-- 预览弹窗 -->
+  <Dialog v-model="previewDialogVisible" title="表单预览" width="800">
+    <div v-loading="previewLoading">
+      <form-create
+        v-model="previewForm.value"
+        v-model:api="previewFormApi"
+        :option="previewForm.option"
+        :rule="previewForm.rule"
+      />
+    </div>
+    <template #footer>
+      <el-button @click="previewDialogVisible = false">关 闭</el-button>
+    </template>
+  </Dialog>
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import { useRouter } from 'vue-router'
 import * as FormApi from '@/api/bpm/form'
+import { setConfAndFields2 } from '@/utils/formCreate'
+import type { ApiAttrs } from '@form-create/element-ui/types/config'
 
 defineOptions({ name: 'ConfigFormManage' })
 
@@ -89,6 +106,37 @@ const queryParams = reactive({
   name: null
 })
 const queryFormRef = ref() // 搜索的表单
+
+// 预览相关
+const previewDialogVisible = ref(false) // 预览弹窗是否显示
+const previewLoading = ref(false) // 预览加载状态
+const previewFormApi = ref<ApiAttrs>() // 预览表单 API
+const previewForm = ref({
+  rule: [],
+  option: {},
+  value: {}
+}) // 预览表单数据
+
+/** 预览表单 */
+const handlePreview = async (id: number) => {
+  previewLoading.value = true
+  previewDialogVisible.value = true
+  try {
+    const data = await FormApi.getForm(id)
+    // 设置表单配置和字段
+    setConfAndFields2(previewForm, data.conf, data.fields, {})
+    // 禁用表单，预览模式
+    await nextTick()
+    previewFormApi.value?.btn.show(false)
+    previewFormApi.value?.resetBtn.show(false)
+    //@ts-ignore
+    previewFormApi.value?.disabled(true)
+  } catch (error) {
+    message.error('加载表单失败')
+  } finally {
+    previewLoading.value = false
+  }
+}
 
 /** 查询列表 */
 const getList = async () => {
