@@ -19,8 +19,8 @@
 </template>
 <script setup>
 import { computed } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import {tableData,treeData } from './mockData'
+import { ElMessageBox } from 'element-plus'
+import { tableData, treeData } from './mockData'
 
 const treeNodeProps = {
   children: 'children',
@@ -128,7 +128,7 @@ const tableColumns = computed(() => [
 
   {
     prop: 'name',
-    label: '名称（可拖拽）',
+    label: '名称',
     minWidth: 120,
     search: true,
     searchType: 'input',
