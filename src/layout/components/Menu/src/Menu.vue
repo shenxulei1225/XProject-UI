@@ -212,6 +212,74 @@
         position: relative;
         background-color: var(--left-menu-collapse-bg-active-color) !important;
       }
+
+      // // 收起状态下菜单项和子菜单标题居中
+      // .#{$elNamespace}-menu-item,
+      // .#{$elNamespace}-sub-menu__title {
+      //   display: flex;
+      //   justify-content: center;
+      //   align-items: center;
+      //   padding-left: 0 !important;
+      //   padding-right: 0 !important;
+      // }
+
+      // // 收起状态下的图标样式：黑色背景，圆角
+      // .#{$elNamespace}-menu-item,
+      // .#{$elNamespace}-sub-menu__title {
+      //   .#{$elNamespace}-icon,
+      //   .v-icon,
+      //   [class*='icon'] {
+      //     display: inline-flex;
+      //     align-items: center;
+      //     justify-content: center;
+      //     width: 32px;
+      //     height: 32px;
+      //     background-color: #000;
+      //     border-radius: 8px;
+      //     color: #fff !important;
+      //     flex-shrink: 0;
+      //     margin: 0 auto;
+          
+      //     svg {
+      //       color: #fff !important;
+      //       fill: #fff !important;
+      //     }
+          
+      //     span {
+      //       color: #fff !important;
+            
+      //       svg {
+      //         color: #fff !important;
+      //         fill: #fff !important;
+      //       }
+      //     }
+      //   }
+      // }
+
+      // // 收起状态下激活项的图标样式
+      // .#{$elNamespace}-menu-item.is-active,
+      // .#{$elNamespace}-sub-menu.is-active .#{$elNamespace}-sub-menu__title {
+      //   .#{$elNamespace}-icon,
+      //   .v-icon,
+      //   [class*='icon'] {
+      //     background-color: #000;
+      //     color: #fff !important;
+          
+      //     svg {
+      //       color: #fff !important;
+      //       fill: #fff !important;
+      //     }
+          
+      //     span {
+      //       color: #fff !important;
+            
+      //       svg {
+      //         color: #fff !important;
+      //         fill: #fff !important;
+      //       }
+      //     }
+      //   }
+      // }
     }
   
     // 折叠动画的时候，就需要把文字给隐藏掉
