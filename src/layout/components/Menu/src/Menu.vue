@@ -99,7 +99,7 @@
           >
             {{
               default: () => {
-                const { renderMenuItem } = useRenderMenuItem(unref(menuMode))
+                const { renderMenuItem } = useRenderMenuItem()
                 return renderMenuItem(unref(routers))
               }
             }}
@@ -136,6 +136,21 @@
     :deep(.#{$elNamespace}-menu) {
       width: 100% !important;
       border-right: none;
+      // 为菜单项添加过渡动画
+      .#{$elNamespace}-menu-item {
+        // transition: background-color 0.3s ease, color 0.3s ease !important;
+        transition: none !important;
+        background-color: transparent !important;
+        position: relative;
+        overflow: visible;
+        
+        // 为文字内容添加过渡动画，非激活状态默认右移
+        .#{$prefix-cls}__title {
+          transition: transform 0.3s ease, color 0.3s ease !important;
+          display: inline-block;
+          transform: translateX(8px); // 默认右移，激活时会过渡到0
+        }
+      }
   
       // 设置选中时子标题的颜色
       .is-active {
@@ -157,7 +172,24 @@
       .#{$elNamespace}-menu-item.is-active {
         color: #fff !important;
         background-color: #000 !important;
-  
+        // background-color: var(--el-color-primary) !important;
+        // border-radius: 10px 0 0 10px;
+        // border-top-left-radius: 30px !important;
+        // border-bottom-left-radius: 30px !important;
+        // padding-left: 12px;
+        // border-radius: 16px;
+        border-radius: var(--border-radius-base);
+        padding: 12px 12px;
+        margin: 0 7px 0 6px;
+        box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.3);
+        // margin-left: 6px;
+
+
+        // 文字位置正常（从左边移入的效果通过transition实现）
+        .#{$prefix-cls}__title {
+          transform: translateX(0);
+        }
+
         // 确保图标、文字和所有子元素都是白色
         .#{$elNamespace}-icon,
         svg,
@@ -166,15 +198,23 @@
         .#{$prefix-cls}__title {
           color: #fff !important;
         }
-  
+
         // 确保SVG图标填充色也是白色
         svg {
           fill: #fff !important;
         }
-  
+
         &:hover {
           background-color: #000 !important;
           color: #fff !important;
+          // border-radius: 10px 0 0 10px;
+          // border-top-left-radius: 30px !important;
+          // border-bottom-left-radius: 30px !important;
+          // padding-left: 12px;
+          // margin-left: 6px;
+          border-radius: var(--border-radius-base);
+        padding: 12px 12px;
+        margin: 0 7px 0 6px;
           
           .#{$elNamespace}-icon,
           svg,
@@ -183,7 +223,7 @@
           .#{$prefix-cls}__title {
             color: #fff !important;
           }
-  
+
           svg {
             fill: #fff !important;
           }
@@ -193,7 +233,8 @@
       .#{$elNamespace}-menu-item.is-active {
         position: relative;
       }
-  
+
+
       // 设置子菜单的背景颜色
       .#{$elNamespace}-menu {
         .#{$elNamespace}-sub-menu__title,
@@ -359,6 +400,9 @@
       position: relative;
       background-color: #000 !important;
       color: #fff !important;
+    border-radius: 10px 0 0 10px;
+    padding-left: 12px;
+    margin-left: 6px;
   
       // 确保图标、文字和所有子元素都是白色
       .el-icon,
@@ -376,6 +420,9 @@
       &:hover {
         background-color: #000 !important;
         color: #fff !important;
+      border-radius: 10px 0 0 10px;
+      padding-left: 12px;
+      margin-left: 6px;
         
         .el-icon,
         svg,

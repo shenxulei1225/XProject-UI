@@ -1,7 +1,7 @@
 <template>
   <section class="pro-table">
     <!-- 搜索卡片 -->
-    <el-card v-if="searchFields.length" shadow="never" class="mb-16">
+    <el-card v-if="searchFields.length" shadow="never" class="mb-10px" style="border-radius: var(--border-radius-base) !important;">
       <el-form
         ref="searchFormRef"
         :inline="true"
@@ -54,7 +54,7 @@
     </el-card>
 
     <!-- 表格区 -->
-    <el-card shadow="never" class="table-card">
+    <el-card shadow="never" class="table-card" style="border-radius: var(--border-radius-base) !important;">
       <div class="table-toolbar">
         <div class="toolbar-left">
           <el-button
@@ -369,6 +369,7 @@ watch(
   transition: width 0.28s ease;
   min-width: 0;
   height: 100%;
+  
 
   &:not(.is-collapsed) {
     min-width: 180px;
