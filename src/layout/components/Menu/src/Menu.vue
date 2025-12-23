@@ -175,6 +175,7 @@
         color: #fff !important;
         // 选中背景使用主题里配置的菜单激活背景色（默认跟随主色）
         background-color: var(--left-menu-bg-active-color) !important;
+        // background-color: #000 !important;
         // border-radius: 10px 0 0 10px;
         // border-top-left-radius: 30px !important;
         // border-bottom-left-radius: 30px !important;

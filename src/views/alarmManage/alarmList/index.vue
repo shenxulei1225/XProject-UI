@@ -1,7 +1,13 @@
 <template>
 
-<div style="height:calc(100vh - 130px);">
-  <ProTable :data="tableData" :columns="columns" :loading="loading" :pagination="true">
+<div class="proTableContentHeight">
+  <ProTable
+    :data="tableData"
+    :columns="columns"
+    :loading="loading"
+    :pagination="true"
+    @filter="handleFilter"
+  >
     <template #left-panel>
       <el-input
     v-model="filterText"
@@ -93,117 +99,118 @@ const defaultProps = {
   label: 'label',
 }
 
-const tableData = ref([
+const sourceData = [
+  {
+    alarmEvent: '仓库温度异常',
+    alarmType: '温度',
+    alarmLevel: '高',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 09:20:00',
+    alarmPerson: '张三',
+    alarmSource: '仓库温感'
+  },
+  {
+    alarmEvent: '配电柜烟雾告警',
+    alarmType: '烟雾',
+    alarmLevel: '中',
+    alarmStatus: '处理中',
+    alarmTime: '2024-05-01 10:05:00',
+    alarmPerson: '李四',
+    alarmSource: '机房烟感'
+  },
+  {
+    alarmEvent: '泵房压力过低',
+    alarmType: '压力',
+    alarmLevel: '中',
+    alarmStatus: '已处理',
+    alarmTime: '2024-05-01 10:45:00',
+    alarmPerson: '王五',
+    alarmSource: '泵房监控'
+  },
+  {
+    alarmEvent: '门禁异常开启',
+    alarmType: '门禁',
+    alarmLevel: '低',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 11:10:00',
+    alarmPerson: '赵六',
+    alarmSource: '门禁系统'
+  },
+  {
+    alarmEvent: '仓库温度异常',
+    alarmType: '温度',
+    alarmLevel: '高',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 09:20:00',
+    alarmPerson: '张三',
+    alarmSource: '仓库温感'
+  },
+  {
+    alarmEvent: '配电柜烟雾告警',
+    alarmType: '烟雾',
+    alarmLevel: '中',
+    alarmStatus: '处理中',
+    alarmTime: '2024-05-01 10:05:00',
+    alarmPerson: '李四',
+    alarmSource: '机房烟感'
+  },
+  {
+    alarmEvent: '泵房压力过低',
+    alarmType: '压力',
+    alarmLevel: '中',
+    alarmStatus: '已处理',
+    alarmTime: '2024-05-01 10:45:00',
+    alarmPerson: '王五',
+    alarmSource: '泵房监控'
+  },
+  {
+    alarmEvent: '门禁异常开启',
+    alarmType: '门禁',
+    alarmLevel: '低',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 11:10:00',
+    alarmPerson: '赵六',
+    alarmSource: '门禁系统'
+  },
+  {
+    alarmEvent: '仓库温度异常',
+    alarmType: '温度',
+    alarmLevel: '高',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 09:20:00',
+    alarmPerson: '张三',
+    alarmSource: '仓库温感'
+  },
+  {
+    alarmEvent: '配电柜烟雾告警',
+    alarmType: '烟雾',
+    alarmLevel: '中',
+    alarmStatus: '处理中',
+    alarmTime: '2024-05-01 10:05:00',
+    alarmPerson: '李四',
+    alarmSource: '机房烟感'
+  },
+  {
+    alarmEvent: '泵房压力过低',
+    alarmType: '压力',
+    alarmLevel: '中',
+    alarmStatus: '已处理',
+    alarmTime: '2024-05-01 10:45:00',
+    alarmPerson: '王五',
+    alarmSource: '泵房监控'
+  },
+  {
+    alarmEvent: '门禁异常开启',
+    alarmType: '门禁',
+    alarmLevel: '低',
+    alarmStatus: '未处理',
+    alarmTime: '2024-05-01 11:10:00',
+    alarmPerson: '赵六',
+    alarmSource: '门禁系统'
+  },
+]
 
-  {
-    alarmEvent: '仓库温度异常',
-    alarmType: '温度',
-    alarmLevel: '高',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 09:20:00',
-    alarmPerson: '张三',
-    alarmSource: '仓库温感'
-  },
-  {
-    alarmEvent: '配电柜烟雾告警',
-    alarmType: '烟雾',
-    alarmLevel: '中',
-    alarmStatus: '处理中',
-    alarmTime: '2024-05-01 10:05:00',
-    alarmPerson: '李四',
-    alarmSource: '机房烟感'
-  },
-  {
-    alarmEvent: '泵房压力过低',
-    alarmType: '压力',
-    alarmLevel: '中',
-    alarmStatus: '已处理',
-    alarmTime: '2024-05-01 10:45:00',
-    alarmPerson: '王五',
-    alarmSource: '泵房监控'
-  },
-  {
-    alarmEvent: '门禁异常开启',
-    alarmType: '门禁',
-    alarmLevel: '低',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 11:10:00',
-    alarmPerson: '赵六',
-    alarmSource: '门禁系统'
-  },
-  {
-    alarmEvent: '仓库温度异常',
-    alarmType: '温度',
-    alarmLevel: '高',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 09:20:00',
-    alarmPerson: '张三',
-    alarmSource: '仓库温感'
-  },
-  {
-    alarmEvent: '配电柜烟雾告警',
-    alarmType: '烟雾',
-    alarmLevel: '中',
-    alarmStatus: '处理中',
-    alarmTime: '2024-05-01 10:05:00',
-    alarmPerson: '李四',
-    alarmSource: '机房烟感'
-  },
-  {
-    alarmEvent: '泵房压力过低',
-    alarmType: '压力',
-    alarmLevel: '中',
-    alarmStatus: '已处理',
-    alarmTime: '2024-05-01 10:45:00',
-    alarmPerson: '王五',
-    alarmSource: '泵房监控'
-  },
-  {
-    alarmEvent: '门禁异常开启',
-    alarmType: '门禁',
-    alarmLevel: '低',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 11:10:00',
-    alarmPerson: '赵六',
-    alarmSource: '门禁系统'
-  },
-  {
-    alarmEvent: '仓库温度异常',
-    alarmType: '温度',
-    alarmLevel: '高',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 09:20:00',
-    alarmPerson: '张三',
-    alarmSource: '仓库温感'
-  },
-  {
-    alarmEvent: '配电柜烟雾告警',
-    alarmType: '烟雾',
-    alarmLevel: '中',
-    alarmStatus: '处理中',
-    alarmTime: '2024-05-01 10:05:00',
-    alarmPerson: '李四',
-    alarmSource: '机房烟感'
-  },
-  {
-    alarmEvent: '泵房压力过低',
-    alarmType: '压力',
-    alarmLevel: '中',
-    alarmStatus: '已处理',
-    alarmTime: '2024-05-01 10:45:00',
-    alarmPerson: '王五',
-    alarmSource: '泵房监控'
-  },
-  {
-    alarmEvent: '门禁异常开启',
-    alarmType: '门禁',
-    alarmLevel: '低',
-    alarmStatus: '未处理',
-    alarmTime: '2024-05-01 11:10:00',
-    alarmPerson: '赵六',
-    alarmSource: '门禁系统'
-  },
-])
+const tableData = ref([...sourceData])
 
 const columns = ref([
 
@@ -225,7 +232,14 @@ const columns = ref([
   },
   {
     label: '告警级别',
-    prop: 'alarmLevel'
+    prop: 'alarmLevel',
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: [
+      { label: '高', value: '高' },
+      { label: '中', value: '中' },
+      { label: '低', value: '低' }
+    ]
   },
   {
     label: '告警状态',
@@ -244,6 +258,15 @@ const columns = ref([
     prop: 'alarmSource'
   }
 ])
+
+// 表头筛选回调，当前仅支持告警级别单选过滤
+const handleFilter = (payload) => {
+  const level = payload?.alarmLevel
+  const levels = Array.isArray(level) ? level : level ? [level] : []
+  tableData.value = levels.length
+    ? sourceData.filter((item) => levels.includes(item.alarmLevel))
+    : [...sourceData]
+}
 
 const alarmLevelType = ref({
   '高': 'danger',

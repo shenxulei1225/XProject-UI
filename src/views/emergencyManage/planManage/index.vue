@@ -47,7 +47,7 @@
       <template #left-panel>
         <div class="plan-type-tree">
           <div class="tree-title">
-            <span>预案类型</span>
+            <span style="color: #929eae;">预案类型</span>
             <el-button
               link
               type="primary"

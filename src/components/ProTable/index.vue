@@ -81,7 +81,7 @@
             新增
           </el-button>
           <!-- 筛选标签区域 -->
-          <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
+          <!-- <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
             <span class="filter-tags-label">筛选内容：</span> 
             <el-tag
               v-for="tag in activeFilterTags"
@@ -93,7 +93,7 @@
             >
               {{ tag.label }}: {{ tag.displayValue }}
             </el-tag>
-          </div>
+          </div> -->
           <slot name="toolbar-left"></slot>
         </div>
         <div class="toolbar-right">
@@ -198,71 +198,79 @@
             >
               <!-- 表头筛选 -->
               <template v-if="col.filterable" #header>
-                <div class="table-header-filter">
-                  <span class="header-label">{{ col.label }}</span>
-                  <el-popover
-                    :visible="filterVisible[col.prop]"
-                    placement="bottom"
-                    trigger="click"
-                    :width="160"
-                    popper-class="table-filter-popover"
-                    @hide="handleFilterHide(col.prop)"
-                  >
-                    <template #reference>
-                      <el-icon
-                        class="filter-icon"
-                        :class="{ 'is-active': hasFilterValue(col.prop) }"
-                        @click.stop="handleFilterClick(col.prop)"
-                      >
-                        <Filter />
-                      </el-icon>
-                    </template>
-                    <div class="filter-content">
-                      <div v-if="col.filterType === 'checkbox'" class="filter-checkbox">
-                        <el-checkbox-group
-                          v-model="filterValues[col.prop]"
-                          @change="handleFilterChange(col.prop)"
+                <el-tooltip
+                  placement="top"
+                  effect="light"
+                  :content="getColumnFilterTooltip(col)"
+                  :disabled="!getColumnFilterTooltip(col)"
+                  popper-class="table-filter-tooltip"
+                >
+                  <div class="table-header-filter">
+                    <span class="header-label">{{ col.label }}</span>
+                    <el-popover
+                      :visible="filterVisible[col.prop]"
+                      placement="bottom"
+                      trigger="click"
+                      :width="160"
+                      popper-class="table-filter-popover"
+                      @hide="handleFilterHide(col.prop)"
+                    >
+                      <template #reference>
+                        <el-icon
+                          class="filter-icon"
+                          :class="{ 'is-active': hasFilterValue(col.prop) }"
+                          @click.stop="handleFilterClick(col.prop)"
                         >
-                          <div
-                            v-for="opt in col.filterOptions || []"
-                            :key="opt.value"
-                            class="filter-option-item"
+                          <Filter />
+                        </el-icon>
+                      </template>
+                      <div class="filter-content">
+                        <div v-if="col.filterType === 'checkbox'" class="filter-checkbox">
+                          <el-checkbox-group
+                            v-model="filterValues[col.prop]"
+                            @change="handleFilterChange(col.prop)"
                           >
-                            <el-checkbox :label="opt.value">
-                              {{ opt.label }}
-                            </el-checkbox>
-                          </div>
-                        </el-checkbox-group>
-                      </div>
-                      <div v-else-if="col.filterType === 'radio'" class="filter-radio">
-                        <el-radio-group
-                          v-model="filterValues[col.prop]"
-                          @change="handleFilterChange(col.prop)"
-                          style="display: flex; flex-direction: column;align-items: start; width: 100%;"
-                        >
-                          <div
-                            v-for="opt in col.filterOptions || []"
-                            :key="opt.value"
-                            class="filter-option-item"
+                            <div
+                              v-for="opt in col.filterOptions || []"
+                              :key="opt.value"
+                              class="filter-option-item"
+                            >
+                              <el-checkbox :label="opt.value">
+                                {{ opt.label }}
+                              </el-checkbox>
+                            </div>
+                          </el-checkbox-group>
+                        </div>
+                        <div v-else-if="col.filterType === 'radio'" class="filter-radio">
+                          <el-radio-group
+                            v-model="filterValues[col.prop]"
+                            @change="handleFilterChange(col.prop)"
+                            style="display: flex; flex-direction: column;align-items: start; width: 100%;"
                           >
-                            <el-radio :label="opt.value">
-                              {{ opt.label }}
-                            </el-radio>
-                          </div>
-                        </el-radio-group>
+                            <div
+                              v-for="opt in col.filterOptions || []"
+                              :key="opt.value"
+                              class="filter-option-item"
+                            >
+                              <el-radio :label="opt.value">
+                                {{ opt.label }}
+                              </el-radio>
+                            </div>
+                          </el-radio-group>
+                        </div>
+                        <el-divider style="margin: 3px 0 10px 0;"/>
+                        <div class="filter-actions" style="width: 100%; display: flex; justify-content: flex-end; gap: 0px;">
+                          <el-button size="small" type="primary" @click="handleFilterConfirm(col.prop)">
+                            确定
+                          </el-button>
+                          <el-button size="small" @click="handleFilterReset(col.prop)" style="margin-left: 4px;">
+                            重置
+                          </el-button>
+                        </div>
                       </div>
-                      <el-divider style="margin: 3px 0 10px 0;"/>
-                      <div class="filter-actions" style="width: 100%; display: flex; justify-content: flex-end; gap: 0px;">
-                        <el-button size="small" type="primary" @click="handleFilterConfirm(col.prop)">
-                          确定
-                        </el-button>
-                        <el-button size="small" @click="handleFilterReset(col.prop)" style="margin-left: 4px;">
-                          重置
-                        </el-button>
-                      </div>
-                    </div>
-                  </el-popover>
-                </div>
+                    </el-popover>
+                  </div>
+                </el-tooltip>
               </template>
               <template v-if="$slots[col.prop]" #default="scope">
                 <slot :name="col.prop" v-bind="scope">
@@ -859,6 +867,19 @@ const getFilterDisplayValue = (col: ProColumn, value: any): string => {
 }
 
 /**
+ * 获取表头悬浮提示内容
+ */
+const getColumnFilterTooltip = (col: ProColumn): string => {
+  if (!col.filterable) return ''
+  if (hasFilterValue(col.prop)) {
+    const value = filterValues[col.prop]
+    const display = getFilterDisplayValue(col, value)
+    return display ? `当前筛选：${display}` : ''
+  }
+  return ''
+}
+
+/**
  * 获取当前激活的筛选标签
  */
 const activeFilterTags = computed(() => {
@@ -1225,6 +1246,15 @@ onUnmounted(() => {
 
   :deep(.el-table) {
     flex: 1;
+    /* 表头文字颜色淡化，保持背景默认 */
+    // --el-table-header-text-color: var(--el-text-color-secondary);
+    --el-table-header-text-color: #929eae;
+    --el-table-header-text-font-weight: normal;
+  }
+
+  /* 保持表头内元素继承文本色 */
+  :deep(.el-table__header .cell) {
+    color: inherit;
   }
 
   /* 让表格区域占满剩余高度，即使数据不满也能撑开 */
@@ -1424,6 +1454,24 @@ onUnmounted(() => {
 </style>
 
 <style>
+.btnAnimation {
+  position: relative;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+  transform: translateZ(0); /* avoid layout shift on hover */
+}
+
+.btnAnimation:hover {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 8px 18px -6px var(--el-color-primary-light-7, rgba(64, 158, 255, 0.2));
+  background-color: var(--el-button-bg-color, inherit);
+  border-color: var(--el-button-border-color, inherit);
+  color: var(--el-button-text-color, inherit);
+}
+</style>
+
+<!-- <style>
 /* 按钮shine动画效果 */
 .btnAnimation {
   position: relative !important;
@@ -1506,4 +1554,4 @@ onUnmounted(() => {
     transform: translate3d(0, 0, 0) translateZ(0);
   }
 }
-</style>
+</style> -->

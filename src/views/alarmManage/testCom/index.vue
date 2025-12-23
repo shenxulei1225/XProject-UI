@@ -155,6 +155,14 @@ const tableColumns = computed(() => [
     label: '备注',
     minWidth: 80,
     showOverflowTooltip: true
+  },
+  {
+    label: '操作',
+    prop: 'action',
+    width: 100,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
   }
 ])
 </script>
