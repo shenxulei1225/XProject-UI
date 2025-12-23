@@ -88,6 +88,9 @@ const setMenuTheme = (color: string) => {
   appStore.setTheme(theme)
   appStore.setCssVarTheme()
 }
+
+// console.log('layout', layout.value)
+// console.log('appStore.getIsDark', appStore.getIsDark)
 if (layout.value === 'top' && !appStore.getIsDark) {
   headerTheme.value = '#fff'
   setHeaderTheme('#fff')
@@ -230,10 +233,10 @@ const clear = () => {
           '#409eff',
           '#009688',
           '#536dfe',
-          '#ff5c93',
-          '#ee4f12',
-          '#0096c7',
-          '#9c27b0',
+          '#363F72',
+          '#293056',
+          '#1e1d3c',
+          '#A4A7A4',
           '#ff9800'
         ]"
         @change="setSystemTheme"

@@ -21,6 +21,8 @@ provide('configGlobal', props)
 // 初始化所有主题色
 onMounted(() => {
   appStore.setCssVarTheme()
+  // 根据初始的 tagsView 状态设置标签页高度
+  setCssVar('--tags-view-height', appStore.getTagsView ? '35px' : '0px')
 })
 
 const { width } = useWindowSize()

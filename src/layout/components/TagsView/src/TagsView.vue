@@ -485,7 +485,7 @@ watch(
       ]"
       trigger="click"
     >
-      <span
+      <!-- <span
         :class="tagsViewImmerse ? '' : `${prefixCls}__tool`"
         class="block h-[var(--tags-view-height)] w-[var(--tags-view-height)] flex cursor-pointer items-center justify-center"
       >
@@ -494,7 +494,7 @@ watch(
           color="var(--el-text-color-placeholder)"
           icon="ep:menu"
         />
-      </span>
+      </span> -->
     </ContextMenu>
   </div>
 </template>
@@ -543,7 +543,7 @@ $prefix-cls: #{$namespace}-tags-view;
     font-size: 12px;
     cursor: pointer;
     border: 1px solid #d9d9d9;
-    border-radius: 2px;
+    border-radius: calc(var(--border-radius-base) / 2);
     box-sizing: border-box;
 
     &--close {
