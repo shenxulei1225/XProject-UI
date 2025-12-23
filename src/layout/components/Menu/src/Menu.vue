@@ -152,18 +152,20 @@
         }
       }
   
-      // 设置选中时子标题的颜色
+      // 设置选中时子标题的颜色（父路由高亮使用主题主色）
       .is-active {
         & > .#{$elNamespace}-sub-menu__title {
-          color: var(--left-menu-text-active-color) !important;
+          color: var(--el-color-primary) !important;
         }
       }
   
-      // 设置子菜单悬停的高亮和背景色
+      // 设置子菜单悬停的高亮和背景色（使用主题主色）
       .#{$elNamespace}-sub-menu__title,
       .#{$elNamespace}-menu-item {
         &:hover {
-          color: var(--left-menu-text-active-color) !important;
+          // 悬停字体颜色使用当前主题色
+          color: var(--el-color-primary) !important;
+          // 悬停背景保持菜单背景色，避免过于花哨
           background-color: var(--left-menu-bg-color) !important;
         }
       }
@@ -171,8 +173,8 @@
       // 设置选中时的高亮背景和高亮颜色
       .#{$elNamespace}-menu-item.is-active {
         color: #fff !important;
-        background-color: #000 !important;
-        // background-color: var(--el-color-primary) !important;
+        // 选中背景使用主题里配置的菜单激活背景色（默认跟随主色）
+        background-color: var(--left-menu-bg-active-color) !important;
         // border-radius: 10px 0 0 10px;
         // border-top-left-radius: 30px !important;
         // border-bottom-left-radius: 30px !important;
@@ -205,7 +207,8 @@
         }
 
         &:hover {
-          background-color: #000 !important;
+          // 选中项悬停时保持与选中状态一致
+          background-color: var(--left-menu-bg-active-color) !important;
           color: #fff !important;
           // border-radius: 10px 0 0 10px;
           // border-top-left-radius: 30px !important;
@@ -252,6 +255,8 @@
       & > .is-active > .#{$elNamespace}-sub-menu__title {
         position: relative;
         background-color: var(--left-menu-collapse-bg-active-color) !important;
+        // 折叠状态下父级菜单文字也使用主题主色
+        color: var(--el-color-primary) !important;
       }
 
       // // 收起状态下菜单项和子菜单标题居中
@@ -386,23 +391,24 @@
       }
     }
   
-    // 设置子菜单悬停的高亮和背景色
+    // 设置子菜单悬停的高亮和背景色（使用主题主色）
     .el-sub-menu__title,
     .el-menu-item {
       &:hover {
-        color: var(--left-menu-text-active-color) !important;
+        // 悬停字体颜色使用当前主题色
+        color: var(--el-color-primary) !important;
         background-color: var(--left-menu-bg-color) !important;
       }
     }
   
-    // 设置选中时的高亮背景
+    // 设置选中时的高亮背景（使用主题菜单激活背景色）
     .el-menu-item.is-active {
       position: relative;
-      background-color: #000 !important;
+      background-color: var(--left-menu-bg-active-color) !important;
       color: #fff !important;
-    border-radius: 10px 0 0 10px;
-    padding-left: 12px;
-    margin-left: 6px;
+      border-radius: 10px 0 0 10px;
+      padding-left: 12px;
+      margin-left: 6px;
   
       // 确保图标、文字和所有子元素都是白色
       .el-icon,
@@ -418,11 +424,12 @@
       }
   
       &:hover {
-        background-color: #000 !important;
+        // 选中项悬停时保持与选中状态一致
+        background-color: var(--left-menu-bg-active-color) !important;
         color: #fff !important;
-      border-radius: 10px 0 0 10px;
-      padding-left: 12px;
-      margin-left: 6px;
+        border-radius: 10px 0 0 10px;
+        padding-left: 12px;
+        margin-left: 6px;
         
         .el-icon,
         svg,
