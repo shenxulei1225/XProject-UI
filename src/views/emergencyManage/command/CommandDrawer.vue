@@ -95,7 +95,7 @@
 import type { FormRules } from 'element-plus'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as CommandApi from '@/api/emergency/command'
-import * as PlanGroupApi from '@/api/emergency/planGroup'
+import * as CategoryApi from '@/api/system/category'
 import { handleTree } from '@/utils/tree'
 
 defineOptions({ name: 'CommandDrawer' })
@@ -157,12 +157,19 @@ const filterLeafNodesOnly = (nodes: any[]): any[] => {
   })
 }
 
-/** 获取预案分类树数据，作为"适用场景"的数据源 */
+/** 获取预案分类树数据，作为"适用场景"的数据源（业务分类 businessTypeCode = 1） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await PlanGroupApi.getPlanGroupTree({})
-    planCategoryTreeOptions.value = data
-    console.log('planCategoryTreeOptions.value => ', planCategoryTreeOptions.value)
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
+    // 如果接口已返回树形结构则直接使用，否则转成树
+    let treeData: any[] = []
+    if (Array.isArray(data) && data.length > 0 && data[0].children) {
+      treeData = data
+    } else {
+      const list = (data as any)?.list || data || []
+      treeData = handleTree(list, 'id', 'parentId', 'children')
+    }
+    planCategoryTreeOptions.value = treeData
   } catch (error) {
     console.error('获取预案分类树数据失败:', error)
     planCategoryTreeOptions.value = []
