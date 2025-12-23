@@ -169,6 +169,74 @@
               :fixed="col.fixed"
               :show-overflow-tooltip="col.showOverflowTooltip ?? true"
             >
+              <!-- 表头筛选 -->
+              <template v-if="col.filterable" #header>
+                <div class="table-header-filter">
+                  <span class="header-label">{{ col.label }}</span>
+                  <el-popover
+                    :visible="filterVisible[col.prop]"
+                    placement="bottom"
+                    trigger="click"
+                    :width="160"
+                    popper-class="table-filter-popover"
+                    @hide="handleFilterHide(col.prop)"
+                  >
+                    <template #reference>
+                      <el-icon
+                        class="filter-icon"
+                        :class="{ 'is-active': hasFilterValue(col.prop) }"
+                        @click.stop="handleFilterClick(col.prop)"
+                      >
+                        <Filter />
+                      </el-icon>
+                    </template>
+                    <div class="filter-content">
+                      <div v-if="col.filterType === 'checkbox'" class="filter-checkbox">
+                        <el-checkbox-group
+                          v-model="filterValues[col.prop]"
+                          @change="handleFilterChange(col.prop)"
+                        >
+                          <div
+                            v-for="opt in col.filterOptions || []"
+                            :key="opt.value"
+                            class="filter-option-item"
+                          >
+                            <el-checkbox :label="opt.value">
+                              {{ opt.label }}
+                            </el-checkbox>
+                          </div>
+                        </el-checkbox-group>
+                      </div>
+                      <div v-else-if="col.filterType === 'radio'" class="filter-radio">
+                        <el-radio-group
+                          v-model="filterValues[col.prop]"
+                          @change="handleFilterChange(col.prop)"
+                          style="display: flex; flex-direction: column;align-items: start; width: 100%;"
+                        >
+                          <div
+                            v-for="opt in col.filterOptions || []"
+                            :key="opt.value"
+                            class="filter-option-item"
+                          >
+                            <el-radio :label="opt.value">
+                              {{ opt.label }}
+                            </el-radio>
+                          </div>
+                        </el-radio-group>
+                      </div>
+                      <el-divider style="margin: 3px 0 10px 0;"/>
+                      <div class="filter-actions" style="width: 100%; display: flex; justify-content: flex-end; gap: 0px;">
+                        <el-button size="small" type="primary" @click="handleFilterConfirm(col.prop)">
+                          确定
+                        </el-button>
+                        <el-button size="small" @click="handleFilterReset(col.prop)" style="margin-left: 4px;">
+                          重置
+                        </el-button>
+                      </div>
+                    </div>
+                  </el-popover>
+                </div>
+              </template>
               <template v-if="$slots[col.prop]" #default="scope">
                 <slot :name="col.prop" v-bind="scope">
                   {{ scope.row[col.prop] }}
@@ -195,13 +263,18 @@
 </template>
 
 <script lang="ts" setup>
-import { Expand, Fold, Setting, RefreshRight } from '@element-plus/icons-vue'
+import { Expand, Fold, Setting, RefreshRight, Filter } from '@element-plus/icons-vue'
 import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
 
 /**
  * 搜索类型
  */
 type SearchType = 'input' | 'select'
+
+/**
+ * 筛选类型
+ */
+type FilterType = 'checkbox' | 'radio'
 
 /**
  * 表格列配置接口
@@ -233,6 +306,14 @@ export interface ProColumn {
   options?: { label: string; value: any }[]
   /** 搜索项宽度 */
   searchWidth?: number | string
+  /** 是否启用表头筛选 */
+  filterable?: boolean
+  /** 筛选类型 */
+  filterType?: FilterType
+  /** 筛选选项（用于 select 类型） */
+  filterOptions?: { label: string; value: any }[]
+  /** 筛选框占位符 */
+  filterPlaceholder?: string
 }
 
 /**
@@ -317,6 +398,10 @@ const emit = defineEmits<{
    * @param position 放置位置：'before' | 'after' | 'inside' 表示拖动到目标节点之前、之后或作为子节点
    */
   (e: 'tree-node-reorder', draggedNodeData: any, draggedNode: any, targetNodeData: any, targetNode: any, position: 'before' | 'after' | 'inside'): void
+  /** 表头筛选事件 */
+  (e: 'filter', payload: Record<string, any>): void
+  /** 表头筛选重置事件 */
+  (e: 'filter-reset', prop: string): void
 }>()
 
 const searchFormRef = ref()
@@ -324,6 +409,10 @@ const searchModel = reactive<Record<string, any>>({})
 const visibleColumns = ref<string[]>([])
 const sidebarCollapsed = ref(false)
 const slots = useSlots()
+
+// 表头筛选相关状态
+const filterValues = reactive<Record<string, any>>({})
+const filterVisible = reactive<Record<string, boolean>>({})
 
 // 拖拽相关状态
 const dragOverNodeId = ref<string | number | null>(null)
@@ -359,6 +448,17 @@ const initState = () => {
   })
   // 初始化显示列
   visibleColumns.value = props.columns?.map((c) => c.prop) || []
+  // 初始化筛选值
+  props.columns?.forEach((col) => {
+    if (col.filterable) {
+      if (!(col.prop in filterValues)) {
+        filterValues[col.prop] = col.filterType === 'checkbox' ? [] : undefined
+      }
+      if (!(col.prop in filterVisible)) {
+        filterVisible[col.prop] = false
+      }
+    }
+  })
 }
 
 watch(
@@ -686,6 +786,82 @@ watch(
   },
   { immediate: true }
 )
+
+/**
+ * 处理筛选图标点击
+ */
+const handleFilterClick = (prop: string) => {
+  filterVisible[prop] = !filterVisible[prop]
+}
+
+/**
+ * 处理筛选面板隐藏
+ */
+const handleFilterHide = (prop: string) => {
+  filterVisible[prop] = false
+}
+
+/**
+ * 检查是否有筛选值
+ */
+const hasFilterValue = (prop: string): boolean => {
+  const value = filterValues[prop]
+  if (Array.isArray(value)) {
+    return value.length > 0
+  }
+  return value !== undefined && value !== null && value !== ''
+}
+
+/**
+ * 处理筛选值变化
+ */
+const handleFilterChange = (_prop: string) => {
+  // 可以在这里添加实时筛选逻辑，如果需要的话
+}
+
+/**
+ * 处理筛选确认
+ */
+const handleFilterConfirm = (prop: string) => {
+  filterVisible[prop] = false
+  const filterPayload: Record<string, any> = {}
+  props.columns?.forEach((col) => {
+    if (col.filterable) {
+      const value = filterValues[col.prop]
+      if (Array.isArray(value) && value.length > 0) {
+        filterPayload[col.prop] = value
+      } else if (value !== undefined && value !== null && value !== '') {
+        filterPayload[col.prop] = value
+      }
+    }
+  })
+  emit('filter', filterPayload)
+}
+
+/**
+ * 处理筛选重置
+ */
+const handleFilterReset = (prop: string) => {
+  const col = props.columns?.find((c) => c.prop === prop)
+  if (col) {
+    filterValues[prop] = col.filterType === 'checkbox' ? [] : undefined
+  }
+  filterVisible[prop] = false
+  emit('filter-reset', prop)
+  // 重新触发筛选，清除该列的筛选值
+  const filterPayload: Record<string, any> = {}
+  props.columns?.forEach((c) => {
+    if (c.filterable && c.prop !== prop) {
+      const value = filterValues[c.prop]
+      if (Array.isArray(value) && value.length > 0) {
+        filterPayload[c.prop] = value
+      } else if (value !== undefined && value !== null && value !== '') {
+        filterPayload[c.prop] = value
+      }
+    }
+  })
+  emit('filter', filterPayload)
+}
 </script>
 
 <style lang="scss" scoped>
@@ -942,5 +1118,106 @@ watch(
   justify-content: center;
   width: 32px;
   height: 32px;
+}
+
+// 表头筛选样式
+.table-header-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+
+  .header-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .filter-icon {
+    cursor: pointer;
+    color: var(--el-text-color-secondary);
+    font-size: 14px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+
+    &.is-active {
+      color: var(--el-color-primary);
+    }
+  }
+}
+
+// 筛选面板内容样式
+:deep(.table-filter-popover) {
+  padding: 8px;
+
+  .filter-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+
+    .filter-checkbox,
+    .filter-radio {
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+      padding-right: 4px;
+      flex-shrink: 0;
+      width: 100%;
+
+      :deep(.el-radio-group) {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+      }
+
+      .filter-option-item {
+        padding: 2px 0;
+        cursor: pointer;
+        transition: background-color 0.2s;
+        width: 100%;
+        display: block;
+        margin-bottom: 4px;
+
+        &:hover {
+          background-color: var(--el-fill-color-light);
+          border-radius: 4px;
+        }
+
+        :deep(.el-checkbox),
+        :deep(.el-radio) {
+          width: 100%;
+          margin: 0;
+          padding: 2px 6px;
+          font-size: 12px;
+          display: block;
+        }
+
+        :deep(.el-checkbox__label),
+        :deep(.el-radio__label) {
+          padding-left: 6px;
+          font-size: 12px;
+        }
+      }
+    }
+
+    .filter-actions {
+      width: 100% !important;
+      display: flex !important;
+      justify-content: flex-end !important;
+      align-items: center !important;
+      gap: 8px !important;
+      margin-top: auto;
+      padding-top: 0;
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+  }
 }
 </style>

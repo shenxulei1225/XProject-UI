@@ -13,6 +13,7 @@
       @reset="handleReset"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
+      @filter="handleFilter"
     >
       <template #alertTime="{ row }">
         {{ row.alertTime ? formatDate(new Date(row.alertTime)) : '' }}
@@ -158,7 +159,12 @@ const columns = ref<ProColumn[]>([
     search: true,
     searchType: 'select',
     placeholder: '请选择应急类型',
-    options: emergencyTypeOptions
+    options: emergencyTypeOptions,
+    // 表头筛选配置
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: emergencyTypeOptions,
+    filterPlaceholder: '请选择应急类型'
   },
   {
     prop: 'alertContent',
@@ -338,6 +344,23 @@ const handlePageChange = (pageNo: number) => {
 const handlePageSizeChange = (pageSize: number) => {
   queryParams.pageSize = pageSize
   queryParams.pageNo = 1
+  getList()
+}
+
+/** 表头筛选操作 */
+const handleFilter = (filterParams: Record<string, any>) => {
+  queryParams.pageNo = 1
+  console.log(filterParams)
+  // 处理筛选参数，支持数组类型（多选场景）
+  Object.keys(filterParams).forEach((key) => {
+    const value = filterParams[key]
+    if (Array.isArray(value) && value.length > 0) {
+      // 多选时，可以根据业务需求处理，这里示例使用数组
+      queryParams[key] = value
+    } else {
+      queryParams[key] = value
+    }
+  })
   getList()
 }
 
