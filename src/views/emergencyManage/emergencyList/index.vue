@@ -131,7 +131,8 @@ const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   eventName: undefined,
-  emergencyType: undefined
+  emergencyType: undefined,
+  alertPerson: undefined
 })
 
 // 应急类型选项
@@ -140,6 +141,13 @@ const emergencyTypeOptions = [
   { label: '违章事故', value: '违章事故' },
   { label: '安全隐患', value: '安全隐患' },
   { label: '其他', value: '其他' }
+]
+
+// 告警人选项
+const alertPersonOptions = [
+  { label: '张三', value: '张三' },
+  { label: '李四', value: '李四' },
+  { label: '王五', value: '王五' }
 ]
 
 // ProTable 列配置
@@ -175,7 +183,12 @@ const columns = ref<ProColumn[]>([
   {
     prop: 'alertPerson',
     label: '告警人',
-    width: 120
+    width: 120,
+    // 表头筛选配置
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: alertPersonOptions,
+    filterPlaceholder: '请选择告警人'
   },
   {
     prop: 'alertTime',
@@ -309,11 +322,28 @@ const getList = async () => {
       }
     ]
     
+    // 模拟筛选
+    let filteredData = mockData.filter((item) => {
+      // 事件名称筛选
+      if (queryParams.eventName && !item.eventName.includes(queryParams.eventName)) {
+        return false
+      }
+      // 应急类型筛选
+      if (queryParams.emergencyType && item.emergencyType !== queryParams.emergencyType) {
+        return false
+      }
+      // 告警人筛选
+      if (queryParams.alertPerson && item.alertPerson !== queryParams.alertPerson) {
+        return false
+      }
+      return true
+    })
+    
     // 模拟分页
+    total.value = filteredData.length
     const start = (queryParams.pageNo - 1) * queryParams.pageSize
     const end = start + queryParams.pageSize
-    list.value = mockData.slice(start, end)
-    total.value = mockData.length
+    list.value = filteredData.slice(start, end)
   } finally {
     loading.value = false
   }
@@ -331,6 +361,7 @@ const handleReset = () => {
   queryParams.pageNo = 1
   queryParams.eventName = undefined
   queryParams.emergencyType = undefined
+  queryParams.alertPerson = undefined
   getList()
 }
 

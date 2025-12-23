@@ -47,8 +47,18 @@
           />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleSearch">搜索</el-button>
-          <el-button @click="handleReset">重置</el-button>
+          <el-button type="primary" @click="handleSearch" class="btnAnimation">
+            <img :src="search_light" class="button-icon mr-4px" />
+            搜索
+          </el-button>
+          <el-button @click="handleReset" class="btnAnimation">
+            <svg class="button-icon mr-4px mb-1px" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M42 8V24" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M6 24L6 40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M42 24C42 14.0589 33.9411 6 24 6C18.9145 6 14.3216 8.10896 11.0481 11.5M6 24C6 33.9411 14.0589 42 24 42C28.8556 42 33.2622 40.0774 36.5 36.9519" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            重置
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -66,7 +76,24 @@
             </el-icon>
             {{ sidebarCollapsed ? '展开侧栏' : '收起侧栏' }}
           </el-button>
-          <el-button type="primary" @click="handleAdd">新增</el-button>
+          <el-button type="primary" @click="handleAdd" class="btnAnimation">
+            <img :src="add_light" class="button-icon mr-4px" />
+            新增
+          </el-button>
+          <!-- 筛选标签区域 -->
+          <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
+            <span class="filter-tags-label">筛选内容：</span> 
+            <el-tag
+              v-for="tag in activeFilterTags"
+              :key="tag.prop"
+              closable
+              type="primary"
+              class="filter-tag"
+              @close="handleFilterTagClose(tag.prop)"
+            >
+              {{ tag.label }}: {{ tag.displayValue }}
+            </el-tag>
+          </div>
           <slot name="toolbar-left"></slot>
         </div>
         <div class="toolbar-right">
@@ -265,6 +292,8 @@
 <script lang="ts" setup>
 import { Expand, Fold, Setting, RefreshRight, Filter } from '@element-plus/icons-vue'
 import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
+import add_light from '@/assets/svgs/add_light.svg'
+import search_light from '@/assets/svgs/search_light.svg'
 
 /**
  * 搜索类型
@@ -813,6 +842,68 @@ const hasFilterValue = (prop: string): boolean => {
 }
 
 /**
+ * 获取筛选值的显示文本
+ */
+const getFilterDisplayValue = (col: ProColumn, value: any): string => {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return ''
+    const labels = value.map((val) => {
+      const option = col.filterOptions?.find((opt) => opt.value === val)
+      return option ? option.label : String(val)
+    })
+    return labels.join('、')
+  } else {
+    const option = col.filterOptions?.find((opt) => opt.value === value)
+    return option ? option.label : String(value)
+  }
+}
+
+/**
+ * 获取当前激活的筛选标签
+ */
+const activeFilterTags = computed(() => {
+  const tags: Array<{ prop: string; label: string; displayValue: string }> = []
+  props.columns?.forEach((col) => {
+    if (col.filterable && hasFilterValue(col.prop)) {
+      const value = filterValues[col.prop]
+      const displayValue = getFilterDisplayValue(col, value)
+      if (displayValue) {
+        tags.push({
+          prop: col.prop,
+          label: col.label,
+          displayValue
+        })
+      }
+    }
+  })
+  return tags
+})
+
+/**
+ * 处理筛选标签关闭
+ */
+const handleFilterTagClose = (prop: string) => {
+  const col = props.columns?.find((c) => c.prop === prop)
+  if (col) {
+    filterValues[prop] = col.filterType === 'checkbox' ? [] : undefined
+  }
+  // 重新触发筛选，清除该列的筛选值
+  const filterPayload: Record<string, any> = {}
+  props.columns?.forEach((c) => {
+    if (c.filterable && c.prop !== prop) {
+      const value = filterValues[c.prop]
+      if (Array.isArray(value) && value.length > 0) {
+        filterPayload[c.prop] = value
+      } else if (value !== undefined && value !== null && value !== '') {
+        filterPayload[c.prop] = value
+      }
+    }
+  })
+  emit('filter', filterPayload)
+  emit('filter-reset', prop)
+}
+
+/**
  * 处理筛选值变化
  */
 const handleFilterChange = (_prop: string) => {
@@ -862,6 +953,55 @@ const handleFilterReset = (prop: string) => {
   })
   emit('filter', filterPayload)
 }
+
+/**
+ * 处理点击外部区域关闭筛选框
+ */
+const handleClickOutside = (event: MouseEvent) => {
+  const target = event.target as HTMLElement
+  
+  // 检查是否有打开的筛选框
+  const hasOpenFilter = Object.values(filterVisible).some(v => v === true)
+  if (!hasOpenFilter) {
+    return
+  }
+  
+  // 检查点击目标是否在筛选框内部
+  // 1. 检查是否点击在 popover 内容区域（popover 会被渲染到 body 中）
+  const popoverEl = document.querySelector('.table-filter-popover')
+  if (popoverEl && (popoverEl.contains(target) || popoverEl === target)) {
+    return
+  }
+  
+  // 2. 检查是否点击在筛选图标上或其父元素
+  const filterIconEl = target.closest('.filter-icon')
+  if (filterIconEl) {
+    return
+  }
+  
+  // 3. 检查是否点击在表头筛选区域（包括图标和标签）
+  const tableHeaderFilterEl = target.closest('.table-header-filter')
+  if (tableHeaderFilterEl) {
+    return
+  }
+  
+  // 如果点击在外部区域，关闭所有打开的筛选框
+  Object.keys(filterVisible).forEach((prop) => {
+    if (filterVisible[prop]) {
+      filterVisible[prop] = false
+    }
+  })
+}
+
+// 添加全局点击事件监听器
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside)
+})
+
+// 移除全局点击事件监听器
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside)
+})
 </script>
 
 <style lang="scss" scoped>
@@ -878,6 +1018,67 @@ const handleFilterReset = (prop: string) => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter-tags-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: 8px;
+}
+.filter-tags-label{
+  margin-right: 0px;
+  font-size: 12px;
+  // color: var(--el-text-color-secondary);
+  // 主题色
+  color: var(--el-color-primary);
+  font-weight: 500;
+  // text-overflow: ellipsis;
+}
+
+.filter-tag {
+  margin: 0;
+  padding: 0;
+  // 使用 max-width 实现宽度动画，避免从 auto 到固定值无法过渡的问题
+  max-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: start;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: max-width 0.3s ease, padding 0.3s ease;
+
+  :deep(.el-tag__content) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  // 悬停展开显示完整内容
+  &:hover {
+    padding: 0 10px;
+    max-width: 260px;
+    // border-radius: 13px;
+    justify-content: flex-start;
+  }
+}
+
+.button-icon {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
 }
 
 // 搜索卡片样式
@@ -1218,6 +1419,91 @@ const handleFilterReset = (prop: string) => {
       flex-shrink: 0;
       box-sizing: border-box;
     }
+  }
+}
+</style>
+
+<style>
+/* 按钮shine动画效果 */
+.btnAnimation {
+  position: relative !important;
+  overflow: hidden !important;
+  transition: all 0.3s cubic-bezier(0.02, 0.01, 0.47, 1) !important;
+}
+
+.btnAnimation * {
+  position: relative;
+  z-index: 20;
+}
+
+/* shine效果 - 光带扫过 */
+.btnAnimation::after {
+  content: "";
+  position: absolute;
+  left: -75px;
+  top: -50px;
+  width: 50px;
+  height: 155px;
+  background: #c0c0c0;
+  opacity: 0.5;
+  transform: rotate(35deg);
+  transition: all 350ms cubic-bezier(0.19, 1, 0.22, 1);
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* hover时的旋转动画 */
+.btnAnimation:hover {
+  animation: rotate624 0.5s ease-in-out both;
+}
+
+/* hover时内容的抖动动画 */
+.btnAnimation:hover * {
+  animation: storm1261 0.5s ease-in-out both;
+  animation-delay: 0.04s;
+}
+
+/* hover时shine光带扫过 */
+.btnAnimation:hover::after {
+  left: 120%;
+  transition: all 350ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+/* 按钮旋转动画 */
+@keyframes rotate624 {
+  0% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  25% {
+    transform: rotate(3deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(-3deg) translate3d(0, 0, 0);
+  }
+  75% {
+    transform: rotate(1deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+}
+
+/* 文字抖动动画 */
+@keyframes storm1261 {
+  0% {
+    transform: translate3d(0, 0, 0) translateZ(0);
+  }
+  25% {
+    transform: translate3d(4px, 0, 0) translateZ(0);
+  }
+  50% {
+    transform: translate3d(-3px, 0, 0) translateZ(0);
+  }
+  75% {
+    transform: translate3d(2px, 0, 0) translateZ(0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) translateZ(0);
   }
 }
 </style>
