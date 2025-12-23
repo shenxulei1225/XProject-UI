@@ -45,7 +45,7 @@
 
                 <!-- 节点操作按钮 -->
                 <div class="node-actions" :class="{ 'always-visible': isEditMode }" v-if="isExpand">
-                    <el-dropdown trigger="hover" @command="handleCommand">
+                    <!-- <el-dropdown trigger="hover" @command="handleCommand">
                         <el-icon class="gear-icon" :size="16" style="cursor: pointer;color:#46a1ff">
                             <Setting />
                         </el-icon>
@@ -69,7 +69,25 @@
                                 </el-dropdown-item>
                             </el-dropdown-menu>
                         </template>
-                    </el-dropdown>
+                    </el-dropdown> -->
+                    <div class="btn-item-group">
+                        <div class="btn-item" @click.stop="addInstruction(item)">
+                        <el-icon><Pointer /></el-icon>
+                        <span>添加指令</span>
+                    </div>
+                    <div class="btn-item" @click.stop="addChildNode(item)">
+                        <el-icon><Plus /></el-icon>
+                        <span>新增子节点</span>
+                    </div>
+                    <div class="btn-item" @click.stop="editNode(item)">
+                        <el-icon><Edit /></el-icon>
+                        <span>编辑</span>
+                    </div>
+                    <div class="btn-item" @click.stop="deleteNode(item)">
+                        <el-icon><Delete /></el-icon>
+                        <span>删除</span>
+                    </div>
+                    </div>
                 </div>
 
                 <!-- 垂直连接线，当下一个节点存在时显示 -->
@@ -354,6 +372,44 @@ const onAddStep = (item) => {
                 
                 &:hover {
                     color: #46a1ff;
+                }
+            }
+            .btn-item-group{
+                display: flex;
+                justify-content: start;
+                align-items: center;
+                gap: 5px;
+                border-radius: 25px;
+                &:hover{
+                    background-color: #f5f5f5;
+                }
+            }
+
+            .btn-item{
+                color:#56a9ff ;
+                max-width: 22px;
+                height: 22px;
+                border: 0.8px solid #56a9ff;
+                border-radius: 25px;
+                display: flex;
+                justify-content: start;
+                align-items: center;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                // padding: 2px 8px;
+                padding-left: 4px;
+                cursor: pointer;
+                transition: all 0.3s;
+                font-size: 12px;
+                span{
+                    margin-left: 5px;
+                }
+                &:hover {
+                    max-width: 200px;
+                    color: #46a1ff;
+                    border-color: #46a1ff;
+                    padding: 2px 10px;
                 }
             }
         }

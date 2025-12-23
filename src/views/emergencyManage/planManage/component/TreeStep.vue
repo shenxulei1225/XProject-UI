@@ -6,8 +6,8 @@
                 <!-- {{ romanLevels[index] }}级响应 -->
             </div>
             <div  style="display: flex;justify-content: center;align-items: center;color: #67C23A;cursor: pointer;">
-                <img :src="expandRightIcon" v-if="isActive" @click="changeActive('left')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
-                <img :src="expandLeftIcon" v-else @click="changeActive('right')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
+                <img :src="expandRightIcon" v-if="isActive&&treeData.stepStage != 1" @click="changeActive('left')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
+                <img :src="expandLeftIcon" v-if="!isActive&&treeData.stepStage != 1" @click="changeActive('right')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <img :src="addIcon" v-if="isActive && isEditMode && treeData" @click="addRootStep(treeData)" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <img :src="deleteIcon" v-if="isActive && isEditMode" @click="deleteResLevel" style="width: 12px;height: 12px;margin-right: 5px;margin-top: 2px; vertical-align:middle;" />
             </div>
@@ -31,31 +31,43 @@
                             </template>
                         </el-select>
                     </el-form-item> -->
-                    <el-form-item label="负责人" prop="responsibleUserId">
-                        <el-select 
-                            v-model="editingStep.responsibleUserId" 
-                            placeholder="请选择负责人" 
-                            clearable
-                            filterable
-                            remote
-                            reserve-keyword
-                            :remote-method="searchUser"
-                            :loading="userLoading"
-                            @change="handleResponsibleUserChange"
-                            
-                        >
-                            <el-option
-                                v-for="item in userList"
-                                :key="item.id"
-                                :label="item.nickname || item.username"
-                                :value="item.id"
-                            />
-                        </el-select>
-                    </el-form-item>
-                    <!-- 排序 -->
-                    <el-form-item label="排序" prop="stepOrder" >
-                        <el-input-number v-model="editingStep.stepOrder" :min="1" :max="100" placeholder="请输入" />
-                    </el-form-item>
+                    <el-row :gutter="16">
+                        <el-col :span="12">
+                            <el-form-item label="负责人" prop="responsibleUserId">
+                                <el-select 
+                                    v-model="editingStep.responsibleUserId" 
+                                    placeholder="请选择负责人" 
+                                    clearable
+                                    filterable
+                                    remote
+                                    reserve-keyword
+                                    :remote-method="searchUser"
+                                    :loading="userLoading"
+                                    @change="handleResponsibleUserChange"
+                                    style="width: 100%;"
+                                >
+                                    <el-option
+                                        v-for="item in userList"
+                                        :key="item.id"
+                                        :label="item.nickname || item.username"
+                                        :value="item.id"
+                                    />
+                                </el-select>
+                            </el-form-item>
+                        </el-col>
+                        <el-col :span="12">
+                            <!-- 排序 -->
+                            <el-form-item label="排序" prop="stepOrder" >
+                                <el-input-number 
+                                    v-model="editingStep.stepOrder" 
+                                    :min="1" 
+                                    :max="100" 
+                                    placeholder="请输入" 
+                                    style="width: 100%;"
+                                />
+                            </el-form-item>
+                        </el-col>
+                    </el-row>
                     <el-form-item label="描述" prop="stepDescription" >
                         <Editor v-model="editingStep.stepDescription" height="280px"/>
                     </el-form-item>
@@ -607,7 +619,8 @@ defineExpose({
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    border: 1px solid #dcdfe6;
+    // border: 1px solid #dcdfe6;
+    border: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -618,7 +631,7 @@ defineExpose({
     transition: all 0.2s;
 
     .dialog-close-icon {
-        font-size: 16px;
+        font-size: 20px;
         line-height: 1;
         color: #909399;
     }

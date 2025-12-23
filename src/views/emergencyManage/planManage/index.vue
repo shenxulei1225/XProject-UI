@@ -16,7 +16,7 @@
       @add="handleAdd"
     >
       <template #status="{ row }">
-        <el-tag :type="row.status === '0' || row.status === '启用' ? 'success' : 'info'">
+        <el-tag :type="row.status == '1' ? 'success' : 'info'">
           {{ statusOptions.find((item) => item.value == row.status)?.label }}
         </el-tag>
       </template>
@@ -32,6 +32,8 @@
           type="primary"
           @click="openForm('update', row.id)"
           v-hasPermi="['system:dept:update']"
+          :icon="Edit"
+          size="small"
         >
           修改
         </el-button>
@@ -40,7 +42,9 @@
           type="danger"
           @click="handleDelete(row.id)"
           v-hasPermi="['system:dept:delete']"
-        >
+          :icon="Delete"
+          size="small"
+          >
           删除
         </el-button>
       </template>
@@ -84,7 +88,7 @@ import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { handleTree } from '@/utils/tree'
-
+import { Edit, Delete } from '@element-plus/icons-vue'
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化

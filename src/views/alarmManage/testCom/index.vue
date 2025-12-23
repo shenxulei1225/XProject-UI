@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="proTableContentHeight">
     <ProTable 
       :columns="tableColumns" 
       :data="tableData" 

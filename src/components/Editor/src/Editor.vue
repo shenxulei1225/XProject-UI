@@ -240,12 +240,13 @@ defineExpose({
 </script>
 
 <template>
-  <div class="border-1 border-solid border-[var(--tags-view-border-color)] z-10">
+  <div class="border-1 border-solid border-[var(--tags-view-border-color)] z-10" style="border:1px solid #dcdfe6;">
     <!-- 工具栏 -->
     <Toolbar
       :editor="editorRef"
       :editorId="editorId"
       class="border-0 b-b-1 border-solid border-[var(--tags-view-border-color)]"
+      style="border-bottom:1px solid #dcdfe6;"
     />
     <!-- 编辑器 -->
     <Editor

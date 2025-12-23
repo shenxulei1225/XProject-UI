@@ -33,6 +33,8 @@
           link
           type="primary"
           @click="handleAudit(row)"
+          size="small"
+          :icon="Stamp"
         >
           审核
         </el-button>
@@ -41,6 +43,8 @@
           link
           type="success"
           @click="handleProcess(row)"
+          size="small"
+          :icon="Finished"
         >
           处理
         </el-button>
@@ -107,6 +111,7 @@ import { formatDate } from '@/utils/formatTime'
 import processDrawer from './processDrawer.vue'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
+import { Stamp, Finished } from '@element-plus/icons-vue'
 
 defineOptions({ name: 'EmergencyManage' })
 
