@@ -35,3 +35,8 @@
     border-left-color: var(--el-color-primary);
   }
 }
+
+/* 公共圆角样式 */
+.border-radius-base {
+  border-radius: var(--border-radius-base) !important;
+}
