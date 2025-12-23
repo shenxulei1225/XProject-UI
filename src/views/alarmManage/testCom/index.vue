@@ -1,25 +1,26 @@
 <template>
   <div>
-    <ProBindTable 
+    <ProTable 
       :columns="tableColumns" 
       :data="tableData" 
       :treeData="treeData" 
       :treeNodeProps="treeNodeProps" 
       :treeDefaultExpandAll="true"
-      :row-key="'id'"
-      :tree-node-key="'id'"
+      row-key="id"
+      :treeNodeKey="'id'"
       @row-drop-to-tree="handleRowDropToTree"
       @tree-node-reorder="handleTreeNodeReorder"
     >
       <template #position="{ row }">
         {{ getPositionName(row.position) }}
       </template>
-    </ProBindTable>
+    </ProTable>
   </div>
 </template>
 <script setup>
 import { computed } from 'vue'
 import { ElMessageBox } from 'element-plus'
+import ProTable from '@/components/ProTable/index.vue'
 import { tableData, treeData } from './mockData'
 
 const treeNodeProps = {
