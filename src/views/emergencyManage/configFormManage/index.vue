@@ -1,72 +1,39 @@
 <template>
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="表单名" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          placeholder="请输入表单名"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button type="primary" plain @click="openForm('create')">
-          <Icon icon="ep:plus" class="mr-5px" /> 新建表单
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list" row-key="id">
-      <el-table-column align="center" label="编号" prop="id" width="80" />
-      <el-table-column align="center" label="表单名" prop="name" min-width="150" />
-      <el-table-column align="center" label="状态" prop="status" width="100">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="备注" prop="remark" min-width="150" show-overflow-tooltip />
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="操作" align="center" width="200" fixed="right">
-        <template #default="scope">
-          <el-button link type="primary" @click="openForm('update', scope.row.id)">
-            编辑
-          </el-button>
-          <el-button link type="primary" @click="handlePreview(scope.row.id)">
-            预览
-          </el-button>
-          <el-button link type="danger" @click="handleDelete(scope.row.id)">
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      v-model:limit="queryParams.pageSize"
-      v-model:page="queryParams.pageNo"
+  <div class="proTableContentHeight">
+    <ProTable
+      :data="list"
+      :columns="columns"
+      :loading="loading"
+      :pagination="true"
+      :pageNo="queryParams.pageNo"
+      :pageSize="queryParams.pageSize"
       :total="total"
-      @pagination="getList"
-    />
-  </ContentWrap>
+      rowKey="id"
+      @search="handleSearch"
+      @reset="handleReset"
+      @page-change="handlePageChange"
+      @page-size-change="handlePageSizeChange"
+      @add="handleAdd"
+    >
+      <template #status="{ row }">
+        <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
+      </template>
+      <template #createTime="{ row }">
+        {{ row.createTime ? formatDate(new Date(row.createTime)) : '' }}
+      </template>
+      <template #action="{ row }">
+        <el-button link type="primary" @click="openForm('update', row.id)">
+          编辑
+        </el-button>
+        <el-button link type="primary" @click="handlePreview(row.id)">
+          预览
+        </el-button>
+        <el-button link type="danger" @click="handleDelete(row.id)">
+          删除
+        </el-button>
+      </template>
+    </ProTable>
+  </div>
 
   <!-- 预览弹窗 -->
   <Dialog v-model="previewDialogVisible" title="表单预览" width="800">
@@ -85,11 +52,13 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { formatDate } from '@/utils/formatTime'
 import { useRouter } from 'vue-router'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
 import type { ApiAttrs } from '@form-create/element-ui/types/config'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 
 defineOptions({ name: 'ConfigFormManage' })
 
@@ -105,7 +74,52 @@ const queryParams = reactive({
   pageSize: 10,
   name: null
 })
-const queryFormRef = ref() // 搜索的表单
+
+// ProTable 列配置
+const columns = ref<ProColumn[]>([
+  {
+    prop: 'id',
+    label: '编号',
+    width: 80,
+    align: 'center'
+  },
+  {
+    prop: 'name',
+    label: '表单名',
+    minWidth: 150,
+    align: 'center',
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入表单名'
+  },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'remark',
+    label: '备注',
+    minWidth: 150,
+    align: 'center',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'createTime',
+    label: '创建时间',
+    width: 180,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 200,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
+  }
+])
 
 // 预览相关
 const previewDialogVisible = ref(false) // 预览弹窗是否显示
@@ -150,16 +164,36 @@ const getList = async () => {
   }
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索操作 */
+const handleSearch = (searchParams: Record<string, any>) => {
+  queryParams.pageNo = 1
+  Object.assign(queryParams, searchParams)
+  getList()
+}
+
+/** 重置操作 */
+const handleReset = () => {
+  queryParams.pageNo = 1
+  queryParams.name = null
+  getList()
+}
+
+/** 分页变化 */
+const handlePageChange = (pageNo: number) => {
+  queryParams.pageNo = pageNo
+  getList()
+}
+
+/** 每页条数变化 */
+const handlePageSizeChange = (pageSize: number) => {
+  queryParams.pageSize = pageSize
   queryParams.pageNo = 1
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
+/** 新增操作 */
+const handleAdd = () => {
+  openForm('create')
 }
 
 /** 添加/修改操作 */

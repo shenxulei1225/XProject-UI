@@ -1,97 +1,52 @@
 <template>
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="80px"
-    >
-      <el-form-item label="事件名称" prop="eventName">
-        <el-input
-          v-model="queryParams.eventName"
-          placeholder="请输入事件名称"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="应急类型" prop="emergencyType">
-        <el-select
-          v-model="queryParams.emergencyType"
-          placeholder="请选择应急类型"
-          clearable
-          class="!w-240px"
-        >
-          <el-option label="自然灾害" value="自然灾害" />
-          <el-option label="违章事故" value="违章事故" />
-          <el-option label="安全隐患" value="安全隐患" />
-          <el-option label="其他" value="其他" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table
-      v-loading="loading"
+  <div class="proTableContentHeight">
+    <ProTable
       :data="list"
-      row-key="id"
-      v-if="refreshTable"
+      :columns="columns"
+      :loading="loading"
+      :pagination="true"
+      :pageNo="queryParams.pageNo"
+      :pageSize="queryParams.pageSize"
+      :total="total"
+      rowKey="id"
+      @search="handleSearch"
+      @reset="handleReset"
+      @page-change="handlePageChange"
+      @page-size-change="handlePageSizeChange"
     >
-      <el-table-column prop="eventName" label="事件名称" min-width="150" />
-      <el-table-column prop="emergencyType" label="应急类型" width="120" />
-      <el-table-column prop="alertContent" label="告警内容" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="alertPerson" label="告警人" width="120" />
-      <el-table-column
-        label="告警时间"
-        align="center"
-        prop="alertTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column prop="auditStatus" label="审核状态" width="120" align="center">
-        <template #default="scope">
-          <el-tag v-if="scope.row.auditStatus === 'pending'" type="warning">待审核</el-tag>
-          <el-tag v-else-if="scope.row.auditStatus === 'approved'" type="success">已通过</el-tag>
-          <el-tag v-else-if="scope.row.auditStatus === 'rejected'" type="danger">已驳回</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="responseLevel" label="响应级别" width="120" align="center">
-        <template #default="scope">
-          <span v-if="scope.row.responseLevel">{{ getResponseLevelText(scope.row.responseLevel) }}</span>
-          <span v-else style="color: #999">-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="120" fixed="right">
-        <template #default="scope">
-          <el-button
-            v-if="scope.row.auditStatus === 'pending'"
-            link
-            type="primary"
-            @click="handleAudit(scope.row)"
-          >
-            审核
-          </el-button>
-          <el-button
-            v-else-if="scope.row.auditStatus === 'approved'"
-            link
-            type="success"
-            @click="handleProcess(scope.row)"
-          >
-            处理
-          </el-button>
-          <span v-else style="color: #999">-</span>
-        </template>
-      </el-table-column>
-    </el-table>
-  </ContentWrap>
+      <template #alertTime="{ row }">
+        {{ row.alertTime ? formatDate(new Date(row.alertTime)) : '' }}
+      </template>
+      <template #auditStatus="{ row }">
+        <el-tag v-if="row.auditStatus === 'pending'" type="warning">待审核</el-tag>
+        <el-tag v-else-if="row.auditStatus === 'approved'" type="success">已通过</el-tag>
+        <el-tag v-else-if="row.auditStatus === 'rejected'" type="danger">已驳回</el-tag>
+      </template>
+      <template #responseLevel="{ row }">
+        <span v-if="row.responseLevel">{{ getResponseLevelText(row.responseLevel) }}</span>
+        <span v-else style="color: #999">-</span>
+      </template>
+      <template #action="{ row }">
+        <el-button
+          v-if="row.auditStatus === 'pending'"
+          link
+          type="primary"
+          @click="handleAudit(row)"
+        >
+          审核
+        </el-button>
+        <el-button
+          v-else-if="row.auditStatus === 'approved'"
+          link
+          type="success"
+          @click="handleProcess(row)"
+        >
+          处理
+        </el-button>
+        <span v-else style="color: #999">-</span>
+      </template>
+    </ProTable>
+  </div>
 
   <!-- 审核弹窗 -->
   <Dialog title="审核" v-model="auditDialogVisible" width="500px">
@@ -147,8 +102,10 @@
 </template>
 
 <script lang="ts" setup>
-import { dateFormatter } from '@/utils/formatTime'
+import { formatDate } from '@/utils/formatTime'
 import processDrawer from './processDrawer.vue'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 
 defineOptions({ name: 'EmergencyManage' })
 
@@ -168,14 +125,79 @@ interface EmergencyItem {
 
 const loading = ref(true) // 列表的加载中
 const list = ref<EmergencyItem[]>([]) // 列表的数据
+const total = ref(0) // 列表的总条数
 const queryParams = reactive({
   pageNo: 1,
-  pageSize: 100,
+  pageSize: 10,
   eventName: undefined,
   emergencyType: undefined
 })
-const queryFormRef = ref() // 搜索的表单
-const refreshTable = ref(true) // 重新渲染表格状态
+
+// 应急类型选项
+const emergencyTypeOptions = [
+  { label: '自然灾害', value: '自然灾害' },
+  { label: '违章事故', value: '违章事故' },
+  { label: '安全隐患', value: '安全隐患' },
+  { label: '其他', value: '其他' }
+]
+
+// ProTable 列配置
+const columns = ref<ProColumn[]>([
+  {
+    prop: 'eventName',
+    label: '事件名称',
+    minWidth: 150,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入事件名称'
+  },
+  {
+    prop: 'emergencyType',
+    label: '应急类型',
+    width: 120,
+    search: true,
+    searchType: 'select',
+    placeholder: '请选择应急类型',
+    options: emergencyTypeOptions
+  },
+  {
+    prop: 'alertContent',
+    label: '告警内容',
+    minWidth: 200,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'alertPerson',
+    label: '告警人',
+    width: 120
+  },
+  {
+    prop: 'alertTime',
+    label: '告警时间',
+    width: 180,
+    align: 'center'
+  },
+  {
+    prop: 'auditStatus',
+    label: '审核状态',
+    width: 120,
+    align: 'center'
+  },
+  {
+    prop: 'responseLevel',
+    label: '响应级别',
+    width: 120,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 120,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
+  }
+])
 
 // 审核相关
 const auditDialogVisible = ref(false) // 审核弹窗显示状态
@@ -244,10 +266,11 @@ const getList = async () => {
   try {
     // TODO: 调用后端API获取数据
     // const data = await EmergencyApi.getEmergencyList(queryParams)
-    // list.value = data
+    // list.value = data.list
+    // total.value = data.total
     
     // 模拟数据
-    list.value = [
+    const mockData: EmergencyItem[] = [
       {
         id: 1,
         eventName: '仓库火灾事件',
@@ -255,7 +278,7 @@ const getList = async () => {
         alertContent: '3号仓库发生火灾，火势较大，需要立即处理',
         alertPerson: '张三',
         alertTime: '2024-01-15 14:30:00',
-        auditStatus: 'pending',
+        auditStatus: 'pending' as const,
         responseLevel: undefined
       },
       {
@@ -265,7 +288,7 @@ const getList = async () => {
         alertContent: '预计未来24小时将有暴雨，请做好防范措施',
         alertPerson: '李四',
         alertTime: '2024-01-15 10:20:00',
-        auditStatus: 'approved',
+        auditStatus: 'approved' as const,
         responseLevel: '2'
       },
       {
@@ -275,26 +298,47 @@ const getList = async () => {
         alertContent: '生产线设备出现故障，影响正常生产',
         alertPerson: '王五',
         alertTime: '2024-01-14 16:45:00',
-        auditStatus: 'rejected',
+        auditStatus: 'rejected' as const,
         responseLevel: undefined
       }
     ]
+    
+    // 模拟分页
+    const start = (queryParams.pageNo - 1) * queryParams.pageSize
+    const end = start + queryParams.pageSize
+    list.value = mockData.slice(start, end)
+    total.value = mockData.length
   } finally {
     loading.value = false
   }
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索操作 */
+const handleSearch = (searchParams: Record<string, any>) => {
   queryParams.pageNo = 1
+  Object.assign(queryParams, searchParams)
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
+/** 重置操作 */
+const handleReset = () => {
   queryParams.pageNo = 1
-  queryFormRef.value.resetFields()
-  handleQuery()
+  queryParams.eventName = undefined
+  queryParams.emergencyType = undefined
+  getList()
+}
+
+/** 分页变化 */
+const handlePageChange = (pageNo: number) => {
+  queryParams.pageNo = pageNo
+  getList()
+}
+
+/** 每页条数变化 */
+const handlePageSizeChange = (pageSize: number) => {
+  queryParams.pageSize = pageSize
+  queryParams.pageNo = 1
+  getList()
 }
 
 /** 审核操作 */

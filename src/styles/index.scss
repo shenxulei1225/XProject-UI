@@ -40,3 +40,7 @@
 .border-radius-base {
   border-radius: var(--border-radius-base) !important;
 }
+
+.proTableContentHeight {
+  height: calc(100vh - var(--logo-height) - 25px);
+}

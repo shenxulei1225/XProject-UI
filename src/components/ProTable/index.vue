@@ -1,7 +1,7 @@
 <template>
   <section class="pro-table">
     <!-- 搜索卡片 -->
-    <el-card v-if="searchFields.length" shadow="never" class="mb-10px border-radius-base">
+    <el-card v-if="searchFields.length" shadow="never" class="mb-10px border-radius-base search-card">
       <el-form
         ref="searchFormRef"
         :inline="true"
@@ -702,6 +702,13 @@ watch(
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+}
+
+// 搜索卡片样式
+.search-card {
+  :deep(.el-card__body) {
+    padding: 12px 16px;
+  }
 }
 
 .search-form {
