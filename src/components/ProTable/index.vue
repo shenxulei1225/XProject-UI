@@ -81,7 +81,7 @@
             新增
           </el-button>
           <!-- 筛选标签区域 -->
-          <!-- <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
+          <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
             <span class="filter-tags-label">筛选内容：</span> 
             <el-tag
               v-for="tag in activeFilterTags"
@@ -93,7 +93,7 @@
             >
               {{ tag.label }}: {{ tag.displayValue }}
             </el-tag>
-          </div> -->
+          </div>
           <slot name="toolbar-left"></slot>
         </div>
         <div class="toolbar-right">
@@ -246,13 +246,15 @@
                             v-model="filterValues[col.prop]"
                             @change="handleFilterChange(col.prop)"
                             style="display: flex; flex-direction: column;align-items: start; width: 100%;"
+                            @click.stop
                           >
                             <div
                               v-for="opt in col.filterOptions || []"
                               :key="opt.value"
                               class="filter-option-item"
+                              @click.stop
                             >
-                              <el-radio :label="opt.value">
+                              <el-radio :label="opt.value" @click.stop>
                                 {{ opt.label }}
                               </el-radio>
                             </div>
@@ -299,7 +301,7 @@
 
 <script lang="ts" setup>
 import { Expand, Fold, Setting, RefreshRight, Filter } from '@element-plus/icons-vue'
-import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useSlots, watch } from 'vue'
 import add_light from '@/assets/svgs/add_light.svg'
 import search_light from '@/assets/svgs/search_light.svg'
 
@@ -450,6 +452,8 @@ const slots = useSlots()
 // 表头筛选相关状态
 const filterValues = reactive<Record<string, any>>({})
 const filterVisible = reactive<Record<string, boolean>>({})
+// 确认后的筛选值（用于显示标签）
+const confirmedFilterValues = reactive<Record<string, any>>({})
 
 // 拖拽相关状态
 const dragOverNodeId = ref<string | number | null>(null)
@@ -519,6 +523,18 @@ const handleReset = () => {
     searchModel[field.prop] = ''
   })
   searchFormRef.value?.resetFields?.()
+  // 清空确认后的筛选值
+  props.columns?.forEach((col) => {
+    if (col.filterable && confirmedFilterValues[col.prop] !== undefined) {
+      delete confirmedFilterValues[col.prop]
+    }
+  })
+  // 清空筛选值
+  props.columns?.forEach((col) => {
+    if (col.filterable) {
+      filterValues[col.prop] = col.filterType === 'checkbox' ? [] : undefined
+    }
+  })
   emit('reset')
 }
 
@@ -880,13 +896,24 @@ const getColumnFilterTooltip = (col: ProColumn): string => {
 }
 
 /**
- * 获取当前激活的筛选标签
+ * 检查确认后的筛选值是否有值
+ */
+const hasConfirmedFilterValue = (prop: string): boolean => {
+  const value = confirmedFilterValues[prop]
+  if (Array.isArray(value)) {
+    return value.length > 0
+  }
+  return value !== undefined && value !== null && value !== ''
+}
+
+/**
+ * 获取当前激活的筛选标签（基于确认后的筛选值）
  */
 const activeFilterTags = computed(() => {
   const tags: Array<{ prop: string; label: string; displayValue: string }> = []
   props.columns?.forEach((col) => {
-    if (col.filterable && hasFilterValue(col.prop)) {
-      const value = filterValues[col.prop]
+    if (col.filterable && hasConfirmedFilterValue(col.prop)) {
+      const value = confirmedFilterValues[col.prop]
       const displayValue = getFilterDisplayValue(col, value)
       if (displayValue) {
         tags.push({
@@ -907,12 +934,14 @@ const handleFilterTagClose = (prop: string) => {
   const col = props.columns?.find((c) => c.prop === prop)
   if (col) {
     filterValues[prop] = col.filterType === 'checkbox' ? [] : undefined
+    // 清空确认后的筛选值
+    delete confirmedFilterValues[prop]
   }
   // 重新触发筛选，清除该列的筛选值
   const filterPayload: Record<string, any> = {}
   props.columns?.forEach((c) => {
     if (c.filterable && c.prop !== prop) {
-      const value = filterValues[c.prop]
+      const value = confirmedFilterValues[c.prop]
       if (Array.isArray(value) && value.length > 0) {
         filterPayload[c.prop] = value
       } else if (value !== undefined && value !== null && value !== '') {
@@ -942,8 +971,15 @@ const handleFilterConfirm = (prop: string) => {
       const value = filterValues[col.prop]
       if (Array.isArray(value) && value.length > 0) {
         filterPayload[col.prop] = value
+        // 保存确认后的筛选值
+        confirmedFilterValues[col.prop] = value
       } else if (value !== undefined && value !== null && value !== '') {
         filterPayload[col.prop] = value
+        // 保存确认后的筛选值
+        confirmedFilterValues[col.prop] = value
+      } else {
+        // 如果没有值，删除确认后的筛选值
+        delete confirmedFilterValues[col.prop]
       }
     }
   })
@@ -957,6 +993,8 @@ const handleFilterReset = (prop: string) => {
   const col = props.columns?.find((c) => c.prop === prop)
   if (col) {
     filterValues[prop] = col.filterType === 'checkbox' ? [] : undefined
+    // 清空确认后的筛选值
+    delete confirmedFilterValues[prop]
   }
   filterVisible[prop] = false
   emit('filter-reset', prop)
@@ -964,7 +1002,7 @@ const handleFilterReset = (prop: string) => {
   const filterPayload: Record<string, any> = {}
   props.columns?.forEach((c) => {
     if (c.filterable && c.prop !== prop) {
-      const value = filterValues[c.prop]
+      const value = confirmedFilterValues[c.prop]
       if (Array.isArray(value) && value.length > 0) {
         filterPayload[c.prop] = value
       } else if (value !== undefined && value !== null && value !== '') {

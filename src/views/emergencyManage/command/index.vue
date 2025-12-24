@@ -1,5 +1,5 @@
 <template>
-  <div style="height: calc(100vh - 130px)">
+  <div class="proTableContentHeight">
     <ProTable
       :data="list"
       :columns="columns"
@@ -14,6 +14,8 @@
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
       @add="handleAdd"
+      @filter="handleFilter"
+      @filter-reset="handleFilterReset"
     >
       <template #createTime="{ row }">
         {{ formatCreateTime(row.createTime) }}
@@ -99,10 +101,11 @@ const columns = ref<ProColumn[]>([
     prop: 'category',
     label: '分类',
     minWidth: 140,
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择分类',
-    options: categoryOptions.value
+    // 表头筛选配置
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: categoryOptions.value,
+    filterPlaceholder: '请选择分类'
   },
   
   {
@@ -110,20 +113,25 @@ const columns = ref<ProColumn[]>([
     label: '阶段',
     width: 120,
     align: 'center',
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择阶段',
-    options: stageOptions.value
+    // 表头筛选配置
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: stageOptions.value,
+    filterPlaceholder: '请选择阶段'
   },
   {
     prop: 'priority',
     label: '优先级',
     width: 120,
     align: 'center',
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择优先级',
-    options: priorityOptions.value
+    // search: true,
+    // searchType: 'select',
+    // placeholder: '请选择优先级',
+    // options: priorityOptions.value
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: priorityOptions.value,
+    filterPlaceholder: '请选择优先级'
   },
   {
     prop: 'createTime',
@@ -198,6 +206,32 @@ const handleReset = () => {
   queryParams.stage = ''
   queryParams.priority = ''
   getList()
+}
+
+/** 表头筛选 */
+const handleFilter = (filterParams: Record<string, any>) => {
+  queryParams.pageNo = 1
+  // 更新筛选参数
+  // 如果字段在 filterParams 中，使用新值；如果不在，保持当前值（可能是被重置清空的）
+  if (filterParams.category !== undefined) {
+    queryParams.category = filterParams.category || ''
+  }
+  if (filterParams.stage !== undefined) {
+    queryParams.stage = filterParams.stage || ''
+  }
+  getList()
+}
+
+/** 表头筛选重置 */
+const handleFilterReset = (prop: string) => {
+  // 注意：ProTable 组件在重置时会同时触发 filter-reset 和 filter 事件
+  // 这里只清空对应字段，实际的筛选更新和列表刷新由 handleFilter 处理
+  if (prop === 'category') {
+    queryParams.category = ''
+  } else if (prop === 'stage') {
+    queryParams.stage = ''
+  }
+  // 不在这里调用 getList，因为 ProTable 会紧接着触发 filter 事件，由 handleFilter 统一处理
 }
 
 /** 分页变更 */

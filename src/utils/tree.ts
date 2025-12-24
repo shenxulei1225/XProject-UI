@@ -1,3 +1,24 @@
+// 1. 数据转换
+// listToTree: 将扁平列表转换为树形结构
+// treeToList: 将树形结构转换为扁平列表
+// 2. 节点查找
+// findNode: 查找单个匹配节点
+// findNodeAll: 查找所有匹配的节点
+// findPath: 查找节点的完整路径
+// findPathAll: 查找所有匹配节点的路径
+// 3. 树遍历与操作
+// forEach: 遍历树节点（可提前终止）
+// eachTree: 递归遍历树结构
+// filter: 过滤树节点（保留匹配节点及其父节点）
+// treeMap: 映射转换树结构
+// treeMapEach: 递归映射每个节点
+// 4. 树构建
+// handleTree: 根据 id 和 parentId 构造树形结构
+// handleTree2: 另一种方式构造树形结构（支持指定根节点）
+// 5. 节点校验与工具
+// checkSelectedNode: 校验选中的节点是否为指定层级
+// treeToString: 获取节点的完整路径字符串（如 "父节点 / 子节点 / 孙节点"）
+
 interface TreeHelperConfig {
   id: string
   children: string

@@ -41,7 +41,7 @@
         <el-button
           v-else-if="row.auditStatus === 'approved'"
           link
-          type="success"
+          type="warning"
           @click="handleProcess(row)"
           size="small"
           :icon="Finished"
