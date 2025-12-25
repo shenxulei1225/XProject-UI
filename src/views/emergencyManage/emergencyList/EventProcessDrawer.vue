@@ -1,0 +1,388 @@
+<template>
+  <el-drawer
+    v-model="visible"
+    :title="detailDrawerTitle"
+    direction="rtl"
+    size="60%"
+    class="eventProcessDrawer"
+    :close-on-click-modal="false"
+  >
+    <el-tabs v-model="detailActiveTab">
+      <!-- 事件详情 -->
+      <el-tab-pane label="事件详情" name="detail">
+        <el-descriptions
+          v-if="currentEventDetail"
+          :column="2"
+          border
+          size="small"
+        >
+          <el-descriptions-item label="事件编号">
+            {{ currentEventDetail.eventCode || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="事件类型">
+            {{ getEventTypeName(currentEventDetail.eventType) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="事件级别">
+            {{ getEventLevelLabel(currentEventDetail.eventLevel) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="发生时间">
+            {{
+              currentEventDetail.occurredAt
+                ? formatDate(new Date(currentEventDetail.occurredAt))
+                : '-'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="发现时间">
+            {{
+              currentEventDetail.discoveredAt
+                ? formatDate(new Date(currentEventDetail.discoveredAt))
+                : '-'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="上报单位">
+            {{ currentEventDetail.reportedBy || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="指挥机构">
+            {{ currentEventDetail.commandOrg || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="地址位置" :span="2">
+            {{
+              currentEventDetail.location?.address ||
+              currentEventDetail.locationAddress ||
+              '-'
+            }}
+          </el-descriptions-item>
+          <el-descriptions-item label="事件描述" :span="2">
+            {{ currentEventDetail.description || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="影响概述" :span="2">
+            {{ currentEventDetail.impactSummary || '-' }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <div v-else class="empty-detail">
+          暂无事件详情
+        </div>
+      </el-tab-pane>
+
+      <!-- 补充上报 -->
+      <el-tab-pane label="补充" name="supplement">
+        <el-form
+          ref="supplementFormRef"
+          :model="supplementForm"
+          :rules="supplementRules"
+          label-width="90px"
+        >
+          <el-form-item label="上报内容" prop="content">
+            <el-input
+              v-model="supplementForm.content"
+              type="textarea"
+              :rows="4"
+              placeholder="请输入本次补充的具体内容"
+            />
+          </el-form-item>
+          <el-form-item label="附件" prop="attachments">
+            <UploadFile
+              ref="supplementUploadRef"
+              v-model="supplementForm.attachments"
+              :file-type="[
+                'doc',
+                'docx',
+                'xls',
+                'xlsx',
+                'ppt',
+                'pptx',
+                'txt',
+                'pdf',
+                'jpg',
+                'jpeg',
+                'png',
+                'gif',
+                'mp4',
+                'avi',
+                'mov'
+              ]"
+              :file-size="50"
+              :limit="10"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button @click="visible = false">取 消</el-button>
+            <el-button type="primary" @click="submitSupplement">确 定</el-button>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
+
+      <!-- 事件研判 -->
+      <el-tab-pane label="研判" name="judge">
+        <el-form
+          ref="judgeFormRef"
+          :model="judgeForm"
+          :rules="judgeRules"
+          label-width="110px"
+        >
+          <el-form-item label="建议响应级别" prop="responseLevel">
+            <el-input
+              v-model="judgeForm.responseLevel"
+              placeholder="请输入建议的响应级别（如 I、II、III 等）"
+            />
+          </el-form-item>
+          <el-form-item label="建议预案" prop="recommendedPlanLevel">
+            <el-input
+              v-model="judgeForm.recommendedPlanLevel"
+              placeholder="请输入建议启动的预案"
+            />
+          </el-form-item>
+          <el-form-item label="研判意见" prop="comment">
+            <el-input
+              v-model="judgeForm.comment"
+              type="textarea"
+              :rows="4"
+              placeholder="请输入本次研判的意见"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button @click="visible = false">取 消</el-button>
+            <el-button type="primary" @click="submitJudge">确 定</el-button>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
+    </el-tabs>
+  </el-drawer>
+</template>
+
+<script lang="ts" setup>
+import { formatDate } from '@/utils/formatTime'
+import type { FormInstance, FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { UploadFile } from '@/components/UploadFile'
+import * as EventApi from '@/api/emergency/event'
+
+defineOptions({ name: 'EventProcessDrawer' })
+
+type TabName = 'detail' | 'supplement' | 'judge'
+
+interface EventBase {
+  id: number
+  eventCode?: string
+  eventType?: string | number
+  eventLevel?: string
+  occurredAt?: string
+  discoveredAt?: string
+  location?: {
+    address?: string
+    building?: string
+    floor?: string
+    room?: string
+  }
+  locationAddress?: string
+  description?: string
+  impactSummary?: string
+  reportedBy?: string
+  commandOrg?: string
+}
+
+const props = defineProps<{
+  modelValue: boolean
+  event: EventBase | null
+  defaultTab?: TabName
+  getEventTypeName: (eventTypeId: string | number | undefined) => string
+  getEventLevelLabel: (eventLevel: string | undefined) => string
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: boolean): void
+  (e: 'success'): void
+}>()
+
+const visible = computed({
+  get: () => props.modelValue,
+  set: (val: boolean) => emit('update:modelValue', val)
+})
+
+const detailDrawerTitle = computed(() => {
+  const base = props.event?.eventCode || props.event?.id || ''
+  return base ? `事件处理 - ${base}` : '事件处理'
+})
+
+const detailActiveTab = ref<TabName>(props.defaultTab || 'detail')
+
+watch(
+  () => props.defaultTab,
+  (val) => {
+    if (val) {
+      detailActiveTab.value = val
+    }
+  }
+)
+
+const currentEventDetail = ref<any | null>(null)
+
+const loadDetail = async () => {
+  if (!props.event?.id) {
+    currentEventDetail.value = null
+    return
+  }
+  // 先用列表行的数据兜底，接口返回后再覆盖
+  currentEventDetail.value = props.event
+  try {
+    const data: any = await EventApi.getEventById({ id: props.event.id })
+    currentEventDetail.value = data?.data || data || currentEventDetail.value
+  } catch (error) {
+    console.error('获取事件详情失败', error)
+  }
+}
+
+watch(
+  () => visible.value,
+  (val) => {
+    if (val) {
+      detailActiveTab.value = props.defaultTab || 'detail'
+      resetSupplementForm()
+      resetJudgeForm()
+      if (props.event?.id) {
+        supplementForm.eventId = props.event.id
+        judgeForm.eventId = props.event.id
+        loadDetail()
+      }
+    } else {
+      resetSupplementForm()
+      resetJudgeForm()
+      currentEventDetail.value = null
+    }
+  }
+)
+
+watch(
+  () => props.event?.id,
+  () => {
+    if (visible.value && props.event?.id) {
+      supplementForm.eventId = props.event.id
+      judgeForm.eventId = props.event.id
+      loadDetail()
+    }
+  }
+)
+
+interface AttachmentItem {
+  name: string
+  url: string
+}
+
+/** 补充事件：仅填写补充内容和附件，走 reports 接口 */
+const supplementFormRef = ref<FormInstance>()
+// 补充上报中的附件上传组件 ref
+const supplementUploadRef = ref<{ hasUploading: () => boolean } | null>(null)
+const supplementForm = reactive<{
+  eventId: number | null
+  content: string
+  attachments: AttachmentItem[]
+}>({
+  eventId: null,
+  content: '',
+  attachments: []
+})
+
+const supplementRules = reactive<FormRules>({
+  content: [{ required: true, message: '上报内容不能为空', trigger: 'blur' }]
+})
+
+const resetSupplementForm = () => {
+  supplementForm.eventId = null
+  supplementForm.content = ''
+  supplementForm.attachments = []
+  supplementFormRef.value?.clearValidate()
+}
+
+/** 研判表单 */
+const judgeFormRef = ref<FormInstance>()
+const judgeForm = reactive<{
+  eventId: number | null
+  responseLevel: string
+  recommendedPlanLevel: string
+  comment: string
+}>({
+  eventId: null,
+  responseLevel: '',
+  recommendedPlanLevel: '',
+  comment: ''
+})
+
+const judgeRules = reactive<FormRules>({
+  responseLevel: [{ required: true, message: '建议响应级别不能为空', trigger: 'blur' }],
+  comment: [{ required: true, message: '研判意见不能为空', trigger: 'blur' }]
+})
+
+const resetJudgeForm = () => {
+  judgeForm.eventId = null
+  judgeForm.responseLevel = ''
+  judgeForm.recommendedPlanLevel = ''
+  judgeForm.comment = ''
+  judgeFormRef.value?.clearValidate()
+}
+
+const submitSupplement = async () => {
+  if (!supplementFormRef.value) return
+  const valid = await supplementFormRef.value.validate()
+  if (!valid) return
+
+  // 如果附件仍在上传中，则不给提交
+  if (supplementUploadRef.value?.hasUploading?.() && supplementUploadRef.value.hasUploading()) {
+    ElMessage.error('附件正在上传中，请稍候再提交')
+    return
+  }
+
+  if (!supplementForm.eventId) {
+    ElMessage.error('缺少事件ID，无法补充上报')
+    return
+  }
+
+  try {
+    await EventApi.appendEventReportById(supplementForm.eventId, {
+      content: supplementForm.content,
+      attachments: supplementForm.attachments
+    })
+    ElMessage.success('补充上报成功')
+    visible.value = false
+    resetSupplementForm()
+    emit('success')
+  } catch (error) {
+    ElMessage.error('补充上报失败，请稍后重试')
+    console.error(error)
+  }
+}
+
+/** 提交事件研判 */
+const submitJudge = async () => {
+  if (!judgeFormRef.value) return
+  const valid = await judgeFormRef.value.validate()
+  if (!valid) return
+  if (!judgeForm.eventId) {
+    ElMessage.error('缺少事件ID，无法进行研判')
+    return
+  }
+
+  try {
+    await EventApi.assessEventById(judgeForm.eventId, {
+      responseLevel: judgeForm.responseLevel,
+      recommendedPlanLevel: judgeForm.recommendedPlanLevel,
+      comment: judgeForm.comment
+    })
+    ElMessage.success('研判提交成功')
+    visible.value = false
+    resetJudgeForm()
+    emit('success')
+  } catch (error) {
+    ElMessage.error('研判提交失败，请稍后重试')
+    console.error(error)
+  }
+}
+</script>
+
+
+<style lang="scss">
+.eventProcessDrawer {
+  .el-drawer__header {
+    margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+  }
+}
+</style>

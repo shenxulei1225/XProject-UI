@@ -28,9 +28,9 @@
         <div style="font-size: 8px">
           大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b>
         </div>
-        <div style="font-size: 8px">
+        <!-- <div style="font-size: 8px">
           格式为 <b style="color: #f56c6c">{{ fileType.join('/') }}</b> 的文件
-        </div>
+        </div> -->
       </template>
       <template #file="row">
         <div class="flex items-center">
@@ -78,8 +78,17 @@ defineOptions({ name: 'UploadFile' })
 const message = useMessage() // 消息弹窗
 const emit = defineEmits(['update:modelValue'])
 
+interface FileItem {
+  name: string
+  url: string
+}
+
 const props = defineProps({
-  modelValue: propTypes.oneOfType<string | string[]>([String, Array<String>]).isRequired,
+  modelValue: propTypes.oneOfType([
+    String,
+    Array<String>,
+    Array<Object>
+  ]).isRequired,
   fileType: propTypes.array.def(['doc', 'xls', 'ppt', 'txt', 'pdf']), // 文件类型, 例如['png', 'jpg', 'jpeg']
   fileSize: propTypes.number.def(5), // 大小限制(MB)
   limit: propTypes.number.def(5), // 数量限制
@@ -131,12 +140,22 @@ const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
 //   uploadRef.value.data.path = uploadFile.name
 // }
 // 文件上传成功
-const handleFileSuccess: UploadProps['onSuccess'] = (res: any): void => {
+const handleFileSuccess: UploadProps['onSuccess'] = (res: any, uploadFile: UploadUserFile): void => {
   message.success('上传成功')
-  // 删除自身
-  const index = fileList.value.findIndex((item) => item.response?.data === res.data)
-  fileList.value.splice(index, 1)
-  uploadList.value.push({ name: res.data, url: res.data })
+  // 删除自身（通过 response 或其他方式匹配）
+  const index = fileList.value.findIndex((item) => {
+    if (item.response && typeof item.response === 'object' && 'data' in item.response) {
+      return (item.response as any).data === res.data
+    }
+    return false
+  })
+  const removedFile = index > -1 ? fileList.value[index] : null
+  if (index > -1) {
+    fileList.value.splice(index, 1)
+  }
+  // 使用实际的文件名和返回的 URL
+  const fileName = removedFile?.name || uploadFile.name || (res.data ? res.data.substring(res.data.lastIndexOf('/') + 1) : '')
+  uploadList.value.push({ name: fileName, url: res.data })
   if (uploadList.value.length == uploadNumber.value) {
     fileList.value.push(...uploadList.value)
     uploadList.value = []
@@ -169,37 +188,63 @@ const handlePreview: UploadProps['onPreview'] = (uploadFile) => {
 // 监听模型绑定值变动
 watch(
   () => props.modelValue,
-  (val: string | string[]) => {
-    if (!val) {
+  (val: string | string[] | FileItem[]) => {
+    if (!val || (Array.isArray(val) && val.length === 0)) {
       fileList.value = [] // fix：处理掉缓存，表单重置后上传组件的内容并没有重置
       return
     }
 
     fileList.value = [] // 保障数据为空
-    // 情况1：字符串
+    
+    // 情况1：字符串（兼容旧格式）
     if (isString(val)) {
       fileList.value.push(
-        ...val.split(',').map((url) => ({ name: url.substring(url.lastIndexOf('/') + 1), url }))
+        ...val.split(',').filter(Boolean).map((url) => ({ 
+          name: url.substring(url.lastIndexOf('/') + 1), 
+          url 
+        }))
       )
       return
     }
-    // 情况2：数组
-    fileList.value.push(
-      ...(val as string[]).map((url) => ({ name: url.substring(url.lastIndexOf('/') + 1), url }))
-    )
+    
+    // 情况2：数组（可能是字符串数组或对象数组）
+    if (Array.isArray(val)) {
+      fileList.value.push(
+        ...val.map((item) => {
+          // 如果是对象格式，直接使用
+          if (typeof item === 'object' && item !== null && 'name' in item && 'url' in item) {
+            return { name: (item as FileItem).name, url: (item as FileItem).url }
+          }
+          // 如果是字符串，转换为对象格式
+          const url = item as string
+          return { name: url.substring(url.lastIndexOf('/') + 1), url }
+        })
+      )
+    }
   },
   { immediate: true, deep: true }
 )
-// 发送文件链接列表更新
+
+// 发送文件链接列表更新（统一返回对象数组格式）
 const emitUpdateModelValue = () => {
-  // 情况1：数组结果
-  let result: string | string[] = fileList.value.map((file) => file.url!)
-  // 情况2：逗号分隔的字符串
-  if (props.limit === 1 || isString(props.modelValue)) {
-    result = result.join(',')
-  }
+  const result: FileItem[] = fileList.value
+    .filter((file) => file.url)
+    .map((file) => ({ 
+      name: file.name || file.url!.substring(file.url!.lastIndexOf('/') + 1), 
+      url: file.url! 
+    }))
   emit('update:modelValue', result)
 }
+
+/**
+ * 对外暴露：是否仍有附件在上传中
+ * 父组件可以通过 ref 调用：uploadRef?.hasUploading()
+ */
+const hasUploading = () => uploadNumber.value > 0
+
+defineExpose({
+  hasUploading
+})
 </script>
 <style lang="scss" scoped>
 .upload-file-uploader {

@@ -1,5 +1,5 @@
 <template>
-  <div style="height: calc(100vh - 130px)">
+  <div class="proTableContentHeight">
     <ProTable
       :data="list"
       :columns="columns"
@@ -45,7 +45,7 @@
         {{ formatCreateTime(row.createTime) }}
       </template>
       <template #action="{ row }">
-        <el-button link type="primary" @click="handleAddChild(row)">新增子类型</el-button>
+        <el-button link type="primary" @click="handleAddChild(row)">新增子类</el-button>
         <el-button
           link
           type="primary"

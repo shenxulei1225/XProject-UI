@@ -6,21 +6,24 @@ export const createEvent = (data) => {
 }
 // 追加事件
 export const appendEventReportById = (id, data) => {
-  return request.post({ url: '/emergency/events/' + id + '/reports', data })
+  return request.post({ url: `/emergency/events/${id}/reports`, data })
 }
 // 确认事件
 export const confirmEventById = (id, data) => {
-  return request.post({ url: '/emergency/events/{id}/confirm', data })
+  return request.post({ url: `/emergency/events/${id}/confirm`, data })
 }
 // 事件研判
+// responseLevel	建议的响应级别 I~V
+// recommendedPlanLevel	建议的预案
+// comment	研判意见
 export const assessEventById = (id, data) => {
-  return request.post({ url: '/emergency/events/{id}/assess', data })
+  return request.post({ url: `/emergency/events/${id}/assess`, data })
 }
 // 事件分页列表
 export const getEventPage = (data) => {
   return request.get({ url: '/emergency/events/page', data })
 }
 // 事件详情
-export const getEventById = (id, data) => {
-  return request.get({ url: '/emergency/events/get', data })
+export const getEventById = (params) => {
+  return request.get({ url: `/emergency/events/get`, params})
 }
