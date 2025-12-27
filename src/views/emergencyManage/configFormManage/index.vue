@@ -77,12 +77,12 @@ const queryParams = reactive({
 
 // ProTable 列配置
 const columns = ref<ProColumn[]>([
-  {
-    prop: 'id',
-    label: '编号',
-    width: 80,
-    align: 'center'
-  },
+  // {
+  //   prop: 'id',
+  //   label: '编号',
+  //   width: 80,
+  //   align: 'center'
+  // },
   {
     prop: 'name',
     label: '表单名',
@@ -105,12 +105,12 @@ const columns = ref<ProColumn[]>([
     align: 'center',
     showOverflowTooltip: true
   },
-  {
-    prop: 'createTime',
-    label: '创建时间',
-    width: 180,
-    align: 'center'
-  },
+  // {
+  //   prop: 'createTime',
+  //   label: '创建时间',
+  //   width: 180,
+  //   align: 'center'
+  // },
   {
     prop: 'action',
     label: '操作',

@@ -8,78 +8,137 @@
             <div  style="display: flex;justify-content: center;align-items: center;color: #67C23A;cursor: pointer;">
                 <img :src="expandRightIcon" v-if="isActive&&treeData.stepStage != 1" @click="changeActive('left')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <img :src="expandLeftIcon" v-if="!isActive&&treeData.stepStage != 1" @click="changeActive('right')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
-                <img :src="addIcon" v-if="isActive && isEditMode && treeData" @click="addRootStep(treeData)" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
-                <img :src="deleteIcon" v-if="isActive && isEditMode" @click="deleteResLevel" style="width: 12px;height: 12px;margin-right: 5px;margin-top: 2px; vertical-align:middle;" />
+                <!-- <img :src="addIcon" v-if="isActive && isEditMode && treeData" @click="addRootStep(treeData)" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" /> -->
+                <img :src="deleteIcon" v-if="isActive && isEditMode&&treeData.stepStage != 1" @click="deleteResLevel" style="width: 12px;height: 12px;margin-right: 5px;margin-top: 2px; vertical-align:middle;" />
             </div>
         </div>
 
-        <StepItem :isExpand="isActive" :data="treeData?.children ?? []" :isEditMode="isEditMode" @edit-step="editStep" @delete-step="deleteStep" @add-step="addStep" @form-select="handleFormSelect"/>
+        <StepItem :isExpand="isActive" :data="treeData?.children ?? []" :isEditMode="isEditMode" :planId="planId" :planLevel="planLevel" :planCategoryId="props.planCategoryId" :rootTreeData="treeData" :isFirstLevel="true" @edit-step="editStep" @delete-step="deleteStep" @add-step="addStep" @form-select="handleFormSelect" @add-root-step="addRootStep" @step-order-change="handleStepOrderChange"/>
 
-        <div v-if="showEditDialog" class="edit-dialog-overlay" >
-            <div class="edit-dialog" style="padding-top: 40px;">
-                <button class="dialog-close-btn" type="button" @click="closeEditDialog">
-                    <span class="dialog-close-icon">×</span>
-                </button>
-                <el-form  ref="formRef" :model="editingStep" :rules="rules" label-width="90px">
-                    <el-form-item label="标题" prop="stepTitle" >
-                        <el-input v-model="editingStep.stepTitle" type="text" placeholder="请输入步骤标题" />
-                    </el-form-item>
-                    <!-- <el-form-item label="阶段选择" prop="stepStage" >
-                          <el-select v-model="editingStep.stepStage" placeholder="请选择"   :disabled="isStageLocked">
-                            <template v-for="item in getIntDictOptions(DICT_TYPE.PHASE_CATEGORY)" :key="item.value" >
-                                <el-option :label="item.label" :value="item.value"/>
-                            </template>
-                        </el-select>
-                    </el-form-item> -->
-                    <el-row :gutter="16">
-                        <el-col :span="12">
-                            <el-form-item label="负责人" prop="responsibleUserId">
-                                <el-select 
-                                    v-model="editingStep.responsibleUserId" 
-                                    placeholder="请选择负责人" 
-                                    clearable
-                                    filterable
-                                    remote
-                                    reserve-keyword
-                                    :remote-method="searchUser"
-                                    :loading="userLoading"
-                                    @change="handleResponsibleUserChange"
-                                    style="width: 100%;"
-                                >
-                                    <el-option
-                                        v-for="item in userList"
-                                        :key="item.id"
-                                        :label="item.nickname || item.username"
-                                        :value="item.id"
-                                    />
-                                </el-select>
-                            </el-form-item>
-                        </el-col>
-                        <el-col :span="12">
-                            <!-- 排序 -->
-                            <el-form-item label="排序" prop="stepOrder" >
-                                <el-input-number 
-                                    v-model="editingStep.stepOrder" 
-                                    :min="1" 
-                                    :max="100" 
-                                    placeholder="请输入" 
-                                    style="width: 100%;"
+        <el-dialog
+            v-model="showEditDialog"
+            :title="isAddingChild || isAddingRoot ? '新增步骤' : '编辑步骤'"
+            width="600px"
+            :close-on-click-modal="false"
+            @close="closeEditDialog"
+            top="3%"
+        >
+            <el-form ref="formRef" :model="editingStep" :rules="rules" label-width="100px">
+                <el-form-item label="标题" prop="stepTitle">
+                    <el-input v-model="editingStep.stepTitle" type="text" placeholder="请输入步骤标题" />
+                </el-form-item>
+                <!-- <el-form-item label="阶段选择" prop="stepStage" >
+                      <el-select v-model="editingStep.stepStage" placeholder="请选择"   :disabled="isStageLocked">
+                        <template v-for="item in getIntDictOptions(DICT_TYPE.PHASE_CATEGORY)" :key="item.value" >
+                            <el-option :label="item.label" :value="item.value"/>
+                        </template>
+                    </el-select>
+                </el-form-item> -->
+                <el-row :gutter="16">
+                    <el-col :span="13">
+                        <el-form-item label="负责人" prop="responsibleUserId">
+                            <el-select 
+                                v-model="editingStep.responsibleUserId" 
+                                placeholder="请选择负责人" 
+                                clearable
+                                filterable
+                                remote
+                                reserve-keyword
+                                :remote-method="searchUser"
+                                :loading="userLoading"
+                                @change="handleResponsibleUserChange"
+                                style="width: 100%;"
+                            >
+                                <el-option
+                                    v-for="item in userList"
+                                    :key="item.id"
+                                    :label="item.nickname || item.username"
+                                    :value="item.id"
                                 />
-                            </el-form-item>
-                        </el-col>
-                    </el-row>
-                    <el-form-item label="描述" prop="stepDescription" >
-                        <Editor v-model="editingStep.stepDescription" height="280px"/>
-                    </el-form-item>
-                
-                    <div class="dialog-actions">
-                        <el-button @click="closeEditDialog" class="cancel-btn">取消</el-button>
-                        <el-button @click="saveStep" class="save-btn">保存</el-button>
+                            </el-select>
+                        </el-form-item>
+                    </el-col>
+                    <!-- <el-col :span="12">
+                        <el-form-item label="排序" prop="stepOrder" >
+                            <el-input-number 
+                                v-model="editingStep.stepOrder" 
+                                :min="1" 
+                                :max="100" 
+                                placeholder="请输入" 
+                                style="width: 100%;"
+                            />
+                        </el-form-item>
+                    </el-col> -->
+                </el-row>
+                <el-form-item label="指令">
+                  <template #label>
+                    <div style="display: flex; align-items: center;">
+                      <span>指令</span>
+                      <el-tooltip content="进行到该步骤时，需要执行的命令" placement="top"> <el-icon><QuestionFilled /></el-icon> </el-tooltip>
                     </div>
-                </el-form>
-            </div>
-           
-        </div>
+                  </template>
+                    <div style="width: 100%;">
+                        <div style="display: flex; align-items: center;">
+                            <el-button 
+                                type="primary" 
+                                size="small" 
+                                @click="openCommandSelector"
+                            >
+                                <!-- <el-icon><Pointer /></el-icon> -->
+                                <span style="margin-left: 4px;">{{ editingStep.commands && editingStep.commands.length > 0 ? '编辑指令' : '添加指令' }}</span>
+                            </el-button>
+                            <span v-if="editingStep.commands && editingStep.commands.length > 0" style="color: #909399; font-size: 12px;margin-left: 10px;">
+                                已选择 {{ editingStep.commands.length }} 个指令
+                            </span>
+                        </div>
+                        <div v-if="editingStep.commands && editingStep.commands.length > 0" class="command-list-preview">
+                            <el-tag
+                                v-for="(command, index) in editingStep.commands"
+                                :key="command.id || index"
+                                closable
+                                @close="removeCommand(index)"
+                                style="margin-right: 8px; margin-bottom: 8px;"
+                            >
+                                {{ command.name }}
+                            </el-tag>
+                        </div>
+                    </div>
+                </el-form-item>
+                <el-form-item label="时限" prop="timeLimit">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <el-input-number 
+                            v-model="editingStep.timeLimit" 
+                            :min="1" 
+                            placeholder="请输入" 
+                            style="flex: 1;width: 80%;"
+                            :precision="0"
+                            @blur="handleTimeLimitBlur"
+                        />
+                        <span style="color: #909399; white-space: nowrap;">分钟</span>
+                    </div>
+                    <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+                        <el-button size="small" @click="setTimeLimit(30)">30分钟</el-button>
+                        <el-button size="small" @click="setTimeLimit(60)">60分钟</el-button>
+                        <el-button size="small" @click="setTimeLimit(720)">12小时</el-button>
+                        <el-button size="small" @click="setTimeLimit(1440)">24小时</el-button>
+                    </div>
+                </el-form-item>
+                <el-form-item label="描述" prop="stepDescription">
+                    <Editor 
+                        v-model="editingStep.stepDescription" 
+                        height="20vh"
+                        :toolbar-config="simpleToolbarConfig"
+                    />
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <span class="dialog-footer">
+                    <el-button @click="closeEditDialog">取消</el-button>
+                    <el-button type="primary" @click="saveStep">保存</el-button>
+                </span>
+            </template>
+        </el-dialog>
+        <CommandSelect ref="commandSelectRef" :plan-category-id="props.planCategoryId" @confirm="handleCommandConfirm" />
         <div v-if="showDeleteConfirm" class="delete-confirm-overlay" @click.self="closeDeleteConfirm">
             <div class="delete-confirm">
                 <h3>确认删除</h3>
@@ -98,6 +157,7 @@
 import { ref, defineProps, defineEmits } from 'vue';
 import StepItem from './StepItem.vue';
 import {ElMessageBox,ElMessage  } from 'element-plus'
+import { Pointer, QuestionFilled } from '@element-plus/icons-vue'
 import addIcon from '@/assets/imgs/add-icon.svg'
 import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
@@ -105,6 +165,9 @@ import expandRightIcon from '@/assets/imgs/expand-right-icon.svg'
 import { createStep, updateStep,getStepTree, deleteStep as deleteStepApi } from '@/api/emergency/step'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
+import CommandSelect from '@/views/emergencyManage/command/CommandSelect.vue'
+
+const message = useMessage() // 消息弹窗
 const props  = defineProps({
     treeData: {
         type: Object,
@@ -128,6 +191,10 @@ const props  = defineProps({
     planLevel: {
       type: [String, Number],
       default: undefined
+    },
+    planCategoryId: {
+      type: [Number, String],
+      default: undefined
     }
 })
 // 定义 emits
@@ -136,6 +203,23 @@ const emit = defineEmits([
   'change-active'
 ])
 const romanLevels = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+// 简化的工具栏配置，隐藏一些不需要的工具
+const simpleToolbarConfig = {
+  excludeKeys: [
+    'group-video',        // 视频
+    'group-more-style',  // 更多样式
+    'codeBlock',         // 代码块
+    // 'divider',          // 分割线
+    'group-justify',    // 对齐方式
+    // 'group-indent',     // 缩进
+    'todo',             // 待办事项
+    'fullScreen',       // 全屏
+    'emotion',            //表情
+    'blockquote',       //引用
+  ]
+};
+
 const rules = {
   stepTitle: [
     { required: true, message: '请输入步骤标题', trigger: 'blur' },
@@ -144,9 +228,29 @@ const rules = {
   stepStage: [
     { required: true, message: '请选择步骤阶段', trigger: 'change' }
   ],
-  stepDescription: [
-    { required: true, message: '请输入步骤描述', trigger: 'blur' }
-]
+  // stepDescription: [
+  //   { required: true, message: '请输入步骤描述', trigger: 'blur' }
+  // ],
+  timeLimit: [
+    { 
+      validator: (rule, value, callback) => {
+        if (value === null || value === undefined || value === '') {
+          // 非必填，允许为空
+          callback()
+        } else {
+          const numValue = Number(value)
+          if (isNaN(numValue)) {
+            callback(new Error('时限必须是数字'))
+          } else if (numValue < 1 || numValue > 1440) {
+            callback(new Error('时限范围必须在1-1440分钟之间'))
+          } else {
+            callback()
+          }
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
 }
 
 const showEditDialog = ref(false);
@@ -213,6 +317,60 @@ const handleResponsibleUserChange = (userId) => {
   }
 };
 
+// 设置时限快捷选择
+const setTimeLimit = (minutes) => {
+  editingStep.value.timeLimit = minutes;
+  // 触发表单验证
+  if (formRef.value) {
+    formRef.value.validateField('timeLimit');
+  }
+};
+
+// 处理时限失去焦点事件 - 只在失去焦点时提醒
+const handleTimeLimitBlur = () => {
+  if (editingStep.value.timeLimit !== undefined && editingStep.value.timeLimit !== null) {
+    const timeLimit = Number(editingStep.value.timeLimit);
+    if (!isNaN(timeLimit) && (timeLimit < 1 || timeLimit > 1440)) {
+      message.warning('时限范围必须在1分钟-24小时之间');
+      // 如果超出范围，自动修正到边界值
+      if (timeLimit < 1) {
+        editingStep.value.timeLimit = 1;
+      } else if (timeLimit > 1440) {
+        editingStep.value.timeLimit = 1440;
+      }
+    }
+  }
+  // 触发表单验证
+  if (formRef.value) {
+    formRef.value.validateField('timeLimit');
+  }
+};
+
+// 验证时限范围（用于其他场景，如快捷选择）
+const validateTimeLimit = () => {
+  if (editingStep.value.timeLimit !== undefined && editingStep.value.timeLimit !== null) {
+    const timeLimit = Number(editingStep.value.timeLimit);
+    if (isNaN(timeLimit)) {
+      message.warning('时限必须是数字');
+      editingStep.value.timeLimit = undefined;
+      return;
+    }
+    if (timeLimit < 1 || timeLimit > 1440) {
+      message.warning('时限范围必须在1分钟-24小时之间');
+      // 如果超出范围，自动修正到边界值
+      if (timeLimit < 1) {
+        editingStep.value.timeLimit = 1;
+      } else if (timeLimit > 1440) {
+        editingStep.value.timeLimit = 1440;
+      }
+    }
+  }
+  // 触发表单验证
+  if (formRef.value) {
+    formRef.value.validateField('timeLimit');
+  }
+};
+
 const handleFormSelect = async (result) => {
   // 获取节点ID
   const nodeId = result.data.id;
@@ -238,6 +396,7 @@ const handleFormSelect = async (result) => {
       responsiblePostId: node.responsiblePostId || undefined,
       responsibleDeptId: node.responsibleDeptId || undefined,
       responsibleUserId: node.responsibleUserId || undefined,
+      timeLimit: node.timeLimit !== undefined && node.timeLimit !== null ? Number(node.timeLimit) : undefined,
       configFields: result.form
     };
     
@@ -267,7 +426,9 @@ const addRootStep = (item) => {
   // isAddingRoot.value = false; // 正在添加根节点
   parentStep.value = null;
   isStageLocked.value = true;
-  
+  // 计算同级节点数量，stepOrder = 同级节点数量 + 1
+  const siblingCount = item.children ? item.children.length : 0;
+  const stepOrder = siblingCount + 1;
   editingStep.value = {
     id: '', // 新增节点没有ID
     stepTitle: '',
@@ -277,9 +438,12 @@ const addRootStep = (item) => {
     planLevel:props.planLevel,
     level: item.level + 1, // 根节点层级为1
     children: [],
+    stepOrder: stepOrder,
     responsibleUserId: undefined,
     responsibleDeptId: undefined,
-    responsiblePostId: undefined
+    responsiblePostId: undefined,
+    timeLimit: undefined,
+    commands: []
   };
   showEditDialog.value = true;
   // 加载用户列表
@@ -306,7 +470,9 @@ const editStep = async (item) => {
       stepStage:Number(item.stepStage) || '',
       responsibleUserId: item.responsibleUserId || undefined,
       responsibleDeptId: item.responsibleDeptId || undefined,
-      responsiblePostId: item.responsiblePostId || undefined
+      responsiblePostId: item.responsiblePostId || undefined,
+      timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
+      commands: item.commands || []
     }; 
     isStageLocked.value = true;
     showEditDialog.value = true;
@@ -352,18 +518,25 @@ console.log('item:', item);
     isAddingRoot.value = false; // 不是添加根节点
     parentStep.value = item;
     isStageLocked.value = true;
+    // 计算同级节点数量，stepOrder = 同级节点数量 + 1
+    const siblingCount = item.children ? item.children.length : 0;
+    const stepOrder = siblingCount + 1;
     editingStep.value = {
         id: '', // 新增节点没有ID
         stepTitle: '',
         planId: props.planId,
         parentId: item.id,
         stepStage: Number(item?.stepStage),
+        planLevel: props.planLevel,
         stepDescription: '',
         level: item.level + 1,
         children: [],
+        stepOrder: stepOrder,
         responsibleUserId: undefined,
         responsibleDeptId: undefined,
-        responsiblePostId: undefined
+        responsiblePostId: undefined,
+        timeLimit: undefined,
+        commands: []
     };
     showEditDialog.value = true;
     // 加载用户列表
@@ -374,7 +547,8 @@ console.log('item:', item);
 const closeEditDialog = () => {
     showEditDialog.value = false;
     editingStep.value = {};
-  isAddingRoot.value = false; 
+  isAddingRoot.value = false;
+  isAddingChild.value = false;
   isStageLocked.value = false;
 };
 
@@ -413,21 +587,75 @@ const refreshTreeData = async () => {
   }
 };
 
+// 处理步骤顺序变更事件
+const handleStepOrderChange = async (data) => {
+  // 拖拽完成后刷新树数据
+  await refreshTreeData();
+};
+
 const formRef = ref(null);
+const commandSelectRef = ref(null);
+
+// 打开指令选择器
+const openCommandSelector = () => {
+  const existingCommands = editingStep.value.commands || []
+  commandSelectRef.value?.openSelector(existingCommands)
+}
+
+// 处理指令选择确认
+const handleCommandConfirm = (commands) => {
+  editingStep.value.commands = commands || []
+}
+
+// 移除指令
+const removeCommand = (index) => {
+  if (editingStep.value.commands && Array.isArray(editingStep.value.commands)) {
+    editingStep.value.commands.splice(index, 1)
+  }
+}
+
 const saveStep = async () => {
   try {
     await formRef.value.validate();
 
+    // 验证timeLimit范围
+    if (editingStep.value.timeLimit !== undefined && editingStep.value.timeLimit !== null) {
+      const timeLimit = Number(editingStep.value.timeLimit);
+      if (isNaN(timeLimit) || timeLimit < 1 || timeLimit > 1440) {
+        ElMessage.warning('时限范围必须在1-1440分钟之间');
+        return;
+      }
+    }
+
     // 新增用新增接口，编辑用更新接口
     const hasId = editingStep.value.id && editingStep.value.id !== '';
     
+    // 提取指令ID列表
+    const commandIdList = editingStep.value.commands && Array.isArray(editingStep.value.commands)
+      ? editingStep.value.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => Number(id))
+      : []
+    
+    // 构建保存数据，排除commands字段（后端只接受commandIdList）
+    const { commands, ...restStepData } = editingStep.value
+    const stepData = {
+      ...restStepData,
+      planLevel: props.planLevel, // 确保包含planLevel
+      timeLimit: editingStep.value.timeLimit !== undefined && editingStep.value.timeLimit !== null 
+        ? Number(editingStep.value.timeLimit) 
+        : undefined,
+      commandIdList: commandIdList
+      // stepOrder 已经包含在 restStepData 中：
+      // - 新增时：在 addStep/addRootStep 中已设置为同级节点数量 + 1
+      // - 编辑时：在 editStep 中通过 ...item 保留了原有的 stepOrder
+    };
+    
     if (hasId) {
       // 编辑：调用更新接口
-      await updateStep(editingStep.value);
+      await updateStep(stepData);
       ElMessage.success('更新步骤成功');
     } else {
       // 新增：调用新增接口
-      await createStep(editingStep.value);
+      await createStep(stepData);
       ElMessage.success('创建步骤成功');
     }
     
@@ -508,6 +736,7 @@ defineExpose({
     .treeHeader{
         display: flex;
         justify-content: space-between;
+        margin-bottom: 8px;
     }
     .addBtn{
         // 右对齐
@@ -516,7 +745,6 @@ defineExpose({
     }
 }
 
-.edit-dialog-overlay,
 .delete-confirm-overlay {
     position: fixed;
     top: 0;
@@ -530,45 +758,18 @@ defineExpose({
     z-index: 1000;
 }
 
-.edit-dialog,
 .delete-confirm {
     background: white;
     padding: 20px;
     border-radius: 4px;
     min-width: 400px;
     max-width: 600px;
-    // min-height: 500px;
 
     h3 {
         margin-top: 0;
     }
 
     position: relative;
-
-    .form-group {
-        margin-bottom: 15px;
-
-        label {
-            display: block;
-            margin-bottom: 5px;
-            font-weight: bold;
-        }
-
-        input,
-        textarea,
-        select {
-            width: 100%;
-            padding: 8px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            box-sizing: border-box;
-        }
-
-        textarea {
-            min-height: 100px;
-            resize: vertical;
-        }
-    }
 
     .dialog-actions {
         display: flex;
@@ -591,18 +792,9 @@ defineExpose({
                 }
             }
 
-            &.save-btn,
-            &.delete-btn {
-                background-color: #409eff;
-                color: white;
-
-                &:hover {
-                    background-color: #337ecc;
-                }
-            }
-
             &.delete-btn {
                 background-color: #f56c6c;
+                color: white;
 
                 &:hover {
                     background-color: #d44a4a;
@@ -612,43 +804,17 @@ defineExpose({
     }
 }
 
-.dialog-close-btn {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    // border: 1px solid #dcdfe6;
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: #ffffff;
-    cursor: pointer;
-    padding: 0;
-    outline: none;
-    transition: all 0.2s;
-
-    .dialog-close-icon {
-        font-size: 20px;
-        line-height: 1;
-        color: #909399;
-    }
-
-    &:hover {
-        background-color: #f5f7fa;
-        border-color: #c0c4cc;
-
-        .dialog-close-icon {
-            color: #606266;
-        }
-    }
-}
-
 .delete-confirm {
     p {
         margin: 15px 0;
     }
+}
+
+.command-list-preview {
+    min-height: 32px;
+    padding: 8px;
+    background-color: #f5f7fa;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
 }
 </style>

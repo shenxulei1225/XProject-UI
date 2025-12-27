@@ -256,4 +256,5 @@ export enum DICT_TYPE {
   COMMAND_CATEGORY = 'command_category', // 指令分类
   BUSINESS_TYPE = 'business_type', // 业务类型
   EVENT_LEVELS = 'event_levels', // 事件级别
+  ROMAN_NUMBER = 'roman_number', // 罗马数字
 }

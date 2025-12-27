@@ -34,20 +34,65 @@
         <el-button link type="primary" @click="openForm('update', row.id)">编辑</el-button>
         <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
       </template>
+      <template #left-panel>
+        <div class="applicable-scenario-tree">
+          <div class="tree-title">
+            <span style="color: #929eae;">适用场景</span>
+            <div class="tree-title-actions">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="handleOpenCategoryManage"
+              >
+                管理
+              </el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="handleViewAll"
+              >
+                查看全部
+              </el-button>
+            </div>
+          </div>
+          <el-tree
+            ref="treeRef"
+            :data="planCategoryTreeOptions"
+            :props="{ label: 'name', children: 'children' }"
+            :highlight-current="true"
+            :expand-on-click-node="false"
+            node-key="id"
+            default-expand-all
+            @node-click="handleTreeClick"
+          />
+        </div>
+      </template>
     </ProTable>
   </div>
 
   <!-- 抽屉表单：新增 / 编辑 -->
   <CommandDrawer ref="drawerRef" @success="getList" />
+
+  <!-- 分类管理抽屉 -->
+  <CategoryDrawer
+    ref="categoryDrawerRef"
+    :fixed-business-type-code="1"
+    @success="handleCategoryManageSuccess"
+  />
 </template>
 
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as CommandApi from '@/api/emergency/command'
+import * as CategoryApi from '@/api/system/category'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
+import { handleTree } from '@/utils/tree'
 import CommandDrawer from './CommandDrawer.vue'
+import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 
 interface CommandTemplateVO {
   id?: number
@@ -75,12 +120,69 @@ const queryParams = reactive({
   name: '',
   category: '',
   stage: '',
-  priority: ''
+  priority: '',
+  applicableScenario: undefined as number | undefined
 })
 
 const stageOptions = ref(getStrDictOptions(DICT_TYPE.PHASE_CATEGORY))
 const priorityOptions = ref(getStrDictOptions(DICT_TYPE.PRIORITY))
 const categoryOptions = ref(getStrDictOptions(DICT_TYPE.COMMAND_CATEGORY))
+
+// 预案分类树选项（用于适用场景）
+const planCategoryTreeOptions = ref<any[]>([])
+const treeRef = ref()
+
+/** 获取预案分类树数据（使用业务分类 businessTypeCode = 1） */
+const getPlanCategoryTreeOptions = async () => {
+  try {
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
+    // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
+    let treeData: any[] = []
+    if (Array.isArray(data) && data.length > 0 && data[0].children) {
+      treeData = data
+    } else {
+      const list = (data as any)?.list || data || []
+      treeData = handleTree(list, 'id', 'parentId', 'children')
+    }
+    planCategoryTreeOptions.value = treeData
+  } catch (error) {
+    console.error('获取预案分类树数据失败:', error)
+    planCategoryTreeOptions.value = []
+  }
+}
+
+// 通过 provide 提供给子组件
+provide('planCategoryTreeOptions', planCategoryTreeOptions)
+
+/** 树节点点击事件 */
+const handleTreeClick = (data: any) => {
+  // 设置适用场景并搜索
+  queryParams.pageNo = 1
+  queryParams.applicableScenario = data.id
+  // 设置树节点为当前选中
+  treeRef.value?.setCurrentKey(data.id)
+  getList()
+}
+
+/** 查看全部 - 清除适用场景筛选 */
+const handleViewAll = () => {
+  queryParams.pageNo = 1
+  queryParams.applicableScenario = undefined
+  // 清除树选中状态
+  treeRef.value?.setCurrentKey(null)
+  getList()
+}
+
+/** 分类管理相关 */
+const categoryDrawerRef = ref()
+const handleOpenCategoryManage = () => {
+  categoryDrawerRef.value?.open('create', undefined, 1)
+}
+
+/** 分类管理成功后刷新分类树 */
+const handleCategoryManageSuccess = async () => {
+  await getPlanCategoryTreeOptions()
+}
 
 
 const getColorType = (value: string) => {
@@ -205,6 +307,9 @@ const handleReset = () => {
   queryParams.category = ''
   queryParams.stage = ''
   queryParams.priority = ''
+  queryParams.applicableScenario = undefined
+  // 重置树选中状态
+  treeRef.value?.setCurrentKey(null)
   getList()
 }
 
@@ -278,6 +383,65 @@ const formatCreateTime = (val: any) => {
 }
 
 onMounted(async () => {
+  await getPlanCategoryTreeOptions()
   await getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.applicable-scenario-tree {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .tree-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--el-border-color-light);
+
+    .tree-title-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    :deep(.el-button) {
+      padding: 0;
+      font-size: 12px;
+      height: auto;
+    }
+  }
+
+  :deep(.el-tree) {
+    flex: 1;
+    overflow: auto;
+    background-color: transparent;
+
+    .el-tree-node {
+      .el-tree-node__content {
+        height: 32px;
+        padding: 0 4px;
+        cursor: pointer;
+        border-radius: 4px;
+        margin-bottom: 2px;
+
+        &:hover {
+          background-color: var(--el-fill-color-light);
+        }
+      }
+
+      &.is-current > .el-tree-node__content {
+        background-color: var(--el-color-primary-light-9);
+        color: var(--el-color-primary);
+        font-weight: 500;
+      }
+    }
+  }
+}
+</style>

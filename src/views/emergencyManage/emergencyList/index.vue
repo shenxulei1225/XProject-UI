@@ -61,7 +61,7 @@
   </div>
 
 
-  <!-- 事件新增 / 补充 抽屉 -->
+  <!-- 应急新增 / 补充 抽屉 -->
   <EventDrawer
     ref="eventDrawerRef"
     :event-type-options="eventTypeOptionsRaw"
@@ -69,7 +69,7 @@
     @success="getList"
   />
 
-  <!-- 事件详情 / 补充 / 研判 抽屉组件 -->
+  <!-- 应急详情 / 补充 / 研判 抽屉组件 -->
   <EventProcessDrawer
     v-model="detailDrawerVisible"
     :event="currentEvent"
@@ -96,7 +96,7 @@ defineOptions({ name: 'EmergencyManage' })
 
 
 
-// 定义应急事件数据类型
+// 定义应急应急数据类型
 interface EmergencyItem {
   id: number
   eventCode?: string
@@ -124,13 +124,13 @@ const queryParams = reactive({
   pageSize: 10
 })
 
-// 事件类型选项（原始数据）
+// 应急类型选项（原始数据）
 const eventTypeOptionsRaw = ref<Array<{ id: number | string; name: string }>>([])
 
-// 事件级别选项（原始数据）
+// 应急级别选项（原始数据）
 const eventLevelOptionsRaw = ref(getStrDictOptions(DICT_TYPE.EVENT_LEVELS))
 
-// 事件类型选项（用于表格搜索）
+// 应急类型选项（用于表格搜索）
 const eventTypeOptions = computed(() => {
   return eventTypeOptionsRaw.value.map(item => ({
     label: item.name,
@@ -138,7 +138,7 @@ const eventTypeOptions = computed(() => {
   }))
 })
 
-// 事件级别选项（用于表格搜索）
+// 应急级别选项（用于表格搜索）
 const eventLevelOptions = computed(() => {
   return eventLevelOptionsRaw.value.map(item => ({
     label: item.label,
@@ -162,30 +162,30 @@ const getEventLevelOptions = async () => {
 const columns = computed<ProColumn[]>(() => [
   {
     prop: 'eventCode',
-    label: '事件编号',
+    label: '应急编号',
     width: 200,
     // search: true,
     // searchType: 'input',
-    // placeholder: '请输入事件编号'
+    // placeholder: '请输入应急编号'
   },
   {
     prop: 'eventType',
-    label: '事件类型',
+    label: '应急类型',
     width: 150,
     search: true,
     searchType: 'select',
-    placeholder: '请选择事件类型',
+    placeholder: '请选择应急类型',
     options: eventTypeOptions.value
   },
-  {
-    prop: 'eventLevel',
-    label: '事件级别',
-    width: 120,
-    search: true,
-    searchType: 'select',
-    placeholder: '请选择事件级别',
-    options: eventLevelOptions.value
-  },
+  // {
+  //   prop: 'eventLevel',
+  //   label: '应急级别',
+  //   width: 120,
+  //   search: true,
+  //   searchType: 'select',
+  //   placeholder: '请选择应急级别',
+  //   options: eventLevelOptions.value
+  // },
   {
     prop: 'occurredAt',
     label: '发生时间',
@@ -200,7 +200,7 @@ const columns = computed<ProColumn[]>(() => [
   },
   {
     prop: 'description',
-    label: '事件描述',
+    label: '应急描述',
     minWidth: 250,
     showOverflowTooltip: true
   },
@@ -269,7 +269,7 @@ const handleReset = () => {
   getList()
 }
 
-/** 获取事件类型名称 */
+/** 获取应急类型名称 */
 const getEventTypeName = (eventTypeId: string | number | undefined): string => {
   // console.log(eventTypeOptionsRaw.value,eventTypeId)
   if (!eventTypeId) return '-'
@@ -279,7 +279,7 @@ const getEventTypeName = (eventTypeId: string | number | undefined): string => {
   return option?.name || eventTypeId || '-'
 }
 
-/** 获取事件级别标签 */
+/** 获取应急级别标签 */
 const getEventLevelLabel = (eventLevel: string | undefined) => {
   if (!eventLevel) return '-'
   return getDictLabel(DICT_TYPE.EVENT_LEVELS, eventLevel) || eventLevel || '-'
@@ -315,18 +315,18 @@ const handleFilter = (filterParams: Record<string, any>) => {
   getList()
 }
 
-/** 新增事件 */
+/** 新增应急 */
 const eventDrawerRef = ref()
 const handleAdd = () => {
   eventDrawerRef.value?.open('create')
 }
 
-/** 编辑事件 */
+/** 编辑应急 */
 const handleEdit = (row: EmergencyItem) => {
   eventDrawerRef.value?.open('update', row.id)
 }
 
-/** 事件详情 / 补充 / 研判 抽屉控制 */
+/** 应急详情 / 补充 / 研判 抽屉控制 */
 const detailDrawerVisible = ref(false)
 const currentEvent = ref<EmergencyItem | null>(null)
 const detailDefaultTab = ref<'detail' | 'supplement' | 'judge'>('detail')

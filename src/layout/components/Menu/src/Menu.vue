@@ -153,9 +153,47 @@
       }
   
       // 设置选中时子标题的颜色（父路由高亮使用主题主色）
-      .is-active {
+      // 当子菜单活跃时，父级菜单的样式增强，以区分层级
+      .#{$elNamespace}-sub-menu.is-active {
         & > .#{$elNamespace}-sub-menu__title {
           color: var(--el-color-primary) !important;
+          // 添加浅色背景，与子菜单活跃时的深色背景形成对比
+          background-color: rgba(var(--el-color-primary-rgb), 0.1) !important;
+          // 添加左侧边框指示，表示这是父级菜单
+          border-left: 3px solid var(--el-color-primary) !important;
+          border-radius: var(--border-radius-base);
+          padding-left: 9px !important; // 减去边框宽度，保持对齐
+          margin: 0 7px 0 6px;
+          font-weight: 500;
+          position: relative;
+          
+          // 确保图标也使用主题色
+          .#{$elNamespace}-icon,
+          svg,
+          i {
+            color: var(--el-color-primary) !important;
+          }
+          
+          svg {
+            fill: var(--el-color-primary) !important;
+          }
+          
+          // 悬停时保持样式
+          &:hover {
+            background-color: rgba(var(--el-color-primary-rgb), 0.15) !important;
+            color: var(--el-color-primary) !important;
+            border-left-color: var(--el-color-primary) !important;
+            
+            .#{$elNamespace}-icon,
+            svg,
+            i {
+              color: var(--el-color-primary) !important;
+            }
+            
+            svg {
+              fill: var(--el-color-primary) !important;
+            }
+          }
         }
       }
   
@@ -354,10 +392,43 @@
       :deep(.#{$elNamespace}-menu--horizontal) {
         height: calc(var(--top-tool-height));
         border-bottom: none;
-        // 重新设置底部高亮颜色
+        // 重新设置底部高亮颜色（当子菜单活跃时，父级菜单的样式增强）
         & > .#{$elNamespace}-sub-menu.is-active {
           .#{$elNamespace}-sub-menu__title {
+            color: var(--el-color-primary) !important;
             border-bottom-color: var(--el-color-primary) !important;
+            border-bottom-width: 3px !important;
+            // 添加浅色背景，与子菜单活跃时的深色背景形成对比
+            background-color: rgba(var(--el-color-primary-rgb), 0.1) !important;
+            font-weight: 500;
+            
+            // 确保图标也使用主题色
+            .#{$elNamespace}-icon,
+            svg,
+            i {
+              color: var(--el-color-primary) !important;
+            }
+            
+            svg {
+              fill: var(--el-color-primary) !important;
+            }
+            
+            // 悬停时保持样式
+            &:hover {
+              background-color: rgba(var(--el-color-primary-rgb), 0.15) !important;
+              color: var(--el-color-primary) !important;
+              border-bottom-color: var(--el-color-primary) !important;
+              
+              .#{$elNamespace}-icon,
+              svg,
+              i {
+                color: var(--el-color-primary) !important;
+              }
+              
+              svg {
+                fill: var(--el-color-primary) !important;
+              }
+            }
           }
         }
   
@@ -385,10 +456,47 @@
   
   .#{$prefix-cls}--vertical,
   .#{$prefix-cls}--horizontal {
-    // 设置选中时子标题的颜色
-    .is-active {
+    // 设置选中时子标题的颜色（当子菜单活跃时，父级菜单的样式增强）
+    .el-sub-menu.is-active {
       & > .el-sub-menu__title {
-        color: var(--left-menu-text-active-color) !important;
+        color: var(--el-color-primary) !important;
+        // 添加浅色背景，与子菜单活跃时的深色背景形成对比
+        background-color: rgba(var(--el-color-primary-rgb), 0.1) !important;
+        // 添加左侧边框指示，表示这是父级菜单
+        border-left: 3px solid var(--el-color-primary) !important;
+        border-radius: var(--border-radius-base);
+        padding-left: 9px !important; // 减去边框宽度，保持对齐
+        margin-left: 6px;
+        font-weight: 500;
+        position: relative;
+        
+        // 确保图标也使用主题色
+        .el-icon,
+        svg,
+        i {
+          color: var(--el-color-primary) !important;
+        }
+        
+        svg {
+          fill: var(--el-color-primary) !important;
+        }
+        
+        // 悬停时保持样式
+        &:hover {
+          background-color: rgba(var(--el-color-primary-rgb), 0.15) !important;
+          color: var(--el-color-primary) !important;
+          border-left-color: var(--el-color-primary) !important;
+          
+          .el-icon,
+          svg,
+          i {
+            color: var(--el-color-primary) !important;
+          }
+          
+          svg {
+            fill: var(--el-color-primary) !important;
+          }
+        }
       }
     }
   

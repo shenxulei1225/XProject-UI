@@ -26,6 +26,10 @@ const props = defineProps({
     type: Object as PropType<Partial<IEditorConfig>>,
     default: () => undefined
   },
+  toolbarConfig: {
+    type: Object as PropType<any>,
+    default: () => undefined
+  },
   readonly: propTypes.bool.def(false),
   modelValue: propTypes.string.def('')
 })
@@ -245,6 +249,7 @@ defineExpose({
     <Toolbar
       :editor="editorRef"
       :editorId="editorId"
+      :defaultConfig="toolbarConfig"
       class="border-0 b-b-1 border-solid border-[var(--tags-view-border-color)]"
       style="border-bottom:1px solid #dcdfe6;"
     />

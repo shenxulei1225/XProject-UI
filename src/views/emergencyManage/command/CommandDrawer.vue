@@ -29,14 +29,14 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="标题模板" prop="titleTemplate" required>
+      <el-form-item label="标题" prop="titleTemplate" required>
         <el-input
           v-model="formData.titleTemplate"
           placeholder="请输入"
         />
       </el-form-item>
 
-      <el-form-item label="内容模板" prop="contentTemplate" required>
+      <el-form-item label="内容" prop="contentTemplate" required>
         <el-input
           v-model="formData.contentTemplate"
           type="textarea"
@@ -54,6 +54,8 @@
           node-key="id"
           :props="{ label: 'name', value: 'id', children: 'children' }"
           value-key="id"
+          default-expand-all
+          :tag-type="'primary'"
           style="width: 100%"
           placeholder="请选择适用场景"
         />
@@ -95,8 +97,6 @@
 import type { FormRules } from 'element-plus'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as CommandApi from '@/api/emergency/command'
-import * as CategoryApi from '@/api/system/category'
-import { handleTree } from '@/utils/tree'
 
 defineOptions({ name: 'CommandDrawer' })
 
@@ -132,7 +132,7 @@ const formRules = reactive<FormRules>({
   category: [{ required: true, message: '分类不能为空', trigger: 'blur' }],
   titleTemplate: [{ required: true, message: '标题模板不能为空', trigger: 'blur' }],
   contentTemplate: [{ required: true, message: '内容模板不能为空', trigger: 'blur' }],
-  applicableScenarios: [{ required: false, message: '适用场景不能为空', trigger: 'change' }],
+  applicableScenarios: [{ required: true, message: '适用场景不能为空', trigger: 'change' }],
   stage: [{ required: true, message: '阶段不能为空', trigger: 'change' }],
   priority: [{ required: true, message: '优先级不能为空', trigger: 'change' }]
 })
@@ -143,10 +143,12 @@ const priorityOptions = ref(getStrDictOptions(DICT_TYPE.PRIORITY))
 const categoryOptions = ref(getStrDictOptions(DICT_TYPE.COMMAND_CATEGORY))
 
 // 预案分类树（用于适用场景，下拉树多选，仅叶子节点可选）
-const planCategoryTreeOptions = ref<any[]>([])
+// 从父组件注入获取分类树数据，避免重复请求
+const injectedPlanCategoryTreeOptions = inject<Ref<any[]>>('planCategoryTreeOptions', ref([]))
 
 /** 过滤树，只允许选择叶子节点（父节点禁用） */
 const filterLeafNodesOnly = (nodes: any[]): any[] => {
+  if (!nodes || nodes.length === 0) return []
   return nodes.map((node) => {
     const hasChildren = node.children && node.children.length > 0
     return {
@@ -157,37 +159,28 @@ const filterLeafNodesOnly = (nodes: any[]): any[] => {
   })
 }
 
-/** 获取预案分类树数据，作为"适用场景"的数据源（业务分类 businessTypeCode = 1） */
-const getPlanCategoryTreeOptions = async () => {
-  try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
-    // 如果接口已返回树形结构则直接使用，否则转成树
-    let treeData: any[] = []
-    if (Array.isArray(data) && data.length > 0 && data[0].children) {
-      treeData = data
-    } else {
-      const list = (data as any)?.list || data || []
-      treeData = handleTree(list, 'id', 'parentId', 'children')
-    }
-    planCategoryTreeOptions.value = treeData
-  } catch (error) {
-    console.error('获取预案分类树数据失败:', error)
-    planCategoryTreeOptions.value = []
-  }
-}
-
-onMounted(() => {
-  getPlanCategoryTreeOptions()
+// 使用计算属性，对注入的数据进行过滤处理
+const planCategoryTreeOptions = computed(() => {
+  // return filterLeafNodesOnly(injectedPlanCategoryTreeOptions.value || [])
+  return injectedPlanCategoryTreeOptions.value || []
 })
 
 const formRef = ref()
 
 /** 打开抽屉 */
-const open = async (type: 'create' | 'update', id?: number) => {
+const open = async (type: 'create' | 'update', id?: number, initialData?: Partial<typeof formData.value>) => {
   visible.value = true
   drawerTitle.value = type === 'create' ? '新增指令' : '编辑指令'
   formType.value = type
   resetForm()
+
+  // 如果有初始数据，先设置初始数据
+  if (initialData) {
+    formData.value = {
+      ...formData.value,
+      ...initialData
+    }
+  }
 
   if (type === 'update' && id) {
     formLoading.value = true
@@ -251,8 +244,24 @@ const resetForm = () => {
 }
 </script>
 
-<style>
+<style scoped>
 .custom-drawer .el-drawer__header {
   margin-bottom: 10px !important;
+}
+
+/* 修改适用场景选中标签的主题色 */
+:deep(.el-tree-select .el-select__tags .el-tag) {
+  background-color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+  color: #fff;
+}
+
+:deep(.el-tree-select .el-select__tags .el-tag__close) {
+  color: #fff;
+}
+
+:deep(.el-tree-select .el-select__tags .el-tag__close:hover) {
+  background-color: var(--el-color-primary-light-3);
+  color: #fff;
 }
 </style>

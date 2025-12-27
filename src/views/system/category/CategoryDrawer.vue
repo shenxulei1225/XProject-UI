@@ -50,7 +50,7 @@
         </el-select>
       </el-form-item> -->
 
-      <el-form-item label="排序" prop="sort">
+      <el-form-item label="排序" prop="sort" v-if="formType != 'create'">
         <el-input-number
           v-model="formData.sort"
           :min="0"
@@ -60,7 +60,7 @@
         />
       </el-form-item>
 
-      <el-form-item label="状态" prop="status">
+      <el-form-item label="状态" prop="status" v-if="formType != 'create'">
         <el-switch
           v-model="formData.status"
           :active-value="1"
@@ -107,6 +107,7 @@ interface BusinessTypeOption {
 const props = defineProps<{
   businessTypeOptions?: BusinessTypeOption[]
   defaultBusinessType?: string | number
+  fixedBusinessTypeCode?: string | number // 固定的业务类型代码，设置后不可修改
 }>()
 
 const message = useMessage()
@@ -133,7 +134,7 @@ const formRef = ref()
 const formData = ref<CategoryFormModel>({
   name: '',
   parentId: null,
-  businessTypeCode: props.defaultBusinessType || '',
+  businessTypeCode: props.fixedBusinessTypeCode ?? (props.defaultBusinessType || ''),
   sort: 1,
   description: '',
   status: 1
@@ -183,7 +184,7 @@ const resetForm = () => {
     id: undefined,
     name: '',
     parentId: null,
-    businessTypeCode: props.defaultBusinessType ?? '',
+    businessTypeCode: props.fixedBusinessTypeCode ?? (props.defaultBusinessType ?? ''),
     sort: 1,
     description: '',
     status: 1
@@ -216,23 +217,37 @@ const open = async (
     }
     await loadParentTree(id, formData.value.businessTypeCode)
   } else {
-    if (businessTypeCode !== undefined) {
+    // 如果设置了固定业务类型代码，优先使用固定的值
+    if (props.fixedBusinessTypeCode !== undefined) {
+      formData.value.businessTypeCode = props.fixedBusinessTypeCode
+    } else if (businessTypeCode !== undefined) {
       formData.value.businessTypeCode = businessTypeCode
     }
     if (parentId !== undefined) {
       formData.value.parentId = parentId
     }
-    await loadParentTree(undefined, formData.value.businessTypeCode || businessTypeCode)
+    await loadParentTree(undefined, formData.value.businessTypeCode || businessTypeCode || props.fixedBusinessTypeCode)
   }
 }
 defineExpose({ open })
 watch(
   () => props.defaultBusinessType,
   (val) => {
-    if (formType.value === 'create') {
+    if (formType.value === 'create' && props.fixedBusinessTypeCode === undefined) {
       formData.value.businessTypeCode = val || ''
     }
   }
+)
+
+// 监听固定业务类型代码变化
+watch(
+  () => props.fixedBusinessTypeCode,
+  (val) => {
+    if (val !== undefined) {
+      formData.value.businessTypeCode = val
+    }
+  },
+  { immediate: true }
 )
 
 const emit = defineEmits<{

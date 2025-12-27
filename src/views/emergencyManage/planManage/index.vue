@@ -9,6 +9,7 @@
       :pageSize="queryParams.pageSize"
       :total="total"
       rowKey="id"
+      addButtonText="新增预案"
       @search="handleSearch"
       @reset="handleReset"
       @page-change="handlePageChange"
@@ -16,16 +17,19 @@
       @add="handleAdd"
     >
       <template #status="{ row }">
-        <el-tag :type="row.status == '1' ? 'success' : 'info'">
-          {{ statusOptions.find((item) => item.value == row.status)?.label }}
-        </el-tag>
+        <el-switch
+          v-model="row.status"
+          :active-value="1"
+          :inactive-value="0"
+          @change="handleStatusChange(row)"
+        />
       </template>
       <template #createTime="{ row }">
         {{ formatCreateTime(row.createTime) }}
       </template>
-      <!-- <template #planTypeName="{ row }">
-        {{ planTypeOptions.find((item) => item.value == row.planType)?.label }}
-      </template> -->
+      <template #planTypeName="{ row }">
+        {{ findCategoryNameById(row.planType, planCategoryTreeOptions) }}
+      </template>
       <template #action="{ row }">
         <el-button
           link
@@ -52,14 +56,17 @@
         <div class="plan-type-tree">
           <div class="tree-title">
             <span style="color: #929eae;">预案类型</span>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              @click="handleViewAll"
-            >
-              查看全部
-            </el-button>
+            <div class="tree-title-actions">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :icon="Plus"
+                @click="handleOpenCategoryManage"
+              >
+              新增分类
+              </el-button>
+            </div>
           </div>
           <el-tree
             ref="treeRef"
@@ -68,7 +75,7 @@
             :highlight-current="true"
             :expand-on-click-node="false"
             node-key="id"
-            default-expand-all
+            :default-expanded-keys="expandedKeys"
             @node-click="handleTreeClick"
           />
         </div>
@@ -77,25 +84,73 @@
   </div>
 
   <!-- 表单弹窗：添加/修改 -->
-  <PlanForm ref="formRef" @success="getList" />
+  <PlanForm ref="formRef" :planCategoryTreeOptions="planCategoryTreeOptions" @success="getList" @refresh-category="getPlanCategoryTreeOptions" />
+
+  <!-- 分类管理抽屉 -->
+  <CategoryDrawer
+    ref="categoryDrawerRef"
+    :fixed-business-type-code="1"
+    @success="handleCategoryManageSuccess"
+  />
+
+  <!-- 新增分类提示对话框 ，带图标-->
+  <el-dialog
+    v-model="categoryTipDialogVisible"
+    title="提示"
+    width="400px"
+    :close-on-click-modal="false"
+    :icon="QuestionFilled"
+  >
+    <div style="padding: 10px 0;">
+      <p style="margin: 0 0 5px 0; line-height: 1.6;">
+        这是快速添加入口，可以前往"
+        <el-link type="primary" @click="router.push('/system/category')" style="cursor: pointer;">
+          菜单管理->分类管理
+        </el-link>
+        "里去编辑删除或修改。
+      </p>
+      <el-checkbox v-model="categoryTipDontShowAgain">
+        不再提示
+      </el-checkbox>
+    </div>
+    <template #footer>
+      <el-button @click="categoryTipDialogVisible = false">取消</el-button>
+      <el-button type="primary" @click="handleCategoryTipConfirm">确定</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 操作指引按钮 -->
+  <GuideButton page-key="planManage" :auto-start="false" />
 </template>
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as PlanApi from '@/api/emergency/plan'
 import * as CategoryApi from '@/api/system/category'
 import PlanForm from './PlanForm.vue'
+import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
+import GuideButton from '../components/GuideButton.vue'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { handleTree } from '@/utils/tree'
-import { Edit, Delete } from '@element-plus/icons-vue'
+import { Edit, Delete, Plus,QuestionFilled } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
+const router = useRouter() // 路由
+
+// 新增分类提示的 localStorage key
+const CATEGORY_ADD_TIP_KEY = 'planManage_categoryAddTip_dontShow'
+
+// 新增分类提示对话框
+const categoryTipDialogVisible = ref(false)
+const categoryTipDontShowAgain = ref(false)
 
 const loading = ref(true) // 列表的加载中
 const list = ref<any[]>([]) // 列表的数据
 const total = ref(0) // 总条数
+const isInitializing = ref(true) // 是否正在初始化，用于防止初始化时触发状态切换
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -111,6 +166,8 @@ const statusOptions = ref(getIntDictOptions(DICT_TYPE.START_STOP_STATUS))
 // 预案分类树选项
 const planCategoryTreeOptions = ref<any[]>([])
 const treeRef = ref()
+// 展开的节点 keys
+const expandedKeys = ref<string[]>(['all'])
 
 /** 获取预案分类树数据（使用业务分类 businessTypeCode = 1） */
 const getPlanCategoryTreeOptions = async () => {
@@ -124,30 +181,55 @@ const getPlanCategoryTreeOptions = async () => {
       const list = (data as any)?.list || data || []
       treeData = handleTree(list, 'id', 'parentId', 'children')
     }
-    planCategoryTreeOptions.value = treeData
+    // 添加"全部"总节点作为根节点
+    planCategoryTreeOptions.value = [
+      {
+        id: 'all',
+        name: '全部',
+        children: treeData
+      }
+    ]
   } catch (error) {
     console.error('获取预案分类树数据失败:', error)
-    planCategoryTreeOptions.value = []
+    // 即使出错也显示"全部"节点
+    planCategoryTreeOptions.value = [
+      {
+        id: 'all',
+        name: '全部',
+        children: []
+      }
+    ]
   }
 }
 
 /** 树节点点击事件 */
 const handleTreeClick = (data: any) => {
-  // 设置预案类型并搜索
   queryParams.pageNo = 1
-  queryParams.planType = data.id
+  // 如果点击的是"全部"节点，清除预案类型筛选
+  if (data.id === 'all') {
+    queryParams.planType = undefined
+  } else {
+    // 设置预案类型并搜索
+    queryParams.planType = data.id
+  }
   // 设置树节点为当前选中
   treeRef.value?.setCurrentKey(data.id)
   getList()
 }
 
-/** 查看全部 - 清除预案类型筛选 */
-const handleViewAll = () => {
-  queryParams.pageNo = 1
-  queryParams.planType = undefined
-  // 清除树选中状态
-  treeRef.value?.setCurrentKey(null)
-  getList()
+/** 递归查找分类树中指定ID的节点名称 */
+const findCategoryNameById = (id: any, tree: any[]): string => {
+  if (!id || !tree || tree.length === 0) return ''
+  for (const node of tree) {
+    if (node.id == id) {
+      return node.name || ''
+    }
+    if (node.children && node.children.length > 0) {
+      const result = findCategoryNameById(id, node.children)
+      if (result) return result
+    }
+  }
+  return ''
 }
 
 // ProTable 列配置
@@ -225,10 +307,17 @@ const getList = async () => {
   loading.value = true
   try {
     const data = await PlanApi.getPlanPage(queryParams)
-    list.value = data.list || []
+    // 确保 status 字段是数字类型，避免 el-switch 类型不匹配触发 change 事件
+    const listData = (data.list || []).map((item: any) => ({
+      ...item,
+      status: item.status !== undefined && item.status !== null ? Number(item.status) : 0
+    }))
+    list.value = listData
     total.value = data.total || 0
   } finally {
     loading.value = false
+    // 数据加载完成后，设置初始化标志为 false
+    isInitializing.value = false
   }
 }
 
@@ -247,8 +336,8 @@ const handleReset = () => {
   queryParams.planType = undefined
   queryParams.planLevel = undefined
   queryParams.status = undefined
-  // 重置树选中状态
-  treeRef.value?.setCurrentKey(null)
+  // 重置树选中状态为"全部"节点
+  treeRef.value?.setCurrentKey('all')
   getList()
 }
 
@@ -265,15 +354,87 @@ const handlePageSizeChange = (pageSize: number) => {
   getList()
 }
 
+/** 判断节点是否是叶子节点 */
+const isLeafNode = (nodeId: any, tree: any[]): boolean => {
+  if (!nodeId || !tree || tree.length === 0) return false
+  
+  const findNode = (nodes: any[]): any => {
+    for (const node of nodes) {
+      if (node.id == nodeId) {
+        return node
+      }
+      if (node.children && node.children.length > 0) {
+        const found = findNode(node.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  
+  const node = findNode(tree)
+  if (!node) return false
+  
+  // 叶子节点：没有子节点或子节点数组为空
+  return !node.children || node.children.length === 0
+}
+
 /** 新增操作 */
 const handleAdd = () => {
-  openForm('create')
+  // 获取当前选中的树节点
+  const currentNode = treeRef.value?.getCurrentNode()
+  let defaultPlanType: string | number | undefined = undefined
+  
+  if (currentNode && currentNode.id && currentNode.id !== 'all') {
+    // 判断是否是叶子节点
+    if (isLeafNode(currentNode.id, planCategoryTreeOptions.value)) {
+      defaultPlanType = currentNode.id
+    }
+  }
+  
+  openForm('create', undefined, defaultPlanType)
 }
 
 /** 添加/修改操作 */
 const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
+const openForm = (type: string, id?: number, defaultPlanType?: string | number) => {
+  formRef.value.open(type, id, defaultPlanType)
+}
+
+/** 分类管理相关 */
+const categoryDrawerRef = ref()
+const handleOpenCategoryManage = () => {
+  // 检查是否已设置"不再提示"
+  const dontShow = localStorage.getItem(CATEGORY_ADD_TIP_KEY)
+  if (dontShow === 'true') {
+    // 如果已设置不再提示，直接打开
+    categoryDrawerRef.value?.open('create', undefined, 1)
+    return
+  }
+
+  // 显示提示对话框
+  categoryTipDontShowAgain.value = false
+  categoryTipDialogVisible.value = true
+}
+
+/** 确认新增分类提示 */
+const handleCategoryTipConfirm = () => {
+  // 如果用户勾选了"不再提示"，保存到 localStorage
+  if (categoryTipDontShowAgain.value) {
+    localStorage.setItem(CATEGORY_ADD_TIP_KEY, 'true')
+  }
+  // 关闭对话框
+  categoryTipDialogVisible.value = false
+  // 打开分类管理抽屉
+  categoryDrawerRef.value?.open('create', undefined, 1)
+}
+
+/** 分类管理成功后刷新分类树 */
+const handleCategoryManageSuccess = async () => {
+  await getPlanCategoryTreeOptions()
+  // 刷新后默认选中"全部"节点，并展开"全部"节点
+  await nextTick()
+  expandedKeys.value = ['all']
+  treeRef.value?.setCurrentKey('all')
 }
 
 /** 删除按钮操作 */
@@ -287,6 +448,35 @@ const handleDelete = async (id: number) => {
     // 刷新列表
     await getList()
   } catch {}
+}
+
+/** 状态切换操作 */
+const handleStatusChange = async (row: any) => {
+  // 如果正在初始化，不处理状态切换
+  if (isInitializing.value) {
+    return
+  }
+  
+  const newStatus = row.status
+  const oldStatus = newStatus === 1 ? 0 : 1
+  const statusText = newStatus === 1 ? '启用' : '停用'
+  
+  try {
+    // 切换状态的二次确认
+    await message.confirm(`确定要${statusText}该预案吗？`)
+    // 调用编辑接口更新状态
+    await PlanApi.updatePlan({
+      id: row.id,
+      status: newStatus
+    })
+    message.success(`${statusText}成功`)
+    // 刷新列表前设置初始化标志，防止刷新时触发 change
+    isInitializing.value = true
+    await getList()
+  } catch (error) {
+    // 如果取消或失败，恢复原状态
+    row.status = oldStatus
+  }
 }
 
 
@@ -318,6 +508,10 @@ const formatCreateTime = (createTime: any) => {
 /** 初始化 **/
 onMounted(async () => {
   await getPlanCategoryTreeOptions()
+  // 默认选中"全部"节点，并展开"全部"节点
+  await nextTick()
+  expandedKeys.value = ['all']
+  treeRef.value?.setCurrentKey('all')
   await getList()
 })
 </script>
@@ -338,6 +532,12 @@ onMounted(async () => {
     margin-bottom: 12px;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--el-border-color-light);
+
+    .tree-title-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
     :deep(.el-button) {
       padding: 0;

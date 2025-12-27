@@ -18,12 +18,12 @@
       </el-form-item>
       -->
 
-      <el-form-item label="事件级别" prop="eventLevel" required>
+      <!-- <el-form-item label="事件级别" prop="eventLevel" required>
         <el-select v-model="formData.eventLevel" placeholder="请选择事件级别" style="width: 100%">
           <el-option v-for="item in props.eventLevelOptions" :key="item.value" :label="item.label"
             :value="item.value" />
         </el-select>
-      </el-form-item>
+      </el-form-item> -->
 
       <el-form-item label="发生时间" prop="occurredAt" required>
         <el-date-picker v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"

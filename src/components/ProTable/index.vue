@@ -78,7 +78,7 @@
           </el-button>
           <el-button type="primary" @click="handleAdd" class="btnAnimation">
             <img :src="add_light" class="button-icon mr-4px" />
-            新增
+            {{ addButtonText }}
           </el-button>
           <!-- 筛选标签区域 -->
           <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
@@ -406,6 +406,8 @@ const props = defineProps<{
   treeDefaultExpandAll?: boolean
   /** 树形高亮当前选中节点 */
   treeHighlightCurrent?: boolean
+  /** 新增按钮文本 */
+  addButtonText?: string
 }>()
 
 const emit = defineEmits<{
@@ -479,6 +481,8 @@ const sidebarWidth = computed(() => {
 })
 
 const searchFields = computed(() => props.columns?.filter((c) => c.search) || [])
+
+const addButtonText = computed(() => props.addButtonText || '新增')
 
 const initState = () => {
   // 初始化搜索模型

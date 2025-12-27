@@ -36,7 +36,7 @@
     </div>
 
     <!-- 第一步：预案信息 -->
-    <div v-show="currentStep === 0">
+    <div v-show="currentStep === 0" class="form-container">
       <div class="form-title">
         <h4>预案信息</h4>
       </div>
@@ -49,18 +49,24 @@
         style="padding: 20px;"
       >
         <el-row :gutter="20">
-          <el-col :span="16">
+          <el-col :span="18">
             <el-form-item label="预案编号" prop="planNo" required v-if="formType != 'create'">
-              <el-input v-model="formData.planNo" disabled placeholder="请输入预案编号" />
+              <el-input v-model="formData.planNo" disabled placeholder="请输入预案编号" style="width: 80%"/>
             </el-form-item>
           </el-col>
-          <el-col :span="16">
+          <el-col :span="18">
             <el-form-item label="预案名称" prop="planName" required>
-              <el-input v-model="formData.planName" placeholder="请输入预案名称" />
+              <el-input 
+                v-model="formData.planName" 
+                placeholder="请输入预案名称" 
+                style="width: 80%"
+                @blur="handlePlanNameBlur"
+              />
+              
             </el-form-item>
           </el-col>
 
-          <el-col :span="16">
+          <el-col :span="18">
             <el-form-item label="预案类型" prop="planType" required>
               <el-tree-select
                 v-model="formData.planType"
@@ -71,24 +77,53 @@
                 default-expand-all
                 clearable
                 :render-after-expand="false"
-                style="width: 100%"
+                style="width: 80%"
               />
+              <el-button type="primary" link @click="openPlanTypeManage" style="margin-left: 5px;">
+                <span >类型管理</span>
+                </el-button>
             </el-form-item>
           </el-col>
-          <el-col :span="16">
+          <!-- <el-col :span="16" v-if="formType == 'create'">
             <el-form-item label="响应级别" prop="planLevels" required>
-              <!-- 整数输入 -->
-              <el-input-number v-model="formData.planLevels" :min="1" :max="5" :step="1" placeholder="请输入响应级别" style="width: 100%"/>
+              <el-input-number v-model="formData.planLevels"  :disabled="formType == 'update'" :min="1" :max="5" :step="1" placeholder="请输入响应级别" style="width: 100%"/>
+            </el-form-item>
+          </el-col> -->
+          <el-col :span="22" v-if="formType == 'create'">
+            <el-form-item label="响应级别数" prop="planLevels" required>
+              <el-checkbox-group v-model="formData.planLevels" style="width: 80%">
+                <el-checkbox
+                  v-for="dict in getIntDictOptions(DICT_TYPE.ROMAN_NUMBER)"
+                  :key="dict.value"
+                  :label="dict.value"
+                >
+                  {{ dict.label }}级
+                </el-checkbox>
+              </el-checkbox-group>
+              <div class="form-item-tip">
+                <!-- 问号图标 -->
+                <el-icon class="question-icon"><QuestionFilled /></el-icon>
+                该预案需要设置的响应级别数量。
+                <!-- 如选择"一级"和"二级"，则在响应阶段步骤中将创建对应级别的响应流程。 -->
+              即将创建
+              <template v-for="(level, index) in formData.planLevels" :key="level">
+                {{ getIntDictOptions(DICT_TYPE.ROMAN_NUMBER).find(item => item.value === level)?.label }}级
+                <span v-if="index < formData.planLevels.length - 1">、</span>
+              </template>
+              响应级别。
+              </div>
             </el-form-item>
           </el-col>
 
-          <el-col :span="16">
+
+
+          <!-- <el-col :span="18">
             <el-form-item label="状态" prop="status" required>
               <el-select
                 v-model="formData.status"
                 clearable
                 placeholder="请选择状态"
-                style="width: 100%"
+                style="width: 80%"
               >
                 <el-option
                   v-for="dict in getIntDictOptions(DICT_TYPE.START_STOP_STATUS)"
@@ -98,7 +133,7 @@
                 />
               </el-select>
             </el-form-item>
-          </el-col>
+          </el-col> -->
         </el-row>
       </el-form>
     </div>
@@ -109,17 +144,17 @@
     <div v-show="currentStep === 1">
       <div class="form-title-wrapper">
         <div class="form-title">
-          <h4>预警流程信息</h4>
+          <h4>应急预警</h4>
         </div>
-        <el-button 
-          :type="isEditMode ? 'warning' : 'primary'" 
-          :icon="isEditMode ? Lock : Edit"
-          @click="toggleEditMode"
-          size="small"
-          class="edit-mode-button"
-        >
-          {{ isEditMode ? '退出编辑模式' : '进入编辑模式' }}
-        </el-button>
+          <!-- <el-button 
+            :type="isEditMode ? 'warning' : 'primary'" 
+            :icon="isEditMode ? Lock : Edit"
+            @click="toggleEditMode"
+            size="small"
+            class="edit-mode-button"
+          >
+            {{ isEditMode ? '退出编辑模式' : '进入编辑模式' }}
+          </el-button> -->
       </div>
 
       <div class="table-container">
@@ -140,8 +175,10 @@
                 :isEditMode="isEditMode"
                 :plan-id="planId"
                 :plan-level="convertPlanLevelsToRomanArray(formData.planLevels)?.[resIndex]"
+                :plan-category-id="formData.planType"
                 @update-tree-data="updateTreeData"
                 @change-active="handleChangeActiveWarning"
+                style="max-width: 50%;"
               />  
             </div>
             <div v-if="!warningSteps[0]?.children" class="tipBox" @click="addResLevel(item,resIndex,'warning')">
@@ -157,7 +194,7 @@
     <div v-show="currentStep === 2">
       <div class="form-title-wrapper">
         <div class="form-title">
-          <h4>流程信息</h4>
+          <h4>应急响应</h4>
         </div>
         <el-button 
           :type="isEditMode ? 'warning' : 'primary'" 
@@ -188,6 +225,7 @@
                 :isEditMode="isEditMode"
                 :plan-id="planId"
                 :plan-level="convertPlanLevelsToRomanArray(formData.planLevels)?.[resIndex]"
+                :plan-category-id="formData.planType"
                 @update-tree-data="updateTreeData"
                 @change-active="handleChangeActiveResponse"
               />  
@@ -204,7 +242,7 @@
 
     <!-- 抽屉底部操作按钮 -->
     <template #footer>
-      <div style="padding: 5px;">
+      <div class="plan-form-footer" style="padding: 5px;">
         <el-button v-if="currentStep > 0" @click="currentStep = currentStep - 1">上一步</el-button>
         <el-button v-if="currentStep === 2" type="primary" @click="submitForm">确 定</el-button>
         <el-button v-if="currentStep === 1" type="primary" @click="goToResponseStep">下一步</el-button>
@@ -212,20 +250,36 @@
         <el-button @click="dialogVisible = false">取 消</el-button>
       </div>
     </template>
+
+    <!-- 操作指引按钮 -->
+    <GuideButton v-if="dialogVisible" page-key="planForm" :step="currentStep" />
   </el-drawer>
+
+  <!-- 分类管理抽屉 -->
+  <CategoryDrawer
+    ref="categoryDrawerRef"
+    :fixed-business-type-code="1"
+    @success="handleCategoryManageSuccess"
+  />
 </template>
 <script lang="ts" setup>
 import { nextTick, computed } from 'vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { FormRules, ElMessageBox } from 'element-plus'
-import { DocumentAdd, Edit, Lock, Check, ArrowRight } from '@element-plus/icons-vue'
+import { DocumentAdd, Edit, Lock, Check, ArrowRight,QuestionFilled } from '@element-plus/icons-vue'
 import * as PlanApi from '@/api/emergency/plan'
-import * as CategoryApi from '@/api/system/category'
-import { handleTree } from '@/utils/tree'
 import TreeStep from './component/TreeStep.vue'
+import GuideButton from '../components/GuideButton.vue'
+import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import { createStep } from '@/api/emergency/step'
+import { matchPlanType } from '@/utils/planTypeMatcher'
 
 defineOptions({ name: 'PlanForm' })
+
+// 接收父组件传递的分类树数据
+const props = defineProps<{
+  planCategoryTreeOptions?: any[]
+}>()
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
@@ -240,8 +294,8 @@ const planId = ref<number | undefined>(undefined) // 创建的预案ID
 // 步骤列表配置
 const stepList = [
   { title: '填写预案信息' },
-  { title: '预警阶段步骤' },
-  { title: '响应阶段步骤' }
+  { title: '应急预警步骤' },
+  { title: '应急响应步骤' }
 ]
 
 interface StepItem {
@@ -257,7 +311,7 @@ const formData = ref<{
   planNo: string
   planName: string
   planType: string | number
-  planLevels: number | null
+  planLevels: number[]
   customConfig: Record<string, unknown> | null
   status: number
   steps: StepItem[]
@@ -265,7 +319,7 @@ const formData = ref<{
   planNo: '',
   planName: '',
   planType: '',
-  planLevels: 3,
+  planLevels: [1, 2, 3],
   customConfig: null,
   status: 1,
   steps: []
@@ -277,7 +331,13 @@ const formRules = reactive<FormRules>({
   planNo: [{ required: true, message: '预案编号不能为空', trigger: 'blur' }],
   planName: [{ required: true, message: '预案名称不能为空', trigger: 'blur' }],
   planType: [{ required: true, message: '预案类型不能为空', trigger: 'change' }],
-  planLevels: [{ required: true, message: '响应级别不能为空', trigger: 'change' }],
+  planLevels: [{ 
+    required: true, 
+    type: 'array',
+    min: 1,
+    message: '请至少选择一个响应级别', 
+    trigger: 'change' 
+  }],
   status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
 })
 
@@ -329,31 +389,39 @@ const getTableBoxStyle = (
   }
 }
 
-// 预案分类树选项（来自业务分类：businessTypeCode = 1）
-const planCategoryTreeOptions = ref<any[]>([])
+// 预案分类树选项（从父组件接收，并过滤为只允许选择叶子节点）
+const planCategoryTreeOptions = computed(() => {
+  const treeData = props.planCategoryTreeOptions || []
+  return filterLeafNodesOnly(treeData)
+})
 
-/** 获取预案分类树数据（使用分类管理：businessTypeCode = 1） */
-const getPlanCategoryTreeOptions = async () => {
-  try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
-    // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
-    let treeData: any[] = []
-    if (Array.isArray(data) && data.length > 0 && data[0].children) {
-      treeData = data
-    } else {
-      const list = (data as any)?.list || data || []
-      treeData = handleTree(list, 'id', 'parentId', 'children')
+/** 判断节点是否是叶子节点 */
+const isLeafNode = (nodeId: any, tree: any[]): boolean => {
+  if (!nodeId || !tree || tree.length === 0) return false
+  
+  const findNode = (nodes: any[]): any => {
+    for (const node of nodes) {
+      if (node.id == nodeId) {
+        return node
+      }
+      if (node.children && node.children.length > 0) {
+        const found = findNode(node.children)
+        if (found) return found
+      }
     }
-    // 过滤出只有叶子节点可选的树
-    planCategoryTreeOptions.value = filterLeafNodesOnly(treeData)
-  } catch (error) {
-    console.error('获取预案分类树数据失败:', error)
-    planCategoryTreeOptions.value = []
+    return null
   }
+  
+  const node = findNode(tree)
+  if (!node) return false
+  
+  // 叶子节点：没有子节点或子节点数组为空
+  return !node.children || node.children.length === 0
 }
 
 /** 过滤树，只允许选择叶子节点 */
 const filterLeafNodesOnly = (nodes: any[]): any[] => {
+  if (!nodes || nodes.length === 0) return []
   return nodes.map(node => {
     const hasChildren = node.children && node.children.length > 0
     return {
@@ -362,6 +430,23 @@ const filterLeafNodesOnly = (nodes: any[]): any[] => {
       disabled: hasChildren // 有子节点的节点禁用
     }
   })
+}
+
+/** 处理预案名称失焦事件：自动匹配类型 */
+const handlePlanNameBlur = () => {
+  const planName = formData.value.planName
+  if (!planName || !planName.trim()) return
+  
+  // 如果已经有类型了，不自动匹配
+  if (formData.value.planType) return
+  
+  const treeData = props.planCategoryTreeOptions || []
+  const matchedTypeId = matchPlanType(planName, treeData, formData.value.planType)
+  if (matchedTypeId) {
+    formData.value.planType = matchedTypeId
+    // 可选：显示提示信息
+    // message.success(`已自动匹配类型：${matchedTypeName}`)
+  }
 }
 
 /** 生成预案唯一码，前缀 + 时间戳 + 随机字符串 */
@@ -375,15 +460,27 @@ const generatePlanNo = (): string => {
 
 const getPlanDetailById = async (id) => {
   const result = await PlanApi.getPlanById({ id })
-  // 处理 planLevels：如果是数组，取长度；如果是数字，直接使用；否则为 null
-  let planLevelsValue: number | null = null
+  // 处理 planLevels：后端返回的可能是罗马数字数组，需要转换为数字数组
+  let planLevelsValue: number[] = []
   if (Array.isArray(result?.planLevels)) {
-    planLevelsValue = result.planLevels.length
+    // 判断是罗马数字数组还是数字数组
+    if (result.planLevels.length > 0 && typeof result.planLevels[0] === 'string') {
+      // 罗马数字数组，转换为数字数组
+      planLevelsValue = convertRomanArrayToPlanLevels(result.planLevels as string[])
+    } else {
+      // 已经是数字数组，直接使用
+      planLevelsValue = result.planLevels as number[]
+    }
   } else if (typeof result?.planLevels === 'number') {
-    planLevelsValue = result.planLevels
-  } else if (result?.planLevels !== undefined && result?.planLevels !== null && result?.planLevels !== '') {
-    const numValue = Number(result.planLevels)
-    planLevelsValue = isNaN(numValue) ? null : numValue
+    // 如果是单个数字，转换为数组（兼容旧数据）
+    planLevelsValue = Array.from({ length: result.planLevels }, (_, i) => i + 1)
+  }
+  
+  // 处理 status：确保始终是数字类型，避免字符串类型导致匹配不到字典选项
+  let statusValue: number = 1
+  if (result?.status !== undefined && result?.status !== null && result?.status !== '') {
+    const numStatus = Number(result.status)
+    statusValue = isNaN(numStatus) ? 1 : numStatus
   }
   
   formData.value = {
@@ -392,7 +489,7 @@ const getPlanDetailById = async (id) => {
     planLevels: planLevelsValue,
     customConfig: result?.customConfig ?? null,
     steps: result?.steps ?? [],
-    status: result?.status ?? 1
+    status: statusValue
   }
 }
 
@@ -484,12 +581,31 @@ const addResLevel = (_item: any, index: number, stage: 'warning' | 'response' = 
   }
 
 }
-/** 将数值级别转换为罗马数字数组 */
-const convertPlanLevelsToRomanArray = (level: number | string | null) => {
-  if (level === null || level === undefined) return []
-  const numericLevel = Number(level)
-  if (Number.isNaN(numericLevel) || numericLevel < 1) return []
-  return romanLevels.slice(0, Math.min(numericLevel, romanLevels.length))
+/** 将数值级别数组转换为罗马数字数组 */
+const convertPlanLevelsToRomanArray = (levels: number[] | null) => {
+  if (!levels || !Array.isArray(levels) || levels.length === 0) return []
+  // 对级别进行排序，确保顺序正确
+  const sortedLevels = [...levels].sort((a, b) => a - b)
+  // 将数字级别转换为对应的罗马数字
+  return sortedLevels
+    .map(level => {
+      const numericLevel = Number(level)
+      if (Number.isNaN(numericLevel) || numericLevel < 1 || numericLevel > romanLevels.length) return null
+      return romanLevels[numericLevel - 1]
+    })
+    .filter(level => level !== null) as string[]
+}
+
+/** 将罗马数字数组转换为数值级别数组 */
+const convertRomanArrayToPlanLevels = (romanArray: string[] | null | undefined): number[] => {
+  if (!romanArray || !Array.isArray(romanArray) || romanArray.length === 0) return []
+  // 将罗马数字转换为对应的数字级别
+  return romanArray
+    .map(roman => {
+      const index = romanLevels.indexOf(roman)
+      return index >= 0 ? index + 1 : null
+    })
+    .filter(level => level !== null) as number[]
 }
 
 // 预案响应分组列表
@@ -499,6 +615,36 @@ const convertPlanLevelsToRomanArray = (level: number | string | null) => {
 //   planGroupList.value = result?.data
 // }
 const organizeTreeData = () => {
+  // 递归排序函数：按照 stepOrder 排序
+  const sortByStepOrder = (steps: any[]): any[] => {
+    if (!steps || steps.length === 0) return steps
+    
+    // 对当前层级进行排序
+    const sorted = [...steps].sort((a, b) => {
+      const aOrder = Number(a?.stepOrder)
+      const bOrder = Number(b?.stepOrder)
+      
+      // 如果 stepOrder 无效，放到最后
+      if (isNaN(aOrder) && isNaN(bOrder)) return 0
+      if (isNaN(aOrder)) return 1
+      if (isNaN(bOrder)) return -1
+      
+      // 按 stepOrder 升序排列
+      return aOrder - bOrder
+    })
+    
+    // 递归排序子节点（直接修改原对象）
+    sorted.forEach(step => {
+      if (step.children && step.children.length > 0) {
+        step.children = sortByStepOrder(step.children)
+      }
+    })
+    
+    return sorted
+  }
+
+  // 先按 stepOrder 排序
+  formData.value.steps = sortByStepOrder(formData.value.steps)
 
   // 写个递归将formData.value.steps每一级标注level
   const markLevel = (steps: any[], level: number) => {
@@ -511,101 +657,6 @@ const organizeTreeData = () => {
   }
   markLevel(formData.value.steps, 1)
   console.log('formData.value.steps:', formData.value.steps)
-
-
-  // // 如果 steps 为空或不是数组，直接返回
-  // if (!formData.value.steps || !Array.isArray(formData.value.steps)) {
-  //   return
-  // }
-
-  // // 收集所有扁平数据（可能分散在 steps 的 data 字段中，或者 steps 本身就是扁平数据）
-  // let flatData: any[] = []
-  
-  // // 遍历 steps，收集所有扁平数据
-  // formData.value.steps.forEach((step: any) => {
-  //   if (step.data && Array.isArray(step.data)) {
-  //     // 如果 step 有 data 字段，收集 data 中的数据
-  //     // 需要将树形数据扁平化
-  //     const flattenTree = (nodes: any[]): any[] => {
-  //       let result: any[] = []
-  //       nodes.forEach(node => {
-  //         // 移除 children 字段，因为我们要重新构建树
-  //         const { children, ...nodeWithoutChildren } = node
-  //         result.push(nodeWithoutChildren)
-  //         if (children && Array.isArray(children) && children.length > 0) {
-  //           result = result.concat(flattenTree(children))
-  //         }
-  //       })
-  //       return result
-  //     }
-  //     flatData = flatData.concat(flattenTree(step.data))
-  //   } else if (step.id && (step.parentId !== undefined || step.stepTitle)) {
-  //     // 如果 step 本身就是步骤数据（有 id 和 parentId 或 stepTitle），直接收集
-  //     // 移除 children 字段（如果存在）
-  //     const { children, ...stepWithoutChildren } = step
-  //     flatData.push(stepWithoutChildren)
-  //   }
-  // })
-
-  // // 如果没有扁平数据，直接返回
-  // if (flatData.length === 0) {
-  //   return
-  // }
-
-  // // 找出所有 parentId 为 null 的根节点
-  // const rootNodes = flatData.filter(item => 
-  //   item.parentId === null || 
-  //   item.parentId === 0 || 
-  //   item.parentId === undefined ||
-  //   item.parentId === ''
-  // )
-  
-  // // 为每个根节点构建树
-  // const treeArrays: any[][] = []
-  
-  // rootNodes.forEach(rootNode => {
-  //   // 构建以该根节点为起点的树，并标注 level
-  //   const buildTree = (parentId: any, level: number): any[] => {
-  //     const children = flatData.filter(item => item.parentId === parentId)
-  //     if (children.length === 0) {
-  //       return []
-  //     }
-  //     return children.map(child => ({
-  //       ...child,
-  //       level: level,
-  //       children: buildTree(child.id, level + 1)
-  //     }))
-  //   }
-    
-  //   // 每个根节点形成一个树数组（包含该根节点及其所有子节点）
-  //   // 根节点的 level 为 1
-  //   const tree = [{
-  //     ...rootNode,
-  //     level: 1,
-  //     children: buildTree(rootNode.id, 2)
-  //   }]
-    
-  //   treeArrays.push(tree)
-  // })
-
-  // // 将多个树数组放到 formData.value.steps 中
-  // // 每个树数组作为一个 StepItem 的 data 字段
-  // if (treeArrays.length > 0) {
-  //   // 如果原来的 steps 结构是 [{id, name, value, data}, ...]，需要保留元数据
-  //   const originalSteps = formData.value.steps
-  //   const hasMetadata = originalSteps.length > 0 && originalSteps[0]?.name && originalSteps[0]?.value
-    
-  //   if (hasMetadata) {
-  //     // 保留元数据，更新 data 字段
-  //     formData.value.steps = treeArrays.map((tree, index) => ({
-  //       ...(originalSteps[index] || {}),
-  //       data: tree
-  //     })) as StepItem[]
-  //   } else {
-  //     // // 如果没有元数据，将每个树数组作为 StepItem 的 data 字段
-  //     formData.value.steps = treeArrays.map((tree, index) => tree) as StepItem[]
-  //   }
-  // }
 }
 
 /** 下一步：创建/更新预案并跳转到流程信息 */
@@ -631,13 +682,15 @@ const handleNextStep = async () => {
   // 提交创建预案请求
   formLoading.value = true
   try {
+    console.log('formData.value.planLevels:', formData.value)
     // 验证 planLevels 不能为空
-    if (formData.value.planLevels === null || formData.value.planLevels === undefined) {
-      message.warning('响应级别不能为空')
+    if (!formData.value.planLevels || !Array.isArray(formData.value.planLevels) || formData.value.planLevels.length === 0) {
+      message.warning('请至少选择一个响应级别')
       formLoading.value = false
       return
     }
     
+    // 将数字级别数组转换为罗马数字数组，用于发送给后端和创建步骤
     const planLevels = convertPlanLevelsToRomanArray(formData.value.planLevels)
     if (formType.value === 'update' && planId.value) {
       // 修改：更新已有预案
@@ -660,7 +713,8 @@ const handleNextStep = async () => {
         steps: []
       }
       
-      const planLevelsArray = convertPlanLevelsToRomanArray(formData.value.planLevels)
+      // 复用已转换的 planLevels，避免重复转换
+      const planLevelsArray = planLevels
       console.log('data:', data)
       const result = await PlanApi.createPlan(data)
       console.log('result:', result)
@@ -680,7 +734,7 @@ const handleNextStep = async () => {
         let thenObj={
           planId: planId.value,
           parentId: res,
-          stepTitle: `点击添加步骤标题`,
+          stepTitle: `点击添加标题`,
           stepDescription: `点击添加步骤描述`,
           stepStage:1,
         }
@@ -705,8 +759,8 @@ const handleNextStep = async () => {
           let thenObj={
             planId: planId.value,
             parentId: res[i],
-            stepTitle: `点击添加步骤标题`,
-            stepDescription: `点击添加步骤描述`,
+            stepTitle: `点击添加标题`,
+            stepDescription: `点击添加描述`,
             stepStage:2,
           }
           createStep(thenObj)
@@ -740,7 +794,7 @@ const goToResponseStep = () => {
 }
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: string, id?: number, defaultPlanType?: string | number) => {
   dialogVisible.value = true
   dialogTitle.value = type === 'create' ? '新增预案' : '修改预案'
   formType.value = type
@@ -749,23 +803,35 @@ const open = async (type: string, id?: number) => {
   hasRefreshed.value = false // 重置刷新标志
   resetForm()
 
-  // 获取预案分类树数据
-  await getPlanCategoryTreeOptions()
+  // 新增时，如果有默认类型且是叶子节点，则设置默认类型
+  if (type === 'create' && defaultPlanType) {
+    // 验证是否是叶子节点
+    const treeData = props.planCategoryTreeOptions || []
+    const isLeaf = isLeafNode(defaultPlanType, treeData)
+    if (isLeaf) {
+      formData.value.planType = defaultPlanType
+    }
+  }
 
   // 修改时，设置数据
   if (id) {
     formLoading.value = true
     try {
       const data = await PlanApi.getPlanById({ id })
-      // 处理 planLevels：如果是数组，取长度；如果是数字，直接使用；否则为 null
-      let planLevelsValue: number | null = null
+      // 处理 planLevels：后端返回的可能是罗马数字数组，需要转换为数字数组
+      let planLevelsValue: number[] = []
       if (Array.isArray(data?.planLevels)) {
-        planLevelsValue = data.planLevels.length
+        // 判断是罗马数字数组还是数字数组
+        if (data.planLevels.length > 0 && typeof data.planLevels[0] === 'string') {
+          // 罗马数字数组，转换为数字数组
+          planLevelsValue = convertRomanArrayToPlanLevels(data.planLevels as string[])
+        } else {
+          // 已经是数字数组，直接使用
+          planLevelsValue = data.planLevels as number[]
+        }
       } else if (typeof data?.planLevels === 'number') {
-        planLevelsValue = data.planLevels
-      } else if (data?.planLevels !== undefined && data?.planLevels !== null && data?.planLevels !== '') {
-        const numValue = Number(data.planLevels)
-        planLevelsValue = isNaN(numValue) ? null : numValue
+        // 如果是单个数字，转换为数组（兼容旧数据）
+        planLevelsValue = Array.from({ length: data.planLevels }, (_, i) => i + 1)
       }
       
       formData.value = {
@@ -774,7 +840,7 @@ const open = async (type: string, id?: number) => {
         planLevels: planLevelsValue,
         customConfig: data?.customConfig ?? null,
         steps: data?.steps ?? [],
-        status: data?.status ?? 1
+        status: data?.status !== undefined && data?.status !== null && data?.status !== '' ? Number(data.status) : 1
       }
       customConfigText.value = data?.customConfig ? JSON.stringify(data.customConfig, null, 2) : ''
       planId.value = id
@@ -789,8 +855,19 @@ const open = async (type: string, id?: number) => {
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
 
 /** 提交表单 */
-const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
+const emit = defineEmits(['success', 'refresh-category']) // 定义 success 事件，用于操作成功后的回调
 const hasRefreshed = ref(false) // 标记是否已经刷新过列表
+
+/** 分类管理相关 */
+const categoryDrawerRef = ref()
+const openPlanTypeManage = () => {
+  categoryDrawerRef.value?.open('create', undefined, 1)
+}
+
+/** 分类管理成功后刷新分类树 */
+const handleCategoryManageSuccess = () => {
+  emit('refresh-category')
+}
 
 const submitForm = async () => {
   // 这里可以保存流程信息
@@ -818,7 +895,7 @@ const resetForm = () => {
     planNo: '',
     planName: '',
     planType: '',
-    planLevels: null,
+    planLevels: [1, 2, 3],
     customConfig: null,
     status: 1,
     steps: []
@@ -873,6 +950,15 @@ const resetForm = () => {
       font-size: 14px;
       color: #909399;
     }
+  }
+  
+  .form-item-tip {
+    font-size: 12px;
+    color: #909399 !important;
+    line-height: 1;
+    // margin-top: 8px;
+    display: block;
+    
   }
   
   .tableBox{
@@ -1097,7 +1183,7 @@ const resetForm = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  // margin-bottom: 12px;
 }
 
 /* 样式1：带左边框的现代样式（当前使用） */
