@@ -1,0 +1,22 @@
+// iconfont 字体图标样式
+// 来源：iconfont.cn (Project id: 5099287)
+
+@font-face {
+  font-family: "iconfont"; /* Project id 5099287 */
+  src: url('./iconfont.woff2?t=1766907198121') format('woff2'),
+       url('./iconfont.woff?t=1766907198121') format('woff'),
+       url('./iconfont.ttf?t=1766907198121') format('truetype');
+}
+
+.iconfont {
+  font-family: "iconfont" !important;
+  font-size: 16px;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+// 注意：使用 Unicode 方式时，不需要定义具体的图标类
+// 可以直接在 Vue 模板中使用 Unicode 编码，例如：<i class="iconfont">&#xe6a3;</i>
+// 或者使用 JavaScript Unicode 转义：<i class="iconfont">{{ '\ue6a3' }}</i>
+

@@ -8,30 +8,67 @@
     class="custom-drawer"
     @close="handleDrawerClose"
   >
-    <!-- 步骤条 - 使用面包屑箭头样式 -->
-    <div class="custom-step-navigation">
-      <div
-        v-for="(step, index) in stepList"
-        :key="index"
-        class="step-item"
-        :class="{
-          'step-active': currentStep === index,
-          'step-completed': currentStep > index,
-          'step-pending': currentStep < index
-        }"
-      >
-        <div class="step-content">
-          <div class="step-number">
-            <el-icon v-if="currentStep > index" class="check-icon">
-              <Check />
-            </el-icon>
-            <span v-else>{{ index + 1 }}</span>
+    <!-- 步骤条 - 使用进度条样式 -->
+    <div class="progress-step-navigation">
+      <div class="progress-steps-container">
+        <!-- 步骤标题行 -->
+        <div class="step-titles-row">
+          <div
+            v-for="(step, index) in stepList"
+            :key="`title-${index}`"
+            class="step-title-item"
+            :class="{
+              'step-active': currentStep === index,
+              'step-completed': currentStep > index,
+              'step-pending': currentStep < index
+            }"
+            :style="{ left: `${(index / (stepList.length - 1)) * 100}%` }"
+          >
+            {{ step.title }}
           </div>
-          <span class="step-title">{{ step.title }}</span>
         </div>
-        <el-icon v-if="index < stepList.length - 1" class="arrow-icon">
-          <ArrowRight />
-        </el-icon>
+        
+        <!-- 进度条和图标行 -->
+        <div class="progress-bar-row">
+          <div class="progress-bar-container">
+            <!-- 分段进度条 - 连接相邻步骤，所以只有 stepList.length - 1 个segment -->
+            <div
+              v-for="(step, index) in stepList.slice(0, stepList.length - 1)"
+              :key="`segment-${index}`"
+              class="progress-segment"
+              :class="{
+                'segment-completed': currentStep > index + 1,
+                'segment-active': currentStep === index + 1,
+                'segment-pending': currentStep < index + 1
+              }"
+              :style="{
+                left: `${(index / (stepList.length - 1)) * 100}%`,
+                width: `${(1 / (stepList.length - 1)) * 100}%`
+              }"
+            >
+              <div class="segment-fill"></div>
+            </div>
+            
+            <!-- 步骤图标 -->
+            <div
+              v-for="(step, index) in stepList"
+              :key="`icon-${index}`"
+              class="step-icon-item"
+              :class="{
+                'step-active': currentStep === index,
+                'step-completed': currentStep > index,
+                'step-pending': currentStep < index
+              }"
+              :style="{ left: `${(index / (stepList.length - 1)) * 100}%` }"
+            >
+              <div class="step-icon">
+                  <!-- <img :src="check_icon" alt="check" /> -->
+                  <i class="iconfont check-icon">&#xe6a3;</i>
+                <!-- <span v-else>{{ index + 1 }}</span> -->
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -265,14 +302,15 @@
 <script lang="ts" setup>
 import { nextTick, computed } from 'vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { FormRules, ElMessageBox } from 'element-plus'
-import { DocumentAdd, Edit, Lock, Check, ArrowRight,QuestionFilled } from '@element-plus/icons-vue'
+import { FormRules } from 'element-plus'
+import { DocumentAdd, Edit, Lock, Check, QuestionFilled } from '@element-plus/icons-vue'
 import * as PlanApi from '@/api/emergency/plan'
 import TreeStep from './component/TreeStep.vue'
 import GuideButton from '../components/GuideButton.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import { createStep } from '@/api/emergency/step'
 import { matchPlanType } from '@/utils/planTypeMatcher'
+import check_icon from '@/assets/svgs/check_icon.svg'
 
 defineOptions({ name: 'PlanForm' })
 
@@ -1026,148 +1064,158 @@ const resetForm = () => {
 
 
 <style lang="scss">
-/* 自定义步骤导航样式 - 面包屑箭头风格 */
-.custom-step-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 10px;
-  padding: 0 0 20px 0;
-  width: 90%;
-  max-width: 800px;
-  margin-left: auto;
-  margin-right: auto;
+/* 进度条步骤导航样式 */
+.progress-step-navigation {
+  margin-bottom: 20px;
+  padding: 0px 0;
+  width: 100%;
 
-  .step-item {
+  .progress-steps-container {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    width: 100%;
+    padding: 0 60px;
     position: relative;
-    transition: all 0.3s ease;
+  }
 
-    &:hover:not(.step-active) {
-      .step-content {
-        background-color: #ecf5ff;
-        transform: translateY(-2px);
+  .step-titles-row {
+    position: relative;
+    margin-bottom: 0px;
+    height: 24px;
+    z-index: 3;
+
+    .step-title-item {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      text-align: center;
+      font-size: 14px;
+      font-weight: 500;
+      color: #303133;
+      white-space: nowrap;
+      transition: all 0.3s ease;
+
+      &.step-completed {
+        color: #303133;
       }
 
-      .step-number {
-        border-color: #409eff;
-        color: #409eff;
+      &.step-active {
+        color: #303133;
       }
 
-      .step-title {
-        color: #409eff;
+      &.step-pending {
+        color: #909399;
       }
     }
   }
 
-  .step-content {
+  .progress-bar-row {
+    position: relative;
+    height: 40px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 20px;
-    border-radius: 20px;
-    transition: all 0.3s ease;
-    cursor: pointer;
   }
 
-  .step-number {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    font-weight: 600;
-    transition: all 0.3s ease;
-    flex-shrink: 0;
+  .progress-bar-container {
+    width: 100%;
+    height: 10px;
+    position: relative;
+    border-radius: 2px;
+    overflow: visible;
   }
 
-  .step-title {
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-    transition: all 0.3s ease;
-  }
+  .progress-segment {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: #e6f1fc;
+    border-radius: 0;
+    overflow: hidden;
 
-  .arrow-icon {
-    margin: 0 8px;
-    font-size: 16px;
-    color: #dcdfe6;
-    transition: all 0.3s ease;
-  }
-
-  /* 已完成状态 */
-  .step-completed {
-    .step-content {
-      background-color: #f0f9ff;
+    .segment-fill {
+      width: 100%;
+      height: 100%;
+      transition: all 0.3s ease;
+      background: #e6f1fc;
     }
 
-    .step-number {
-      background: linear-gradient(135deg, #67c23a, #85ce61);
-      color: white;
-      border: 2px solid #67c23a;
+    // 已完成状态：已完成到当前步骤，使用深蓝色
+    &.segment-completed {
+      background: #0072da;
+      .segment-fill {
+        background: #0072da;
+        width: 100%;
+      }
     }
 
-    .step-title {
-      color: #67c23a;
+    // 当前激活状态：当前步骤到下一步骤，使用浅蓝色
+    &.segment-active {
+      background: #0072da;
+      .segment-fill {
+        background: #0072da;
+        width: 100%;
+      }
+    }
+
+    // 待处理状态：后面没完成的步骤，使用浅蓝色
+    &.segment-pending {
+      background: #e6f1fc;
+      .segment-fill {
+        background: #e6f1fc;
+        width: 100%;
+      }
+    }
+  }
+
+  .step-icon-item {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    transition: all 0.3s ease;
+
+    .step-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      // border:3px solid #409eff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      // font-size: 14px;
       font-weight: 600;
+      transition: all 0.3s ease;
+      position: relative;
+      background: #fff;
+
+      .check-icon {
+        font-size: 22px !important;
+      }
     }
 
-    .arrow-icon {
-      color: #67c23a;
+    // 已完成状态
+    &.step-completed {
+      .step-icon {
+        color: #0072DA;
+        border: 3px solid #0072DA;
+      }
     }
 
-    .check-icon {
-      font-size: 16px;
-    }
-  }
-
-  /* 当前激活状态 */
-  .step-active {
-    .step-content {
-      background: linear-gradient(135deg, #409eff, #66b1ff);
-      box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
-      transform: scale(1.05);
+    // 当前激活状态
+    &.step-active {
+      .step-icon {
+        color: #a7d5ff;
+        border: 3px solid #a7d5ff;
+      }
     }
 
-    .step-number {
-      background: white;
-      color: #409eff;
-      border: 2px solid white;
-      font-weight: 700;
-    }
-
-    .step-title {
-      color: white;
-      font-weight: 600;
-    }
-
-    .arrow-icon {
-      color: #409eff;
-      font-weight: bold;
-    }
-  }
-
-  /* 待处理状态 */
-  .step-pending {
-    .step-content {
-      background-color: #f5f7fa;
-    }
-
-    .step-number {
-      background-color: white;
-      color: #c0c4cc;
-      border: 2px solid #e4e7ed;
-    }
-
-    .step-title {
-      color: #909399;
-    }
-
-    .arrow-icon {
-      color: #dcdfe6;
+    // 待处理状态
+    &.step-pending {
+      .step-icon {
+        color: #e6f1fc;
+        border: 3px solid #e6f1fc;
+        // font-size: 38px;
+      }
     }
   }
 }
