@@ -39,7 +39,10 @@
               :class="{
                 'segment-completed': currentStep > index + 1,
                 'segment-active': currentStep === index + 1,
-                'segment-pending': currentStep < index + 1
+                'segment-pending': currentStep < index + 1,
+                'direction-forward': stepDirection === 'forward',
+                'direction-backward': stepDirection === 'backward',
+                'should-clear-on-backward': stepDirection === 'backward' && index === currentStep
               }"
               :style="{
                 left: `${(index / (stepList.length - 1)) * 100}%`,
@@ -280,7 +283,7 @@
     <!-- 抽屉底部操作按钮 -->
     <template #footer>
       <div class="plan-form-footer" style="padding: 5px;">
-        <el-button v-if="currentStep > 0" @click="currentStep = currentStep - 1">上一步</el-button>
+        <el-button v-if="currentStep > 0" @click="handlePrevStep">上一步</el-button>
         <el-button v-if="currentStep === 2" type="primary" @click="submitForm">确 定</el-button>
         <el-button v-if="currentStep === 1" type="primary" @click="goToResponseStep">下一步</el-button>
         <el-button v-if="currentStep === 0" type="primary" @click="handleNextStep">下一步</el-button>
@@ -328,6 +331,7 @@ const formLoading = ref(false) // 表单的加载中：1）修改时的数据加
 const formType = ref('') // 表单的类型：create - 新增；update - 修改
 const currentStep = ref(0) // 当前步骤：0-预案信息，1-预警流程，2-响应流程
 const planId = ref<number | undefined>(undefined) // 创建的预案ID
+const stepDirection = ref<'forward' | 'backward'>('forward') // 步骤切换方向：forward-前进，backward-后退
 
 // 步骤列表配置
 const stepList = [
@@ -817,6 +821,7 @@ const handleNextStep = async () => {
     organizeTreeData()
     console.log('formData:', formData.value)
     // 跳转到下一步
+    stepDirection.value = 'forward'
     currentStep.value = 1
 
   } catch (error) {
@@ -828,7 +833,14 @@ const handleNextStep = async () => {
 
 /** 跳转到响应流程步骤 */
 const goToResponseStep = () => {
+  stepDirection.value = 'forward'
   currentStep.value = 2
+}
+
+/** 处理上一步 */
+const handlePrevStep = () => {
+  stepDirection.value = 'backward'
+  currentStep.value = currentStep.value - 1
 }
 
 /** 打开弹窗 */
@@ -1133,37 +1145,85 @@ const resetForm = () => {
     overflow: hidden;
 
     .segment-fill {
-      width: 100%;
       height: 100%;
-      transition: all 0.3s ease;
-      background: #e6f1fc;
+      background: #0072da;
+      transform-origin: left;
     }
 
     // 已完成状态：已完成到当前步骤，使用深蓝色
     &.segment-completed {
-      background: #0072da;
-      .segment-fill {
-        background: #0072da;
-        width: 100%;
-      }
-    }
-
-    // 当前激活状态：当前步骤到下一步骤，使用浅蓝色
-    &.segment-active {
-      background: #0072da;
-      .segment-fill {
-        background: #0072da;
-        width: 100%;
-      }
-    }
-
-    // 待处理状态：后面没完成的步骤，使用浅蓝色
-    &.segment-pending {
       background: #e6f1fc;
       .segment-fill {
-        background: #e6f1fc;
         width: 100%;
+        transition: none;
       }
+    }
+
+    // 当前激活状态：当前步骤到下一步骤
+    &.segment-active {
+      background: #e6f1fc;
+      
+      // 前进方向：从左到右填充
+      &.direction-forward .segment-fill {
+        width: 0%;
+        border-radius: 10px;
+        animation: fillForward 1s ease forwards;
+      }
+      
+      // 后退方向：从右到左清空（只对应该清空的 segment 生效）
+      &.direction-backward.should-clear-on-backward .segment-fill {
+        width: 100%;
+        border-radius: 10px;
+        animation: fillBackward 1s ease forwards;
+      }
+      
+      // 后退时，不应该清空的 segment 保持填充状态
+      &.direction-backward:not(.should-clear-on-backward) .segment-fill {
+        width: 100%;
+        border-radius: 10px;
+        transition: none;
+      }
+    }
+
+    // 待处理状态：后面没完成的步骤
+    &.segment-pending {
+      background: #e6f1fc;
+      
+      .segment-fill {
+        width: 0%;
+        background: #e6f1fc;
+        transition: none;
+      }
+      
+      // 后退时，如果这个 segment 刚刚从 active 变为 pending，先播放清空动画
+      &.should-clear-on-backward .segment-fill {
+        width: 100%;
+        background: #0072da;
+        border-radius: 10px;
+        animation: fillBackward 1s ease forwards;
+      }
+    }
+  }
+
+  // 前进动画：从左到右填充
+  @keyframes fillForward {
+    from {
+      width: 0%;
+    }
+    to {
+      width: 100%;
+    }
+  }
+
+  // 后退动画：从右到左清空
+  @keyframes fillBackward {
+    from {
+      width: 100%;
+      transform-origin: right;
+    }
+    to {
+      width: 0%;
+      transform-origin: right;
     }
   }
 
