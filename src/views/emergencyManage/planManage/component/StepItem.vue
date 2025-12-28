@@ -1,201 +1,140 @@
 <template>
     <!-- 步骤项组件模板 -->
-    <draggable
-        v-if="isEditMode && processedData && processedData.length > 0"
-        v-model="localData"
-        :animation="200"
-        :disabled="!isEditMode"
-        :force-fallback="false"
-        handle=".node-content-wrapper"
-        item-key="id"
-        ghost-class="draggable-ghost"
-        chosen-class="draggable-chosen"
-        drag-class="draggable-drag"
-        @end="handleDragEnd"
-        class="step-list-draggable"
-    >
+    <draggable v-if="isEditMode && processedData && processedData.length > 0" v-model="localData" :animation="200"
+        :disabled="!isEditMode" :force-fallback="false" handle=".node-content-wrapper" item-key="id"
+        ghost-class="draggable-ghost" chosen-class="draggable-chosen" drag-class="draggable-drag" @end="handleDragEnd"
+        class="step-list-draggable">
         <template #item="{ element: item, index }">
-            <div class="step-item" :style="{ marginLeft: `${marginLeft}px` }" v-if="item">
+            <div class="step-item" :key="item?.id || `item-${index}`" v-if="item && typeof item === 'object'">
+                <!-- 这个是大盒子，包括了循环的节点 -->
 
-            <div class="specialLine" v-if="item?.children?.length && localData[index + 1]||(item.level==2&&index==localData.length-1&&isEditMode)"></div>
-            <!-- 节点内容包装器 -->
-            <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand||item?.level == 2">
-                <!-- 拖拽手柄 -->
-                <!-- <div class="drag-handle" v-if="isEditMode" @click.stop>
-                    <el-icon><Rank /></el-icon>
-                </div> -->
-                <div class="node-title">
-                    <span class="step-title-text" style="font-size: 14px;">
-                        {{ item.stepTitle }}
-                        <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
-                            ({{ item.timeLimit }}分钟内)
-                        </span>
-                        <!-- <template v-if="isExpand && isEditMode">
-                            <span v-if="item.configFields" @click.stop="setFilds(item)" style="color: #67C23A;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">已配置</span>
-                            <span v-else @click.stop="setFilds(item)" style="color: #999;font-size: 12px;text-decoration: underline;margin-left: 3px;cursor: pointer;">配置表单</span>
-                        </template> -->
+                <!-- 大步骤连接线 -->
+                <div class="specialLine"
+                    v-if="(item?.children?.length && localData && localData[index + 1]) || (item.level == 2 && index == (localData?.length || 0) - 1 && isEditMode)">
+                </div>
+                
+                <!-- 节点圆形标识 -->
+                <div class="node-circle" :class="{ 'child-node-circle': item.level != 2 }" v-if="isExpand || item.level == 2">
+                    <div class="num" v-if="item.level == 2">{{ index + 1 }}</div>
+                </div>
+                <!-- 节点内容包装器 -->
+                <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand || item?.level == 2">
+                    <div class="node-title" :class="{ 'child-node-title': item.level != 2 }">
+                        <div class="step-title-text" style="font-size: 14px;">
+                            {{ item.stepTitle }}
+                            <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
+                                ({{ item.timeLimit }}分钟内)
+                            </span>
 
-
-                    </span>
+                        </div>
+                    </div>
                     <!-- 水平连接线，仅在特定条件下显示 -->
-                    <div class="hasHorizontalLine" v-if="item.level != 2 && !localData[index - 1]"
-                        :style="{ width: `${marginLeft + 10}px` }">
+                    <div class="hasHorizontalLine" v-if="item.level != 2 && !localData?.[index - 1]">
                     </div>
-                </div>
-                <!-- <div style="font-size: 12px;" v-if="item.stepDescription">内容：</div> -->
-                <!-- 节点描述 -->
-                <el-tooltip 
-                    :content="item.stepDescription" 
-                    raw-content
-                    placement="left"
-                    :disabled="!item.stepDescription"
-                    popper-class="node-desc-tooltip"
+                    <!-- 垂直连接线，当下一个节点存在时显示 -->
+                    <div class="hasVerticalLine"
+                        :class="{ 'is-last': item.children?.length > 0 && !localData?.[index + 1] }"
+                        v-if="(item.children?.length > 0 && !localData?.[index + 1]) || (!item.children?.length && localData?.[index + 1])">
+                    </div>
+                    <!-- <div style="font-size: 12px;" v-if="item.stepDescription">内容：</div> -->
+                    <!-- 节点描述 -->
+                    <!-- <el-tooltip :content="item.stepDescription" raw-content placement="left"
+                        :disabled="!item.stepDescription" popper-class="node-desc-tooltip">
+                        <div class="node-desc" v-html="item.stepDescription" v-if="item.stepDescription"></div>
+                    </el-tooltip> -->
+                    <transition name="slide-fade">
+                        <div class="descBox" v-if="isExpand && isNodeExpanded(item.id)">
+                            <div class="step-field-text step-description-text">步骤提示词:</div>
+                            <div class="node-desc" v-html="item.stepDescription" v-if="item.stepDescription"></div>
+
+                        </div>
+                    </transition>
+
+                    <transition name="slide-fade">
+                        <div class="commandBox" v-if="isExpand && isNodeExpanded(item.id)">
+                            <div class="step-field-text"
+                                v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
+        
+                                <!-- 标签显示 -->
+                                <el-tag type="primary" color="#e6f1fc" v-for="(command, index) in item.commands" :key="index"
+                                    class="node-command-tag" size="small">
+                                    {{ command.name }}
+                                </el-tag>
+                        </div>
+                    </transition>
+                    <transition name="slide-fade">
+                        <div class="otherBox" v-if="isExpand && isNodeExpanded(item.id)">
+                            <div class="resUser">
+                                    <div class="step-field-text">负责人：</div>
+                                    <!-- <div>{{ item.responsibleUserId }}</div> -->
+                                    <div class="fieldV">张卿鸿  应急部</div>
+                            </div>
+                            <!-- 响应时限 -->
+                            <div class="timeLimit">
+                                    <div class="step-field-text">响应时限：</div>
+                                    <div class="fieldV">{{ item.timeLimit ?? '60分钟以内'}}</div>
+                            </div>
+                        </div>
+                    </transition>
+                
+
+                    <!-- 节点操作按钮 -->
+                    <div class="node-actions" v-if="isExpand">
+                        <div class="btn-item" @click.stop="toggleNodeExpand(item.id, item)">
+                            <el-icon>
+                                <ArrowDown v-if="!isNodeExpanded(item.id)" />
+                                <ArrowUp v-else />
+                            </el-icon>
+                            <span>{{ isNodeExpanded(item.id) ? '收起' : '展开' }}</span>
+                        </div>
+                        <div class="btn-item" @click.stop="editNode(item)" >
+                            <el-icon><EditPen /></el-icon>
+                            <span>修改节点</span>
+                        </div>
+
+                        <div class="btn-item" @click.stop="addChildNode(item)">
+                            <el-icon>
+                                <Plus />
+                            </el-icon>
+                            <span>新增子节点</span>
+                        </div>
+                        <div class="btn-item" @click.stop="deleteNode(item)" style="color: #f56c6c;">
+                            <el-icon>
+                                <Delete />
+                            </el-icon>
+                            <span>删除</span>
+                        </div>
+                    </div>
+
                     
-                >
-                    <div class="node-desc" v-html="item.stepDescription" v-if="item.stepDescription"></div>
-                </el-tooltip>
-                <div style="font-size: 12px;color: #46a1ff;" v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
-
-                <div  class="instruction-list" v-if="isExpand && item.commands && item.commands.length > 0">
-                    <div 
-                        v-for="(command, cmdIndex) in item.commands" 
-                        :key="command.id || cmdIndex"
-                        class="instruction-item"
-                    >
-                        {{ command.name }}
-                    </div>
                 </div>
-                <!-- <div v-else-if="isExpand && (!item.commands || item.commands.length === 0)" class="instruction-empty">
-                    <span style="color: #999; font-size: 12px;">暂未添加指令</span>
-                </div> -->
-
-                <!-- 节点操作按钮 -->
-                <div class="node-actions" v-if="isExpand">
-                 
-                    <div class="btn-item" @click.stop="addChildNode(item)" style="color: #67C23A;">
-                        <el-icon><Plus /></el-icon>
-                        <span>子节点</span>
+                <!-- 递归渲染子节点 -->
+                <transition name="slide-down">
+                    <div v-if="item.children?.length && isNodeExpanded(item.id)" class="children-container">
+                        <StepItem :isExpand="isExpand" :data="item.children" :marginLeft="marginLeft"
+                            :isEditMode="isEditMode" :planId="planId" :planLevel="planLevel"
+                            :planCategoryId="planCategoryId" :rootTreeData="rootTreeData" :isFirstLevel="false"
+                            @edit-step="onEditStep" @fillIn="fillIn" @delete-step="onDeleteStep" @add-step="onAddStep"
+                            @form-select="onFormSelect" @add-root-step="onAddRootStep" />
                     </div>
-                    <!-- <div class="btn-item" @click.stop="editNode(item)">
-                        <el-icon><Edit /></el-icon>
-                        <span>编辑</span>
-                    </div> -->
-                    <div class="btn-item" @click.stop="deleteNode(item)" style="color: #f56c6c;">
-                        <el-icon><Delete /></el-icon>
-                        <span>删除</span>
-                    </div>
-                    <!-- </div> -->
-                </div>
-
-                <!-- 垂直连接线，当下一个节点存在时显示 -->
-                <div class="hasVerticalLine"
-                    v-if="(item.children?.length > 0 && !localData[index + 1]) || (!item.children?.length && localData[index + 1])">
-                </div>
-            </div>
-            <!-- 节点圆形标识 -->
-            <div class="node-circle" v-if="isExpand||item.level==2">
-                <div class="num" v-if="item.level == 2">{{ index + 1 }}</div>
-            </div>
-            <!-- 递归渲染子节点 -->
-            <template v-if="item.children?.length">
-                <StepItem :isExpand="isExpand" :data="item.children" :marginLeft="marginLeft" :isEditMode="isEditMode" :planId="planId" :planLevel="planLevel" :planCategoryId="planCategoryId" :rootTreeData="rootTreeData" :isFirstLevel="false" @edit-step="onEditStep" @fillIn="fillIn"
-                    @delete-step="onDeleteStep" @add-step="onAddStep" @form-select="onFormSelect" @add-root-step="onAddRootStep" />
-            </template>
+                </transition>
             </div>
         </template>
     </draggable>
-    <template v-else>
-        <template v-for="(item, index) in processedData" :key="index">
-            <div class="step-item" :style="{ marginLeft: `${marginLeft}px` }" v-if="item">
-
-            <div class="specialLine" v-if="item?.children?.length && processedData[index + 1]||(item.level==2&&index==processedData.length-1&&isEditMode)"></div>
-            <!-- 节点内容包装器 -->
-            <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand||item?.level == 2">
-                <div class="node-title">
-                    <span class="step-title-text" style="font-size: 14px;">
-                        {{ item.stepTitle }}
-                        <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
-                            ({{ item.timeLimit }}分钟内)
-                        </span>
-                    </span>
-                    <!-- 水平连接线，仅在特定条件下显示 -->
-                    <div class="hasHorizontalLine" v-if="item.level != 2 && !processedData[index - 1]"
-                        :style="{ width: `${marginLeft + 10}px` }">
-                    </div>
-                </div>
-                <div style="font-size: 12px;color: #46a1ff;">内容：</div>
-                <!-- 节点描述 -->
-                <el-tooltip 
-                    :content="item.stepDescription" 
-                    raw-content
-                    placement="left"
-                    :disabled="!item.stepDescription"
-                    popper-class="node-desc-tooltip"
-                >
-                    <div class="node-desc" v-html="item.stepDescription"></div>
-                </el-tooltip>
-                <div style="font-size: 12px;color: #46a1ff;" v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
-
-                <div  class="instruction-list" v-if="isExpand && item.commands && item.commands.length > 0">
-                    <div 
-                        v-for="(command, cmdIndex) in item.commands" 
-                        :key="command.id || cmdIndex"
-                        class="instruction-item"
-                    >
-                        {{ command.name }}
-                    </div>
-                </div>
-
-                <!-- 节点操作按钮 -->
-                <div class="node-actions" v-if="isExpand">
-                 
-                    <div class="btn-item" @click.stop="addChildNode(item)" style="color: #67C23A;">
-                        <el-icon><Plus /></el-icon>
-                        <span>子节点</span>
-                    </div>
-                    <div class="btn-item" @click.stop="deleteNode(item)" style="color: #f56c6c;">
-                        <el-icon><Delete /></el-icon>
-                        <span>删除</span>
-                    </div>
-                </div>
-
-                <!-- 垂直连接线，当下一个节点存在时显示 -->
-                <div class="hasVerticalLine"
-                    v-if="(item.children?.length > 0 && !processedData[index + 1]) || (!item.children?.length && processedData[index + 1])">
-                </div>
-            </div>
-            <!-- 节点圆形标识 -->
-            <div class="node-circle" v-if="isExpand||item.level==2">
-                <div class="num" v-if="item.level == 2">{{ index + 1 }}</div>
-            </div>
-            <!-- 递归渲染子节点 -->
-            <template v-if="item.children?.length">
-                <StepItem :isExpand="isExpand" :data="item.children" :marginLeft="marginLeft" :isEditMode="isEditMode" :planId="planId" :planLevel="planLevel" :planCategoryId="planCategoryId" :rootTreeData="rootTreeData" :isFirstLevel="false" @edit-step="onEditStep" @fillIn="fillIn"
-                    @delete-step="onDeleteStep" @add-step="onAddStep" @form-select="onFormSelect" @add-root-step="onAddRootStep" @step-order-change="onStepOrderChange" />
-            </template>
-        </div>
-    </template>
-    </template>
     <!-- 第一层节点后的新增节点 -->
-    <div 
-        v-if="isEditMode && isFirstLevel && (isExpand || data.some(item => item?.level == 2))" 
-        class="step-item add-node-item" 
-        :style="{ marginLeft: `${marginLeft}px` }"
-    >
+    <div v-if="isEditMode && isFirstLevel && (isExpand || data.some(item => item?.level == 2))"
+        class="step-item add-node-item" :style="{ marginLeft: `${marginLeft}px` }">
         <div class="node-content-wrapper" @click="handleAddRootNode">
             <div class="node-title">
-                <span class="step-title-text" style="font-size: 14px; color: #67C23A;font-style: italic;">
+                <span class="step-title-text" style="font-size: 14px; font-style: italic;">
                     <!-- <el-icon style="vertical-align: middle; margin-right: 4px;"><Plus /></el-icon> -->
                     新增步骤
                 </span>
             </div>
-            <!-- <div style="font-size: 12px;color: #46a1ff;">内容：</div> -->
-            <div class="node-desc" style="color: #999; font-style: italic;">
-                点击添加新的步骤
-            </div>
         </div>
         <!-- 节点圆形标识 -->
         <div class="node-circle">
+            <div class="addHasVerticalLine"></div>
             <div class="num" style="color: #fff; font-size: 14px; font-weight: bold;">+</div>
         </div>
     </div>
@@ -206,7 +145,7 @@
 <script setup>
 import { ref, watch, onMounted, computed } from 'vue';
 import { ElTooltip, ElDropdown, ElDropdownMenu, ElDropdownItem, ElIcon, ElMessage } from 'element-plus';
-import { Setting, Edit, Delete, Plus, Pointer, Rank } from '@element-plus/icons-vue';
+import { Setting, EditPen, Delete, Plus, Pointer, Rank, ArrowDown, ArrowUp } from '@element-plus/icons-vue';
 import FormSelector from '@/components/FormSelector/index.vue'
 import CommandSelect from '@/views/emergencyManage/command/CommandSelect.vue'
 import { updateStep } from '@/api/emergency/step'
@@ -259,19 +198,63 @@ const props = defineProps({
 });
 
 // 定义事件发射器
-const emit = defineEmits(['addStep', 'editStep', 'fillIn', 'deleteStep','form-select', 'add-root-step', 'step-order-change']);
+const emit = defineEmits(['addStep', 'editStep', 'fillIn', 'deleteStep', 'form-select', 'add-root-step', 'step-order-change']);
 
 const formSelectorRef = ref()
 const commandSelectRef = ref()
 const currentStepItem = ref(null) // 当前操作的步骤项
 
+// 节点展开/收起状态管理
+const nodeExpandState = ref(new Map()) // 使用 Map 存储每个节点的展开状态，key 为节点 id，value 为 boolean
+
+// 递归获取所有子节点的 id
+const getAllChildNodeIds = (children) => {
+    if (!children || !Array.isArray(children) || children.length === 0) {
+        return []
+    }
+    const ids = []
+    children.forEach(child => {
+        if (child && child.id !== undefined && child.id !== null) {
+            ids.push(child.id)
+            // 递归获取子节点的子节点
+            if (child.children && Array.isArray(child.children) && child.children.length > 0) {
+                ids.push(...getAllChildNodeIds(child.children))
+            }
+        }
+    })
+    return ids
+}
+
+// 切换节点展开/收起状态
+const toggleNodeExpand = (nodeId, item) => {
+    if (nodeId === undefined || nodeId === null) return
+    const currentState = nodeExpandState.value.get(nodeId) ?? true // 默认展开
+    const newState = !currentState
+    nodeExpandState.value.set(nodeId, newState)
+    
+    // 如果收起节点，同时收起所有子节点
+    if (!newState && item && item.children && Array.isArray(item.children) && item.children.length > 0) {
+        const childIds = getAllChildNodeIds(item.children)
+        childIds.forEach(childId => {
+            nodeExpandState.value.set(childId, false)
+        })
+    }
+}
+
+// 检查节点是否展开
+const isNodeExpanded = (nodeId) => {
+    if (nodeId === undefined || nodeId === null) return true // 如果没有 id，默认展开
+    return nodeExpandState.value.get(nodeId) ?? true // 默认展开
+}
+
 // 为数据项添加假数据（用于测试）
 const addMockCommands = (data) => {
-    if (!Array.isArray(data)) return data
+    if (!Array.isArray(data)) return []
     return data.map(item => {
+        if (!item || typeof item !== 'object') return item
         const newItem = { ...item }
         // 如果项没有 commands 或 commands 为空，添加假数据
-        if (!newItem.commands || newItem.commands.length === 0) {
+        if (!newItem.commands || !Array.isArray(newItem.commands) || newItem.commands.length === 0) {
             newItem.commands = [
                 { id: 1, name: '启动应急预案' },
                 { id: 2, name: '通知相关人员' },
@@ -279,33 +262,68 @@ const addMockCommands = (data) => {
             ]
         }
         // 递归处理子节点
-        if (newItem.children && newItem.children.length > 0) {
+        if (newItem.children && Array.isArray(newItem.children) && newItem.children.length > 0) {
             newItem.children = addMockCommands(newItem.children)
         }
         return newItem
     })
 }
 
+// 处理HTML内容，清理不需要的颜色继承
+const cleanHtmlContent = (html) => {
+    if (!html) return html
+
+    // 创建临时DOM元素来处理HTML
+    const tempDiv = document.createElement('div')
+    tempDiv.innerHTML = html
+
+    // 处理所有li元素
+    const lis = tempDiv.querySelectorAll('li')
+    lis.forEach(li => {
+        // 如果li有颜色样式，移除li的颜色，只保留内部span的颜色
+        if (li.hasAttribute('style') && li.getAttribute('style').includes('color')) {
+            const liColor = li.style.color
+            li.style.color = '' // 移除li的颜色
+
+            // 为li添加一个marker颜色样式，使用原来的颜色
+            li.style.setProperty('--marker-color', liColor)
+        }
+    })
+
+    return tempDiv.innerHTML
+}
+
 // 计算属性：返回带有假数据的数据
 const processedData = computed(() => {
-    return addMockCommands(props.data || [])
+    const data = addMockCommands(Array.isArray(props.data) ? props.data : [])
+
+    // 处理每个步骤的描述HTML
+    return data.map(item => ({
+        ...item,
+        stepDescription: cleanHtmlContent(item.stepDescription)
+    }))
 })
 
 // 本地数据副本，用于拖拽（乐观更新）
-const localData = ref([...processedData.value || []])
+const localData = ref([])
 
 // 监听 processedData 的变化，同步到本地数据
 watch(processedData, (newData) => {
     localData.value = [...(newData || [])]
 }, { deep: true, immediate: true })
 
+// 监听 marginLeft 的变化，更新CSS变量
+watch(() => props.marginLeft, (newMarginLeft) => {
+    document.documentElement.style.setProperty('--dynamic-margin-left', `${newMarginLeft}px`);
+}, { immediate: true })
+
 
 const onFormSelect = (result) => {
-  emit('form-select', result);
+    emit('form-select', result);
 };
 const handleFormSelect = (result) => {
-  console.log('选中的表单:', result);
-  emit('form-select', result);
+    console.log('选中的表单:', result);
+    emit('form-select', result);
 }
 const nodeClick = (item) => {
     // 触发事件，将当前节点数据传递给父组件
@@ -313,8 +331,8 @@ const nodeClick = (item) => {
     emit('editStep', item);
 };
 
-const setFilds = (item)=>{
-    console.log('这是节点！！！！！！！',item);
+const setFilds = (item) => {
+    console.log('这是节点！！！！！！！', item);
     formSelectorRef.value.openSelector(item)
 }
 // 填报功能（测试组件用）
@@ -382,15 +400,15 @@ const handleDragEnd = async (evt) => {
     if (evt.oldIndex === evt.newIndex) {
         return; // 位置没有改变
     }
-    
+
     const items = [...props.data];
     const movedItem = items[evt.oldIndex];
-    
+
     // 移除原位置的项
     items.splice(evt.oldIndex, 1);
     // 插入到新位置
     items.splice(evt.newIndex, 0, movedItem);
-    
+
     // 更新所有受影响节点的 stepOrder
     const updatePromises = items.map((item, index) => {
         const newStepOrder = index + 1;
@@ -408,14 +426,14 @@ const handleDragEnd = async (evt) => {
                 responsibleDeptId: item.responsibleDeptId || undefined,
                 responsibleUserId: item.responsibleUserId || undefined,
                 timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
-                commandIdList: item.commands && Array.isArray(item.commands) 
+                commandIdList: item.commands && Array.isArray(item.commands)
                     ? item.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => Number(id))
                     : []
             });
         }
         return Promise.resolve();
     });
-    
+
     try {
         await Promise.all(updatePromises);
         // ElMessage.success('排序更新成功');
@@ -453,10 +471,10 @@ const handleCommandConfirm = async (commands) => {
         }
         currentStepItem.value.commands = commands
         console.log('已选择指令：', commands)
-        
+
         // 提取指令ID列表
         const commandIdList = commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null)
-        
+
         // 构建更新数据
         const step = currentStepItem.value
         console.log('step：', step)
@@ -475,7 +493,7 @@ const handleCommandConfirm = async (commands) => {
             timeLimit: step.timeLimit !== undefined && step.timeLimit !== null ? Number(step.timeLimit) : undefined,
             commandIdList: commandIdList.map(id => Number(id))
         }
-        
+
         try {
             // 调用步骤修改接口
             await updateStep(payload)
@@ -490,7 +508,9 @@ const handleCommandConfirm = async (commands) => {
 
 <style lang="scss" scoped>
 .step-item {
-    padding-left: 10px;
+    // padding-left: 10px;
+    padding-left: var(--step-item-padding-left);
+    margin-left: var(--dynamic-margin-left);
     position: relative;
     cursor: pointer;
 
@@ -507,8 +527,8 @@ const handleCommandConfirm = async (commands) => {
 
     // 节点圆形标识样式
     .node-circle {
-        width: 15px;
-        height: 15px;
+        width: var(--circle-width);
+        height: var(--circle-width);
         border-radius: 50%;
         padding: 5px;
         background-color: #46a1ff;
@@ -532,24 +552,69 @@ const handleCommandConfirm = async (commands) => {
             align-items: center;
             z-index: 1;
         }
+        .addHasVerticalLine{
+            &:before{
+                content: '';
+                position: absolute;
+                width: 1px;
+                height: 100%;
+                background:#46a1ff ;
+                left: calc(50% - 0.5px);
+                top: 0px;
+                z-index: -1;
+                transform: translate(0, -50%); 
+            }
+        }
+    }
+
+    // 子节点圆环样式（浅蓝色外圈，白色内圈）
+    .node-circle.child-node-circle {
+        background-color: #4be1ff; // 浅蓝色外圈
+        // 保持原有的 position: absolute 定位，不覆盖父级样式
+        z-index: 2;
+        &::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background-color: #fff; // 白色内圈
+            z-index: 2;
+        }
+        
+        &::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: #4be1ff; // 浅蓝色中心
+            z-index: 3;
+        }
     }
 
     // 新增节点样式
     &.add-node-item {
         .node-circle {
-            background-color: #67C23A;
+            // background-color: #67C23A;
         }
-        
+
         .node-content-wrapper {
             cursor: pointer;
             // border: 1px dashed #67C23A;
             border-radius: 4px;
             // padding: -5px 0px 0px 5px;
-            
-            &:hover {
-                background-color: #f0f9ff;
-                border-color: #67C23A;
-            }
+
+            // &:hover {
+            //     background-color: #f0f9ff;
+            //     border-color: #67C23A;
+            // }
         }
     }
 
@@ -558,81 +623,71 @@ const handleCommandConfirm = async (commands) => {
         position: relative;
         // border: 1px solid #ddd;
         // border: 1px dashed #409eff;
-        border-radius: 4px;
-        // padding: 10px;
+        box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.1);
+        border-radius: 6px;
+        margin-bottom: var(--node-content-wrapper-margin-bottom);
+        // margin-left: 10px;
+        padding: var(--node-content-wrapper-padding-left);
+        padding-top: var(--node-content-wrapper-padding-top);
         // margin-bottom: 10px;
         // overflow: hidden;
         // background-color: #f5f5f5;
         // padding: 5px;
         // box-sizing: border-box;
 
-        &:hover {
-            background-color: #f5f5f5;
-            
-        }
 
-        .instruction-list{
-            padding-left: 12px;
-            .instruction-item{
-                font-size: 12px;
-                color: #999;
-                cursor: pointer;
-                margin-bottom: 4px;
-                &::before{
-                    content: '';
-                    display: inline-block;
-                    width: 9px;
-                    height: 9px;
-                    // background-color: #999;
-                    border: 1px solid #999;
-                    border-radius: 50%;
-                    margin-right: 3px;
-                }
-                &:hover {
-                    color: #46a1ff;
-                }
-            }
-        }
-        
-        .instruction-empty {
-            padding-left: 12px;
+         // 水平连接线样式
+         .hasHorizontalLine {
+            position: absolute;
+            width: var(--horizontal-line-length);
+            top: var(--circle-width);
+            // top: 30px;
+            left: var(--hasHorizontalLine-position-left);
+            // left:0;
+            border-top: 1px solid #46a1ff;
+            // transform: translateX(calc(-100% - 0px));
         }
 
         // 垂直连接线样式
         .hasVerticalLine {
             position: absolute;
-            top: 13px;
-            bottom: 0;
-            left: -10px;
+            top: calc(var(--circle-width) + var(--circle-width) / 2 - 2px);
+            bottom: 0px;
+            left: var(--hasVerticalLine-position-left);
             width: 1px;
             height: 100%;
             border-left: 1px solid #46a1ff;
             // background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             transform: translateX(-50%);
             z-index: 0;
+            // border: 1px solid red;
+        }
+        .is-last{
+            height: calc(100% + var(--circle-width)/2 - 2px);
         }
 
         .node-actions {
             position: absolute;
             // margin-top: 10px;
-            right: 0;
+            right: var(--node-content-wrapper-padding-left);
             top: 2px;
             // transform: translateX(100%);
-            opacity: 0;
+            // opacity: 0;
             display: flex;
             gap: 5px;
-            
+
             &.always-visible {
                 opacity: 1;
             }
-            .node-btn{
-                font-size: 12px;
+
+            .node-btn {
                 color: #46a1ff;
                 cursor: pointer;
                 margin-right: 6px;
                 border-radius: 3px;
                 background-color: rgb(241, 240, 240);
                 cursor: pointer;
+
                 // font-size: 14px;
                 &:hover {
                     // background-color: white;
@@ -641,57 +696,21 @@ const handleCommandConfirm = async (commands) => {
                 }
             }
 
-            .action-btn {
-                font-size: 14px;
-                margin-right: 6px;
-                padding: 2px 8px;
-                border: 1px solid #ccc;
-                border-radius: 3px;
-                background-color: rgb(241, 240, 240);
-                cursor: pointer;
+            // .btn-item-group {
+            //     display: flex;
+            //     justify-content: start;
+            //     align-items: center;
+            //     gap: 5px;
+            //     border-radius: 25px;
 
-                &:hover {
-                    background-color: white;
-                }
-            }
+            //     &:hover {
+            //         background-color: #f5f5f5;
+            //     }
+            // }
 
-            .edit-btn {
-                color: #409eff;
-                border-color: #409eff;
-            }
 
-            .delete-btn {
-                color: #f56c6c;
-                border-color: #f56c6c;
-            }
-
-            .add-btn {
-                color: #67c23a;
-                border-color: #67c23a;
-            }
-
-            .gear-icon {
-                color: #666;
-                transition: color 0.3s;
-                
-                &:hover {
-                    color: #46a1ff;
-                }
-            }
-            .btn-item-group{
-                display: flex;
-                justify-content: start;
-                align-items: center;
-                gap: 5px;
-                border-radius: 25px;
-                &:hover{
-                    background-color: #f5f5f5;
-                }
-            }
-
-        
-            .btn-item{
-                // color:#56a9ff ;
+            .btn-item {
+                color:#46a1ff ;
                 height: 22px;
                 // border: 0.8px solid #56a9ff;
                 display: flex;
@@ -704,29 +723,27 @@ const handleCommandConfirm = async (commands) => {
                 padding-left: 4px;
                 cursor: pointer;
                 transition: all 0.3s;
-                font-size: 12px;
-                span{
+                font-size: 11px;
+
+                span {
                     margin-left: 2px;
                 }
-               
-            }
-        }
-
-        &:hover {
-            // opacity: 0.6;
-
-            .node-actions {
-                opacity: 1;
-                // transform: translateX(0%);
-                transition: all 0.5s;
 
             }
         }
-        
+
+
+
         // 编辑模式下，即使不hover也显示按钮
         .node-actions.always-visible {
             opacity: 1;
         }
+
+        .step-field-text{
+            font-size: 12px;
+            color: #7d7d7d;
+        }
+        
 
 
     }
@@ -739,57 +756,215 @@ const handleCommandConfirm = async (commands) => {
         position: relative;
         min-width: 20px;
         // font-weight: bold;
+        margin-bottom: 8px;
+        &::before {
+            content: '';
+            position: absolute;
+            left: calc(-1 * var(--node-content-wrapper-padding-left));
+            top: 10%;
+            bottom: 10%;
+            width: 3px;
+            background: #0072da;
+            border-radius: 2px;
+        }
 
         .step-title-text {
-            display: inline-block;
+            // display: flex;
             max-width: 100%;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            vertical-align: middle;
+            font-weight: 500;
+            // vertical-align: middle;
+           
         }
 
-        // 水平连接线样式
-        .hasHorizontalLine {
+       
+    }
+    .child-node-title{
+        &::before { 
+            content: '';
             position: absolute;
-            top: 13px;
-            left: -5px;
-            border-top: 1px solid #46a1ff;
-            transform: translateX(calc(-100% - 5px));
+            left: calc(-1 * var(--node-content-wrapper-padding-left));
+            top: 10%;
+            bottom: 10%;
+            width: 3px;
+            background: #4be1ff;
+            border-radius: 2px;
         }
     }
 
-    // 节点描述样式
-    .node-desc {
+    // // 子节点标题前的伪元素颜色改为浅蓝色
+    // &:has(.child-node-circle) .node-title::before {
+    //     background: #87CEEB; // 浅蓝色
+    // }
+
+    .descBox{
+        display: flex;
+        align-items:flex-start;
+        justify-content: start;
         font-size: 12px;
-        position: relative;
-        min-height: 20px;
-        margin-top: 5px;
-        color: #999;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 1;
-        line-clamp: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        word-break: break-word;
-        line-height: 1.5;
-        padding-left: 12px;
+        .step-description-text{
+            // max-width: 100%;
+            // width: 65px;
+            height: 100%;
+            max-width: 90px;
+            // background-color: red;
+            color: #7d7d7d;
+        }
+         // 节点描述样式
+        .node-desc {
+            flex: 1;
+            position: relative;
+            min-height: 20px;
+            // margin-top: 5px;
+            color: #000;
+            // display: -webkit-box;
+            // -webkit-box-orient: vertical;
+            // -webkit-line-clamp: 2;
+            // line-clamp: 2;
+            // overflow: hidden;
+            // text-overflow: ellipsis;
+            // word-break: break-word;
+            line-height: 1.5;
+            padding-left: 12px;
+
+            // 重置列表项的默认颜色
+            :deep(li) {
+                color: #000 !important;
+            }
+
+            // 设置marker颜色为用户设置的颜色
+            :deep(li[style*="--marker-color"])::marker {
+                color: var(--marker-color);
+            }
+        }
+
     }
+    .commandBox{
+        display:flex;
+        margin-top: 15px;
+        .node-command-tag{
+            color: #318ce1;
+            border: none;
+            margin-right: 5px;
+        }
+    }
+    .otherBox{
+        margin-top: 15px;
+        font-size: 12px;
+        color: #7d7d7d;
+        display:flex;
+        
+        .resUser{
+            display:flex;
+        }
+        .timeLimit{
+            display:flex;
+            margin-left: 30px;
+        }
+        .fieldV{
+            color: #000;
+        }
+    }
+   
 }
 
+// 内容区域的淡入淡出动画
+.slide-fade-enter-active {
+    transition: all 0.3s ease-out;
+}
+
+.slide-fade-leave-active {
+    transition: all 0.3s ease-in;
+}
+
+.slide-fade-enter-from {
+    opacity: 0;
+    transform: translateY(-10px);
+}
+
+.slide-fade-leave-to {
+    opacity: 0;
+    transform: translateY(-10px);
+}
+
+// 子节点容器的下拉动画
+.slide-down-enter-active {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow: hidden;
+}
+
+.slide-down-leave-active {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow: hidden;
+}
+
+.slide-down-enter-from {
+    opacity: 0;
+    transform: translateY(-20px);
+    max-height: 0;
+}
+
+.slide-down-enter-to {
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 10000px;
+}
+
+.slide-down-leave-from {
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 10000px;
+}
+
+.slide-down-leave-to {
+    opacity: 0;
+    transform: translateY(-20px);
+    max-height: 0;
+}
 </style>
 
 <style lang="scss">
-    .node-desc-tooltip {
-        width: 300px;
-        max-width: 300px;
-        word-wrap: break-word;
-        word-break: break-word;
-        white-space: normal;
-        backdrop-filter: blur(6px);
-        -webkit-backdrop-filter: blur(6px);
-        background-color: rgba(0, 0, 0, 0.8) !important;
-    }
+:root {
 
+    // 步骤项的左边的距离 
+    --step-item-padding-left: 15px;
+
+    // node-content-wrapper距下面的距离
+    --node-content-wrapper-margin-bottom: 10px;
+
+    //node-content-wrapper的内边距
+    --node-content-wrapper-padding-left: 10px;
+    --node-content-wrapper-padding-top: 5px;
+
+    // 动态marginLeft变量（通过JavaScript设置）
+    --dynamic-margin-left: 40px;
+
+    // 圆宽高
+    --circle-width: 15px;
+
+    // 水平线的长度
+    --horizontal-line-length: calc(var(--dynamic-margin-left) + var(--circle-width) / 1);
+
+    //水平连接线的位置是相对node-title步骤标题的左边的距离
+    // 步骤盒子左边的marginLeft *2 + 容器盒子的内边距 + 圆的宽度/2 - 线条本身的宽度2px
+    --hasHorizontalLine-position-left: calc(-1 * (var(--node-content-wrapper-padding-left) + var(--step-item-padding-left) + var(--dynamic-margin-left) + var(--circle-width) / 2 - 2px ) );
+
+    // 垂直连接线的位置是相对于node-content-wrapper整个盒容器的左边的距离
+    --hasVerticalLine-position-left: calc(-1 * var(--step-item-padding-left));
+
+
+}
+
+.node-desc-tooltip {
+    width: 300px;
+    max-width: 300px;
+    word-wrap: break-word;
+    word-break: break-word;
+    white-space: normal;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    background-color: rgba(0, 0, 0, 0.8) !important;
+}
 </style>

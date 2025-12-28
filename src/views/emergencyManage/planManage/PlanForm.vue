@@ -218,7 +218,7 @@
                 :plan-category-id="formData.planType"
                 @update-tree-data="updateTreeData"
                 @change-active="handleChangeActiveWarning"
-                style="max-width: 50%;"
+                
               />  
             </div>
             <div v-if="!warningSteps[0]?.children" class="tipBox" @click="addResLevel(item,resIndex,'warning')">
@@ -236,7 +236,7 @@
         <div class="section-title">
           <h4>应急响应</h4>
         </div>
-        <el-button 
+        <!-- <el-button 
           :type="isEditMode ? 'warning' : 'primary'" 
           :icon="isEditMode ? Lock : Edit"
           @click="toggleEditMode"
@@ -244,7 +244,7 @@
           class="edit-mode-button"
         >
           {{ isEditMode ? '退出编辑模式' : '进入编辑模式' }}
-        </el-button>
+        </el-button> -->
       </div>
 
       <div class="table-container">
@@ -802,7 +802,7 @@ const handleNextStep = async () => {
             planId: planId.value,
             parentId: res[i],
             stepTitle: `点击添加标题`,
-            stepDescription: `点击添加描述`,
+            stepDescription: `点击添加步骤描述`,
             stepStage:2,
           }
           createStep(thenObj)
@@ -832,9 +832,41 @@ const handleNextStep = async () => {
 }
 
 /** 跳转到响应流程步骤 */
-const goToResponseStep = () => {
-  stepDirection.value = 'forward'
-  currentStep.value = 2
+const goToResponseStep = async () => {
+  // 保存预警流程数据
+  if (!planId.value) {
+    message.warning('预案ID不存在，无法保存数据')
+    return
+  }
+
+  formLoading.value = true
+  try {
+    // 将数字级别数组转换为罗马数字数组
+    const planLevels = convertPlanLevelsToRomanArray(formData.value.planLevels)
+    
+    // 更新预案数据
+    const payload = {
+      ...formData.value,
+      id: planId.value,
+      planLevels
+    }
+    await PlanApi.updatePlan(payload)
+    
+    // 刷新数据
+    await getPlanDetailById(planId.value)
+    organizeTreeData()
+    
+    message.success('预警流程保存成功')
+    
+    // 跳转到下一步
+    stepDirection.value = 'forward'
+    currentStep.value = 2
+  } catch (error) {
+    console.error('保存预警流程失败:', error)
+    message.error('保存失败，请稍后重试')
+  } finally {
+    formLoading.value = false
+  }
 }
 
 /** 处理上一步 */

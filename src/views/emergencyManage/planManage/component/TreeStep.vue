@@ -1,7 +1,7 @@
 <template>
     <div class="tree-step-container">
         <div class="treeHeader">
-            <div class="treeTitle">
+            <div class="treeTitle" v-if="treeData.stepStage != 1">
               {{treeData?.stepTitle ?? ''}}
                 <!-- {{ romanLevels[index] }}级响应 -->
             </div>
@@ -25,7 +25,7 @@
         >
             <el-form ref="formRef" :model="editingStep" :rules="rules" label-width="100px">
                 <el-form-item label="标题" prop="stepTitle">
-                    <el-input v-model="editingStep.stepTitle" type="text" placeholder="请输入步骤标题" />
+                    <el-input v-model="editingStep.stepTitle" type="text" placeholder="点击添加标题" />
                 </el-form-item>
                 <!-- <el-form-item label="阶段选择" prop="stepStage" >
                       <el-select v-model="editingStep.stepStage" placeholder="请选择"   :disabled="isStageLocked">
@@ -85,7 +85,7 @@
                                 @click="openCommandSelector"
                             >
                                 <!-- <el-icon><Pointer /></el-icon> -->
-                                <span style="margin-left: 4px;">{{ editingStep.commands && editingStep.commands.length > 0 ? '编辑指令' : '添加指令' }}</span>
+                                <span style="margin-left: 4px;">添加指令</span>
                             </el-button>
                             <span v-if="editingStep.commands && editingStep.commands.length > 0" style="color: #909399; font-size: 12px;margin-left: 10px;">
                                 已选择 {{ editingStep.commands.length }} 个指令
@@ -128,6 +128,7 @@
                         v-model="editingStep.stepDescription" 
                         height="20vh"
                         :toolbar-config="simpleToolbarConfig"
+                        :editor-config="{ placeholder: '点击添加步骤描述' }"
                     />
                 </el-form-item>
             </el-form>
@@ -154,7 +155,7 @@
 </template>
 
 <script setup>
-import { ref, defineProps, defineEmits } from 'vue';
+import { ref, defineProps, defineEmits, watch } from 'vue';
 import StepItem from './StepItem.vue';
 import {ElMessageBox,ElMessage  } from 'element-plus'
 import { Pointer, QuestionFilled } from '@element-plus/icons-vue'
@@ -552,6 +553,19 @@ const closeEditDialog = () => {
   isStageLocked.value = false;
 };
 
+// 监听弹窗打开，清空占位符文本
+watch(showEditDialog, (newVal) => {
+  if (newVal) {
+    // 弹窗打开时，如果标题或描述是占位符文本，则清空
+    if (editingStep.value.stepTitle === '点击添加标题') {
+      editingStep.value.stepTitle = '';
+    }
+    if (editingStep.value.stepDescription === '点击添加步骤描述') {
+      editingStep.value.stepDescription = '';
+    }
+  }
+});
+
 // 关闭删除确认框
 const closeDeleteConfirm = () => {
     showDeleteConfirm.value = false;
@@ -652,7 +666,7 @@ const saveStep = async () => {
     if (hasId) {
       // 编辑：调用更新接口
       await updateStep(stepData);
-      ElMessage.success('更新步骤成功');
+      // ElMessage.success('更新步骤成功');
     } else {
       // 新增：调用新增接口
       await createStep(stepData);
