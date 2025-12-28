@@ -74,7 +74,7 @@
 
     <!-- 第一步：预案信息 -->
     <div v-show="currentStep === 0" class="form-container">
-      <div class="form-title">
+      <div class="section-title">
         <h4>预案信息</h4>
       </div>
       <el-form
@@ -180,7 +180,7 @@
     <!-- 第二步：预警流程信息 -->
     <div v-show="currentStep === 1">
       <div class="form-title-wrapper">
-        <div class="form-title">
+        <div class="section-title">
           <h4>应急预警</h4>
         </div>
           <!-- <el-button 
@@ -230,7 +230,7 @@
     <!-- 第三步：响应流程信息 -->
     <div v-show="currentStep === 2">
       <div class="form-title-wrapper">
-        <div class="form-title">
+        <div class="section-title">
           <h4>应急响应</h4>
         </div>
         <el-button 
@@ -1234,58 +1234,7 @@ const resetForm = () => {
   // margin-bottom: 12px;
 }
 
-/* 样式1：带左边框的现代样式（当前使用） */
-.form-title {
-  position: relative;
-  padding: 12px 20px;
-  padding-left: 16px;
-  border-left: 4px solid #409EFF;
-  background: linear-gradient(to right, rgba(64, 158, 255, 0.08), transparent);
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
 
-  h4 {
-    margin: 0;
-    color: #303133;
-    font-weight: 600;
-    font-size: 16px;
-    letter-spacing: 0.5px;
-  }
-}
-
-/* 样式3：卡片式标题（备用） */
-/* .form-title {
-  padding: 12px 24px;
-  background: #fff;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-
-  h4 {
-    margin: 0;
-    color: #409EFF;
-    font-weight: 600;
-    font-size: 16px;
-    position: relative;
-    padding-left: 12px;
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 4px;
-      height: 18px;
-      background: #409EFF;
-      border-radius: 2px;
-    }
-  }
-} */
 
 .descriptionText {
   color: #999;
