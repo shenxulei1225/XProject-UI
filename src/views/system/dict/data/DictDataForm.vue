@@ -10,7 +10,7 @@
       <el-form-item label="字典类型" prop="type">
         <el-input
           v-model="formData.dictType"
-          :disabled="typeof formData.id !== 'undefined'"
+          :disabled="true"
           placeholder="请输入参数名称"
         />
       </el-form-item>

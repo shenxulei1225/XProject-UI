@@ -129,6 +129,8 @@
           :style="{ width: sidebarCollapsed ? '0px' : sidebarWidth }"
         >
           <aside class="table-sidebar">
+            <!-- 左侧面板顶部自定义区域（例如业务类型字典切换） -->
+            <slot name="left-panel-top"></slot>
             <!-- 如果传入了 treeData，则渲染树形结构 -->
             <el-tree
               v-if="treeData && treeData.length > 0"

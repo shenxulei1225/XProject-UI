@@ -11,6 +11,7 @@
       rowKey="id"
       :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
       :default-expand-all="true"
+      add-button-text="新增分类名称"
       @search="handleSearch"
       @reset="handleReset"
       @page-change="handlePageChange"
@@ -19,7 +20,19 @@
     >
       <template #left-panel>
         <div class="business-type-filter">
-          <div class="filter-title">业务分类</div>
+          <div class="filter-title">
+            <span>业务分类</span>
+            <el-button
+              type="primary"
+              link
+              size="small"
+              :icon="Plus"
+              @click="handleCreateBusinessType"
+            >
+              <!-- <Icon icon="ep:plus" class="mr-5px" /> -->
+              新增
+            </el-button>
+          </div>
           <div class="business-type-list">
             <div
               v-for="item in businessTypeOptions"
@@ -64,6 +77,8 @@
     :default-business-type="queryParams.businessTypeCode as string"
     @success="handleRefresh"
   />
+
+  <DictDataForm ref="dictDataFormRef" @success="handleBusinessTypeCreated" />
 </template>
 
 <script lang="ts" setup>
@@ -74,7 +89,8 @@ import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as CategoryApi from '@/api/system/category'
 import CategoryDrawer from './CategoryDrawer.vue'
-
+import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
+import { Plus } from '@element-plus/icons-vue'
 
 interface CategoryVO {
   id?: number
@@ -255,6 +271,15 @@ const handleBusinessTypeChange = (value: string | number) => {
   getList()
 }
 
+const dictDataFormRef = ref()
+const handleCreateBusinessType = () => {
+  dictDataFormRef.value?.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
+}
+const handleBusinessTypeCreated = () => {
+  // 重新加载业务分类字典
+  businessTypeOptions.value = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE)
+}
+
 const setDefaultBusinessType = () => {
   const defaultCode = businessTypeOptions.value?.[0]?.value
   if (defaultCode && !queryParams.businessTypeCode) {
@@ -303,6 +328,9 @@ onMounted(async () => {
 }
 
 .filter-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-weight: 500;
   color: #333;
 }
