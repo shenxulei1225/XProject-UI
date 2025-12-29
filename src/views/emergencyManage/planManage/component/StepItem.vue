@@ -51,7 +51,7 @@
                     </transition>
 
                     <transition name="slide-fade">
-                        <div class="commandBox" v-if="isExpand && isNodeExpanded(item.id)">
+                        <div class="commandBox" v-if="isExpand && isNodeExpanded(item.id)&& item.commands && item.commands.length > 0">
                             <div class="step-field-text"
                                 v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
         
@@ -247,28 +247,6 @@ const isNodeExpanded = (nodeId) => {
     return nodeExpandState.value.get(nodeId) ?? true // 默认展开
 }
 
-// 为数据项添加假数据（用于测试）
-const addMockCommands = (data) => {
-    if (!Array.isArray(data)) return []
-    return data.map(item => {
-        if (!item || typeof item !== 'object') return item
-        const newItem = { ...item }
-        // 如果项没有 commands 或 commands 为空，添加假数据
-        if (!newItem.commands || !Array.isArray(newItem.commands) || newItem.commands.length === 0) {
-            newItem.commands = [
-                { id: 1, name: '启动应急预案' },
-                { id: 2, name: '通知相关人员' },
-                { id: 3, name: '启动应急响应' }
-            ]
-        }
-        // 递归处理子节点
-        if (newItem.children && Array.isArray(newItem.children) && newItem.children.length > 0) {
-            newItem.children = addMockCommands(newItem.children)
-        }
-        return newItem
-    })
-}
-
 // 处理HTML内容，清理不需要的颜色继承
 const cleanHtmlContent = (html) => {
     if (!html) return html
@@ -293,9 +271,9 @@ const cleanHtmlContent = (html) => {
     return tempDiv.innerHTML
 }
 
-// 计算属性：返回带有假数据的数据
+// 计算属性：处理数据
 const processedData = computed(() => {
-    const data = addMockCommands(Array.isArray(props.data) ? props.data : [])
+    const data = Array.isArray(props.data) ? props.data : []
 
     // 处理每个步骤的描述HTML
     return data.map(item => ({
