@@ -695,6 +695,11 @@ const organizeTreeData = () => {
       if (step.children && step.children.length > 0) {
         markLevel(step.children, level + 1)
       }
+      // if (step.commandIdList && step.commandIdList.length > 0) {
+      //  console.log('step.commandIdList:', step.commandIdList)
+      // //  step.commandIdList里转为数字
+      // const step.commandIdList = step.commandIdList.map((id: string) => Number(id))
+      // }
     })
   }
   markLevel(formData.value.steps, 1)

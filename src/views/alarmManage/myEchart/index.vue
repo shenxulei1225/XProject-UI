@@ -1,10 +1,12 @@
 <template>
   <div class="container">
-    <el-row >
+    <div class="chart-iframe-box" style="width: 100%; height: 100%;background-color: rgba(0, 0, 0, 0.5);">
+      <iframe :src="proportionSrc" frameborder="0" style="width: 100%; height: 100%;"></iframe>
+    </div>
+    <!-- <el-row >
       <el-col :span="16">
-        <iframe :src="proportionSrc" frameborder="0"></iframe>
       </el-col>
-    </el-row>
+    </el-row> -->
     <!-- <el-row :gutter="20" >
       <el-col :span="12">
         <Circular />
@@ -23,7 +25,7 @@
 </template>
 <script setup>
 
-const proportionSrc = new URL('./echartHTML/proportion.html', import.meta.url).href
+const proportionSrc = new URL('./echartHTML/data-monitor-all.html', import.meta.url).href
 // const proportionSrc = new URL('./proportionV22.html', import.meta.url).href
 
 </script>

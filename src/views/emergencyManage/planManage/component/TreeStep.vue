@@ -573,7 +573,7 @@ const editStep = async (item) => {
       responsibleDeptId: item.responsibleDeptId || undefined,
       responsiblePostId: item.responsiblePostId || undefined,
       timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
-      commands: item.commands || []
+      commandIdList: item.commandIdList || []
     }; 
     // 检测描述字段是否为富文本
     useRichText.value = isRichText(item.stepDescription);
@@ -805,7 +805,7 @@ const saveStep = async () => {
     
     // 提取指令ID列表
     const commandIdList = editingStep.value.commands && Array.isArray(editingStep.value.commands)
-      ? editingStep.value.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => Number(id))
+      ? editingStep.value.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => String(id))
       : []
     
     // 构建保存数据，排除commands字段（后端只接受commandIdList）

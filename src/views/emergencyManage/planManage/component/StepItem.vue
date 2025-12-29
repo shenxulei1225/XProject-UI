@@ -22,9 +22,9 @@
                     <div class="node-title" :class="{ 'child-node-title': item.level != 2, 'collapsed': !isNodeExpanded(item.id) }">
                         <div class="step-title-text" style="font-size: 14px;">
                             {{ item.stepTitle }}
-                            <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
+                            <!-- <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
                                 ({{ item.timeLimit }}分钟内)
-                            </span>
+                            </span> -->
 
                         </div>
                     </div>
@@ -56,9 +56,9 @@
                                 v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
         
                                 <!-- 标签显示 -->
-                                <el-tag type="primary" color="#e6f1fc" v-for="(command, index) in item.commands" :key="index"
+                                <el-tag type="primary" color="#e6f1fc" v-for="(command, index) in item.commands" :key="command?.id || index"
                                     class="node-command-tag" size="small">
-                                    {{ command.name }}
+                                    {{ (command && typeof command === 'object' && command.name) ? command.name : '加载中...' }}
                                 </el-tag>
                         </div>
                     </transition>
@@ -66,13 +66,19 @@
                         <div class="otherBox" v-if="isExpand && isNodeExpanded(item.id)">
                             <div class="resUser">
                                     <div class="step-field-text">负责人：</div>
-                                    <!-- <div>{{ item.responsibleUserId }}</div> -->
-                                    <div class="fieldV">张卿鸿  应急部</div>
+                                    <div class="fieldV" v-if="item.responsibleUserId">
+                                        <template v-if="getUserInfo(item.responsibleUserId)">
+                                            {{ getUserInfo(item.responsibleUserId).name }}<span v-if="getUserInfo(item.responsibleUserId).deptName">  {{ getUserInfo(item.responsibleUserId).deptName }}</span>
+                                        </template>
+                                        <template v-else>加载中...</template>
+                                    </div>
+                                    <div class="fieldV" v-else>--</div>
                             </div>
                             <!-- 响应时限 -->
-                            <div class="timeLimit">
+                            <div class="timeLimit" v-if="item.timeLimit">
                                     <div class="step-field-text">响应时限：</div>
-                                    <div class="fieldV">{{ item.timeLimit ?? '60分钟以内'}}</div>
+                                    <!-- <div class="fieldV">{{ item.timeLimit ?? '60分钟以内'}}</div> -->
+                                    <div class="fieldV">{{ formatTimeLimit(item.timeLimit) }}</div>
                             </div>
                         </div>
                     </transition>
@@ -143,13 +149,16 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, computed } from 'vue';
+import { ref, watch, onMounted, computed, reactive } from 'vue';
 import { ElTooltip, ElDropdown, ElDropdownMenu, ElDropdownItem, ElIcon, ElMessage } from 'element-plus';
 import { Setting, EditPen, Delete, Plus, Pointer, Rank, ArrowDown, ArrowUp } from '@element-plus/icons-vue';
 import FormSelector from '@/components/FormSelector/index.vue'
 import CommandSelect from '@/views/emergencyManage/command/CommandSelect.vue'
 import { updateStep } from '@/api/emergency/step'
+import { getCommandTemplateById } from '@/api/emergency/command'
 import draggable from 'vuedraggable'
+import * as UserApi from '@/api/system/user'
+import * as DeptApi from '@/api/system/dept'
 
 // 定义组件属性
 const props = defineProps({
@@ -271,11 +280,205 @@ const cleanHtmlContent = (html) => {
     return tempDiv.innerHTML
 }
 
+// 指令缓存，避免重复请求
+const commandCache = ref(new Map())
+
+// 用户信息缓存，存储 userId -> { name, deptName }，使用 reactive 对象确保响应式
+const userInfoCache = reactive({})
+
+// 部门信息缓存，存储 deptId -> { name }，使用 reactive 对象确保响应式
+const deptInfoCache = reactive({})
+
+// 根据ID获取指令详情
+const getCommandById = async (id) => {
+    // 先检查缓存
+    if (commandCache.value.has(id)) {
+        return commandCache.value.get(id)
+    }
+    
+    try {
+        const command = await getCommandTemplateById(id)
+        // 缓存结果
+        commandCache.value.set(id, command)
+        return command
+    } catch (error) {
+        console.error(`获取指令详情失败 (ID: ${id}):`, error)
+        return null
+    }
+}
+
+// 根据部门ID获取部门信息
+const getDeptById = async (deptId) => {
+    if (!deptId) return null
+    
+    // 先检查缓存
+    if (deptInfoCache[deptId]) {
+        return deptInfoCache[deptId]
+    }
+    
+    try {
+        const dept = await DeptApi.getDept(deptId)
+        // 缓存结果
+        deptInfoCache[deptId] = dept
+        return dept
+    } catch (error) {
+        console.error(`获取部门详情失败 (ID: ${deptId}):`, error)
+        return null
+    }
+}
+
+// 根据用户ID获取用户信息（包括部门名称）
+const getUserById = async (userId) => {
+    if (!userId) return null
+    
+    const userIdStr = String(userId)
+    
+    // 先检查缓存
+    if (userInfoCache[userIdStr]) {
+        return userInfoCache[userIdStr]
+    }
+    
+    try {
+        const user = await UserApi.getUser(Number(userId))
+        if (!user) return null
+        
+        // 获取部门信息
+        let deptName = ''
+        if (user.deptId) {
+            const dept = await getDeptById(user.deptId)
+            if (dept) {
+                deptName = dept.name || ''
+            }
+        }
+        
+        // 构建用户信息对象
+        const userInfo = {
+            name: user.nickname || user.username || '',
+            deptName: deptName
+        }
+        
+        // 缓存结果（使用响应式对象，确保视图更新）
+        userInfoCache[userIdStr] = userInfo
+        return userInfo
+    } catch (error) {
+        console.error(`获取用户详情失败 (ID: ${userId}):`, error)
+        return null
+    }
+}
+
+// 获取用户信息（从缓存或异步加载）
+const getUserInfo = (userId) => {
+    if (!userId) return null
+    
+    const userIdStr = String(userId)
+    
+    // 如果缓存中有，直接返回
+    if (userInfoCache[userIdStr]) {
+        return userInfoCache[userIdStr]
+    }
+    
+    // 如果缓存中没有，异步加载
+    getUserById(userId).catch(err => {
+        console.error('加载用户信息失败:', err)
+    })
+    
+    return null
+}
+
+// 格式化响应时限显示
+const formatTimeLimit = (timeLimit) => {
+    if (!timeLimit || timeLimit === null || timeLimit === undefined) {
+        return ''
+    }
+    
+    const minutes = Number(timeLimit)
+    if (isNaN(minutes) || minutes <= 0) {
+        return ''
+    }
+    
+    // 如果小于等于60分钟，显示"XX分钟以内"
+    if (minutes <= 60) {
+        return `${minutes}分钟以内`
+    }
+    
+    // 如果超过60分钟，转换为小时和分钟
+    const hours = Math.floor(minutes / 60)
+    const remainingMinutes = minutes % 60
+    
+    // 如果刚好是整数小时（没有余数分钟），显示"X小时以内"
+    if (remainingMinutes === 0) {
+        return `${hours}小时以内`
+    }
+    
+    // 如果有余数分钟，显示"X小时X分钟以内"
+    return `${hours}小时${remainingMinutes}分钟以内`
+}
+
+// 将 commandIdList 转换为 commands 对象数组
+const convertCommandIdListToCommands = async (item) => {
+    // 如果已经有 commands 且是对象数组（包含 name 属性），直接返回
+    if (item.commands && Array.isArray(item.commands) && item.commands.length > 0) {
+        // 检查第一个元素是否是对象且有 name 属性
+        const firstCommand = item.commands[0]
+        if (typeof firstCommand === 'object' && firstCommand !== null && firstCommand.name) {
+            return item.commands
+        }
+    }
+    
+    // 如果有 commandIdList，根据 ID 获取指令详情
+    if (item.commandIdList && Array.isArray(item.commandIdList) && item.commandIdList.length > 0) {
+        // 过滤掉无效的 ID
+        const validIds = item.commandIdList.filter(id => id !== null && id !== undefined && id !== '')
+        if (validIds.length === 0) {
+            return []
+        }
+        
+        const commandPromises = validIds.map(id => getCommandById(String(id)))
+        const commands = await Promise.all(commandPromises)
+        // 过滤掉 null 值
+        return commands.filter(cmd => cmd !== null)
+    }
+    
+    return []
+}
+
+// 处理步骤数据，包括转换 commandIdList
+const processStepItem = async (item) => {
+    if (!item || typeof item !== 'object') {
+        return item
+    }
+    
+    const processedItem = {
+        ...item,
+        stepDescription: cleanHtmlContent(item.stepDescription)
+    }
+    
+    // 转换指令列表：如果有 commandIdList 或者 commands 不是有效的对象数组，则转换
+    const needsConversion = item.commandIdList || 
+        (item.commands && (!Array.isArray(item.commands) || item.commands.length === 0 || 
+        (item.commands.length > 0 && (typeof item.commands[0] !== 'object' || !item.commands[0].name))))
+    
+    if (needsConversion) {
+        processedItem.commands = await convertCommandIdListToCommands(item)
+    } else if (item.commands) {
+        // 保持原有的 commands
+        processedItem.commands = item.commands
+    }
+    
+    // 递归处理子节点（子节点会在递归渲染时自己处理，这里也可以提前处理以提高性能）
+    if (item.children && Array.isArray(item.children) && item.children.length > 0) {
+        const childrenPromises = item.children.map(child => processStepItem(child))
+        processedItem.children = await Promise.all(childrenPromises)
+    }
+    
+    return processedItem
+}
+
 // 计算属性：处理数据
 const processedData = computed(() => {
     const data = Array.isArray(props.data) ? props.data : []
-
-    // 处理每个步骤的描述HTML
+    // 注意：由于异步操作，这里先返回基本处理的数据
+    // 实际的指令转换会在 watch 中异步完成
     return data.map(item => ({
         ...item,
         stepDescription: cleanHtmlContent(item.stepDescription)
@@ -285,9 +488,56 @@ const processedData = computed(() => {
 // 本地数据副本，用于拖拽（乐观更新）
 const localData = ref([])
 
+// 异步处理指令数据
+const processCommandsAsync = async (data) => {
+    if (!Array.isArray(data) || data.length === 0) {
+        return []
+    }
+    
+    const processedPromises = data.map(item => processStepItem(item))
+    return await Promise.all(processedPromises)
+}
+
+// 递归收集所有节点的负责人ID
+const collectResponsibleUserIds = (items) => {
+    const userIds = new Set()
+    if (!Array.isArray(items)) return userIds
+    
+    items.forEach(item => {
+        if (item && item.responsibleUserId) {
+            userIds.add(item.responsibleUserId)
+        }
+        if (item && item.children && Array.isArray(item.children)) {
+            const childUserIds = collectResponsibleUserIds(item.children)
+            childUserIds.forEach(id => userIds.add(id))
+        }
+    })
+    return userIds
+}
+
 // 监听 processedData 的变化，同步到本地数据
-watch(processedData, (newData) => {
+watch(processedData, async (newData) => {
+    // 先设置基本数据
     localData.value = [...(newData || [])]
+    
+    // 异步处理指令数据
+    try {
+        const processed = await processCommandsAsync(newData)
+        localData.value = processed
+        
+        // 预加载所有负责人的用户信息
+        const userIds = collectResponsibleUserIds(processed)
+        userIds.forEach(userId => {
+            const userIdStr = String(userId)
+            if (userId && !userInfoCache[userIdStr]) {
+                getUserById(userId).catch(err => {
+                    console.error('预加载用户信息失败:', err)
+                })
+            }
+        })
+    } catch (error) {
+        console.error('处理指令数据失败:', error)
+    }
 }, { deep: true, immediate: true })
 
 // 监听 marginLeft 的变化，更新CSS变量
@@ -405,7 +655,7 @@ const handleDragEnd = async (evt) => {
                 responsibleUserId: item.responsibleUserId || undefined,
                 timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
                 commandIdList: item.commands && Array.isArray(item.commands)
-                    ? item.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => Number(id))
+                    ? item.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => String(id))
                     : []
             });
         }
@@ -469,7 +719,7 @@ const handleCommandConfirm = async (commands) => {
             responsibleDeptId: step.responsibleDeptId || undefined,
             responsibleUserId: step.responsibleUserId || undefined,
             timeLimit: step.timeLimit !== undefined && step.timeLimit !== null ? Number(step.timeLimit) : undefined,
-            commandIdList: commandIdList.map(id => Number(id))
+            commandIdList: commandIdList.map(id => String(id))
         }
 
         try {
