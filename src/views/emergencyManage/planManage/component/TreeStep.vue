@@ -78,20 +78,8 @@
                     </div>
                   </template>
                     <div style="width: 100%;">
-                        <div style="display: flex; align-items: center;">
-                            <el-button 
-                                type="primary" 
-                                size="small" 
-                                @click="openCommandSelector"
-                            >
-                                <el-icon><Plus /></el-icon>
-                                <span style="margin-left: 4px;">添加指令</span>
-                            </el-button>
-                            <span v-if="editingStep.commands && editingStep.commands.length > 0" style="color: #909399; font-size: 12px;margin-left: 10px;">
-                                已选择 {{ editingStep.commands.length }} 个指令
-                            </span>
-                        </div>
-                        <div v-if="editingStep.commands && editingStep.commands.length > 0" class="command-list-preview">
+                        <!-- 已选指令标签显示 -->
+                        <!-- <div v-if="editingStep.commands && editingStep.commands.length > 0" style="margin-bottom: 12px;">
                             <el-tag
                                 v-for="(command, index) in editingStep.commands"
                                 :key="command.id || index"
@@ -101,6 +89,36 @@
                             >
                                 {{ command.name }}
                             </el-tag>
+                        </div> -->
+                        <!-- 指令列表 -->
+                        <div v-loading="commandLoading" style="border: 1px solid #dcdfe6; border-radius: 4px; padding: 0px 10px; max-height: 300px; overflow-y: auto;">
+                            <div
+                                v-for="category in commandCategoryOptions"
+                                :key="category.value"
+                                style="margin-bottom: 0px;"
+                            >
+                                <div style="font-weight: 500; margin-bottom: 0px; color: #303133;">
+                                    {{ category.label }}
+                                </div>
+                                <div style="padding-left: 12px;display: flex;flex-wrap: wrap;">
+                                    <div
+                                        v-for="command in (commandsByCategoryMap[category.value] || [])"
+                                        :key="command.id"
+                                        style="margin-bottom: 4px;margin-right: 12px;"
+                                    >
+                                        <el-checkbox
+                                        size="small"
+                                            :model-value="isCommandSelected(command.id)"
+                                            @change="(checked) => toggleCommandSelection(command, checked)"
+                                        >
+                                            {{ command.name }}
+                                        </el-checkbox>
+                                    </div>
+                                    <div v-if="!commandsByCategoryMap[category.value] || commandsByCategoryMap[category.value].length === 0" style="color: #909399; font-size: 12px; padding: 8px 0;">
+                                        暂无指令
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </el-form-item>
@@ -167,7 +185,6 @@
                 </span>
             </template>
         </el-dialog>
-        <CommandSelect ref="commandSelectRef" :plan-category-id="props.planCategoryId" @confirm="handleCommandConfirm" />
         <div v-if="showDeleteConfirm" class="delete-confirm-overlay" @click.self="closeDeleteConfirm">
             <div class="delete-confirm">
                 <h3>确认删除</h3>
@@ -192,9 +209,9 @@ import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
 import expandRightIcon from '@/assets/imgs/expand-right-icon.svg'
 import { createStep, updateStep,getStepTree, deleteStep as deleteStepApi } from '@/api/emergency/step'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
-import CommandSelect from '@/views/emergencyManage/command/CommandSelect.vue'
+import { getCommandTemplateListByCategory } from '@/api/emergency/command'
 import { Editor } from '@/components/Editor'
 
 const message = useMessage() // 消息弹窗
@@ -443,7 +460,7 @@ const handleFormSelect = async (result) => {
   }
 };
 // 新增：添加根步骤的方法
-const addRootStep = (item) => {
+const addRootStep = async (item) => {
   console.log('新增根步骤item:', item);
   if (!props.planId) {
     ElMessage.warning('请先创建并保存预案后再添加步骤');
@@ -480,6 +497,8 @@ const addRootStep = (item) => {
   showEditDialog.value = true;
   // 加载用户列表
   searchUser('');
+  // 加载指令列表
+  await loadCommands();
 };
 
 const deleteResLevel = () => {
@@ -562,15 +581,21 @@ const editStep = async (item) => {
     showEditDialog.value = true;
     // 加载用户列表
     await searchUser('');
+    // 加载指令列表
+    await loadCommands();
     // 如果已有选中的用户，需要确保该用户在列表中
     if (item.responsibleUserId) {
       const selectedUser = userList.value.find(u => u.id === item.responsibleUserId);
       if (!selectedUser) {
         // 如果不在列表中，尝试获取用户详情
         try {
-          const res = await UserApi.getUser(item.responsibleUserId);
-          if (res) {
-            userList.value.unshift(res);
+          // 确保 userId 是 number 类型
+          const userId = Number(item.responsibleUserId);
+          if (!isNaN(userId) && userId > 0) {
+            const res = await UserApi.getUser(userId);
+            if (res) {
+              userList.value.unshift(res);
+            }
           }
         } catch (error) {
           console.error('获取用户详情失败', error);
@@ -592,7 +617,7 @@ const deleteStep = (item) => {
 };
 
 // 新增步骤
-const addStep = (item) => {
+const addStep = async (item) => {
 console.log('item:', item);
     if (!props.planId) {
       ElMessage.warning('请先创建并保存预案后再添加步骤');
@@ -626,6 +651,8 @@ console.log('item:', item);
     showEditDialog.value = true;
     // 加载用户列表
     searchUser('');
+    // 加载指令列表
+    await loadCommands();
 };
 
 // 关闭编辑对话框
@@ -693,25 +720,72 @@ const handleStepOrderChange = async (data) => {
 };
 
 const formRef = ref(null);
-const commandSelectRef = ref(null);
 
-// 打开指令选择器
-const openCommandSelector = () => {
-  const existingCommands = editingStep.value.commands || []
-  commandSelectRef.value?.openSelector(existingCommands)
-}
+// 指令相关数据
+const commandLoading = ref(false);
+const commandCategoryOptions = ref(getStrDictOptions(DICT_TYPE.COMMAND_CATEGORY));
+const commandsByCategoryMap = ref({});
 
-// 处理指令选择确认
-const handleCommandConfirm = (commands) => {
-  editingStep.value.commands = commands || []
-}
+// 判断指令是否已选择
+const isCommandSelected = (commandId) => {
+  return (editingStep.value.commands || []).some(cmd => cmd.id === commandId);
+};
+
+// 切换指令选择状态
+const toggleCommandSelection = (command, checked) => {
+  if (!editingStep.value.commands) {
+    editingStep.value.commands = [];
+  }
+  
+  if (checked) {
+    // 选中，添加指令（如果不存在）
+    const index = editingStep.value.commands.findIndex(cmd => cmd.id === command.id);
+    if (index === -1) {
+      editingStep.value.commands.push({ ...command });
+    }
+  } else {
+    // 取消选中，移除指令
+    const index = editingStep.value.commands.findIndex(cmd => cmd.id === command.id);
+    if (index > -1) {
+      editingStep.value.commands.splice(index, 1);
+    }
+  }
+};
 
 // 移除指令
 const removeCommand = (index) => {
   if (editingStep.value.commands && Array.isArray(editingStep.value.commands)) {
-    editingStep.value.commands.splice(index, 1)
+    editingStep.value.commands.splice(index, 1);
   }
-}
+};
+
+// 加载指令列表
+const loadCommands = async () => {
+  commandLoading.value = true;
+  try {
+    // 初始化分类映射
+    commandsByCategoryMap.value = {};
+    
+    // 为每个分类加载指令
+    const promises = commandCategoryOptions.value.map(async (category) => {
+      try {
+        const params = { category: category.value, status: 1 }; // status: 1 表示启用状态
+        const data = await getCommandTemplateListByCategory(params);
+        commandsByCategoryMap.value[category.value] = Array.isArray(data) ? data : (data?.list || []);
+      } catch (error) {
+        console.error(`加载分类 ${category.label} 的指令失败:`, error);
+        commandsByCategoryMap.value[category.value] = [];
+      }
+    });
+    
+    await Promise.all(promises);
+  } catch (error) {
+    console.error('加载指令列表失败:', error);
+    ElMessage.error('加载指令列表失败');
+  } finally {
+    commandLoading.value = false;
+  }
+};
 
 const saveStep = async () => {
   try {
@@ -909,11 +983,4 @@ defineExpose({
     }
 }
 
-.command-list-preview {
-    min-height: 32px;
-    padding: 8px;
-    background-color: #f5f7fa;
-    border: 1px solid #dcdfe6;
-    border-radius: 4px;
-}
 </style>

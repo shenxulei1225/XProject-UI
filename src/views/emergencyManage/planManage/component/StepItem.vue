@@ -19,7 +19,7 @@
                 </div>
                 <!-- 节点内容包装器 -->
                 <div class="node-content-wrapper" @click="nodeClick(item)" v-if="isExpand || item?.level == 2">
-                    <div class="node-title" :class="{ 'child-node-title': item.level != 2 }">
+                    <div class="node-title" :class="{ 'child-node-title': item.level != 2, 'collapsed': !isNodeExpanded(item.id) }">
                         <div class="step-title-text" style="font-size: 14px;">
                             {{ item.stepTitle }}
                             <span v-if="item.timeLimit" style="display: inline-block;color:#46a1ff">
@@ -125,11 +125,11 @@
     <div v-if="isEditMode && isFirstLevel && (isExpand || data.some(item => item?.level == 2))"
         class="step-item add-node-item" :style="{ marginLeft: `${marginLeft}px` }">
         <div class="node-content-wrapper" @click="handleAddRootNode">
-            <div class="node-title">
-                <span class="step-title-text" style="font-size: 14px; font-style: italic;">
+            <div class="node-title" style="margin-bottom: 0;">
+                <div class="step-title-text" style="font-size: 14px; font-style: italic;">
                     <!-- <el-icon style="vertical-align: middle; margin-right: 4px;"><Plus /></el-icon> -->
                     新增步骤
-                </span>
+                </div>
             </div>
         </div>
         <!-- 节点圆形标识 -->
@@ -557,7 +557,8 @@ const handleCommandConfirm = async (commands) => {
                 content: '';
                 position: absolute;
                 width: 1px;
-                height: 100%;
+                // height: 100%;
+                height: calc(100% + var(--node-content-wrapper-margin-bottom));
                 background:var(--main-color);
                 left: calc(50% - 0.5px);
                 top: 0px;
@@ -601,10 +602,6 @@ const handleCommandConfirm = async (commands) => {
 
     // 新增节点样式
     &.add-node-item {
-        .node-circle {
-            // background-color: #67C23A;
-        }
-
         .node-content-wrapper {
             cursor: pointer;
             // border: 1px dashed #67C23A;
@@ -623,12 +620,13 @@ const handleCommandConfirm = async (commands) => {
         position: relative;
         // border: 1px solid #ddd;
         // border: 1px dashed #409eff;
-        box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.1);
+        box-shadow: 0 0 6px 0 rgba(0, 0, 0, 0.1);
         border-radius: 6px;
         margin-bottom: var(--node-content-wrapper-margin-bottom);
         // margin-left: 10px;
         padding: var(--node-content-wrapper-padding-left);
         padding-top: var(--node-content-wrapper-padding-top);
+        padding-bottom: var(--node-content-wrapper-padding-top);
         // margin-bottom: 10px;
         // overflow: hidden;
         // background-color: #f5f5f5;
@@ -654,8 +652,9 @@ const handleCommandConfirm = async (commands) => {
             top: calc(var(--circle-width) + var(--circle-width) / 2 - 2px);
             bottom: 0px;
             left: var(--hasVerticalLine-position-left);
-            width: 1px;
-            height: 100%;
+            width: 1px; 
+            // height: 100%;
+            height: calc(100% + var(--node-content-wrapper-margin-bottom));
             border-left: 1px solid #46a1ff;
             // background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             transform: translateX(-50%);
@@ -663,7 +662,7 @@ const handleCommandConfirm = async (commands) => {
             // border: 1px solid red;
         }
         .is-last{
-            height: calc(100% + var(--circle-width)/2 - 2px);
+            height: calc(100% + var(--circle-width)/2 - 5px + var(--node-content-wrapper-padding-top));
         }
 
         .node-actions {
@@ -757,6 +756,11 @@ const handleCommandConfirm = async (commands) => {
         min-width: 20px;
         // font-weight: bold;
         margin-bottom: 8px;
+        
+        // 收起状态时 margin-bottom 为 0
+        &.collapsed {
+            margin-bottom: 0;
+        }
         &::before {
             content: '';
             position: absolute;
@@ -935,11 +939,11 @@ const handleCommandConfirm = async (commands) => {
     --step-item-padding-left: 15px;
 
     // node-content-wrapper距下面的距离
-    --node-content-wrapper-margin-bottom: 10px;
+    --node-content-wrapper-margin-bottom: 15px;
 
     //node-content-wrapper的内边距
     --node-content-wrapper-padding-left: 10px;
-    --node-content-wrapper-padding-top: 5px;
+    --node-content-wrapper-padding-top: 8px;
 
     // 动态marginLeft变量（通过JavaScript设置）
     --dynamic-margin-left: 40px;

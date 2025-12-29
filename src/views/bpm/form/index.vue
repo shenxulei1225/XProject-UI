@@ -39,14 +39,14 @@
   <!-- 列表 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list">
-      <el-table-column align="center" label="编号" prop="id" />
+      <!-- <el-table-column align="center" label="编号" prop="id" /> -->
       <el-table-column align="center" label="表单名" prop="name" />
       <el-table-column align="center" label="状态" prop="status">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column align="center" label="备注" prop="remark" />
+      <!-- <el-table-column align="center" label="备注" prop="remark" /> -->
       <el-table-column
         :formatter="dateFormatter"
         align="center"
