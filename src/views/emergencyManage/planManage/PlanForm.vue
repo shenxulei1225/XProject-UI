@@ -1034,15 +1034,6 @@ const resetForm = () => {
     }
   }
   
-  .form-item-tip {
-    font-size: 12px;
-    color: #909399 !important;
-    line-height: 1;
-    // margin-top: 8px;
-    display: block;
-    
-  }
-  
   .tableBox{
      height: 100%;
     // border-right: 1px solid #ebeef5;
@@ -1101,6 +1092,20 @@ const resetForm = () => {
       }
 
     }
+  }
+}
+
+.form-item-tip {
+  font-size: 12px;
+  color: #666 !important;
+  line-height: 1;
+  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  
+  .question-icon {
+    margin-right: 4px;
   }
 }
 

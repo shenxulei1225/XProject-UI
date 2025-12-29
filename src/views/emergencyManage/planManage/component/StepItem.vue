@@ -519,7 +519,7 @@ const handleCommandConfirm = async (commands) => {
         position: absolute;
         top: 10px;
         left: -0px;
-        border-left: 1px solid #46a1ff;
+        border-left: 1px solid var(--main-color);
         transform: translateX(-50%);
         // width: 100px;
         height: 100%;
@@ -531,7 +531,7 @@ const handleCommandConfirm = async (commands) => {
         height: var(--circle-width);
         border-radius: 50%;
         padding: 5px;
-        background-color: #46a1ff;
+        background-color: var(--main-color);
         // background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
         position: absolute;
         left: 0px;
@@ -558,7 +558,7 @@ const handleCommandConfirm = async (commands) => {
                 position: absolute;
                 width: 1px;
                 height: 100%;
-                background:#46a1ff ;
+                background:var(--main-color);
                 left: calc(50% - 0.5px);
                 top: 0px;
                 z-index: -1;
@@ -927,6 +927,9 @@ const handleCommandConfirm = async (commands) => {
 
 <style lang="scss">
 :root {
+
+    // 主要颜色
+    --main-color: #0072da;
 
     // 步骤项的左边的距离 
     --step-item-padding-left: 15px;

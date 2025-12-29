@@ -17,7 +17,7 @@
 
         <el-dialog
             v-model="showEditDialog"
-            :title="isAddingChild || isAddingRoot ? '新增步骤' : '编辑步骤'"
+            :title="'编制步骤'"
             width="600px"
             :close-on-click-modal="false"
             @close="closeEditDialog"
@@ -84,7 +84,7 @@
                                 size="small" 
                                 @click="openCommandSelector"
                             >
-                                <!-- <el-icon><Pointer /></el-icon> -->
+                                <el-icon><Plus /></el-icon>
                                 <span style="margin-left: 4px;">添加指令</span>
                             </el-button>
                             <span v-if="editingStep.commands && editingStep.commands.length > 0" style="color: #909399; font-size: 12px;margin-left: 10px;">
@@ -124,12 +124,40 @@
                     </div>
                 </el-form-item>
                 <el-form-item label="描述" prop="stepDescription">
-                    <Editor 
-                        v-model="editingStep.stepDescription" 
-                        height="20vh"
-                        :toolbar-config="simpleToolbarConfig"
-                        :editor-config="{ placeholder: '点击添加步骤描述' }"
-                    />
+                    <div style="width: 100%;">
+                        <div style="display: flex; justify-content: flex-end; margin-bottom: 8px;">
+                            <el-button-group>
+                                <el-button 
+                                    :type="!useRichText ? 'primary' : 'default'" 
+                                    size="small"
+                                    @click="switchToTextarea"
+                                >
+                                    多行文本
+                                </el-button>
+                                <el-button 
+                                    :type="useRichText ? 'primary' : 'default'" 
+                                    size="small"
+                                    @click="useRichText = true"
+                                >
+                                    富文本
+                                </el-button>
+                            </el-button-group>
+                        </div>
+                        <el-input 
+                            v-if="!useRichText"
+                            v-model="editingStep.stepDescription" 
+                            type="textarea"
+                            :rows="6"
+                            placeholder="点击添加步骤描述"
+                        />
+                        <Editor 
+                            v-else
+                            v-model="editingStep.stepDescription" 
+                            height="20vh"
+                            :toolbar-config="simpleToolbarConfig"
+                            :editor-config="{ placeholder: '点击添加步骤描述' }"
+                        />
+                    </div>
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -158,7 +186,7 @@
 import { ref, defineProps, defineEmits, watch } from 'vue';
 import StepItem from './StepItem.vue';
 import {ElMessageBox,ElMessage  } from 'element-plus'
-import { Pointer, QuestionFilled } from '@element-plus/icons-vue'
+import { Pointer, QuestionFilled, Plus } from '@element-plus/icons-vue'
 import addIcon from '@/assets/imgs/add-icon.svg'
 import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
@@ -167,6 +195,7 @@ import { createStep, updateStep,getStepTree, deleteStep as deleteStepApi } from 
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
 import CommandSelect from '@/views/emergencyManage/command/CommandSelect.vue'
+import { Editor } from '@/components/Editor'
 
 const message = useMessage() // 消息弹窗
 const props  = defineProps({
@@ -264,6 +293,7 @@ const parentStep = ref(null);
 const editingStep = ref({});
 const deletingStep = ref({});
 const isStageLocked = ref(false); // 子节点阶段保持与父节点一致
+const useRichText = ref(false); // 是否使用富文本编辑器
 
 const stageOptions = [
   { title: '预警阶段' },
@@ -427,6 +457,7 @@ const addRootStep = (item) => {
   // isAddingRoot.value = false; // 正在添加根节点
   parentStep.value = null;
   isStageLocked.value = true;
+  useRichText.value = false; // 新增时默认使用多行文本框
   // 计算同级节点数量，stepOrder = 同级节点数量 + 1
   const siblingCount = item.children ? item.children.length : 0;
   const stepOrder = siblingCount + 1;
@@ -463,6 +494,56 @@ const deleteResLevel = () => {
       console.log('取消删除');
     });
 }
+// 检测值是否为富文本（HTML）
+const isRichText = (value) => {
+  if (!value || typeof value !== 'string') {
+    return false;
+  }
+  // 检测是否包含HTML标签
+  const htmlTagRegex = /<\/?[a-z][\s\S]*>/i;
+  return htmlTagRegex.test(value);
+};
+
+// 去除HTML标签，只保留纯文本
+const stripHtmlTags = (html) => {
+  if (!html || typeof html !== 'string') {
+    return '';
+  }
+  // 创建一个临时DOM元素来解析HTML
+  const tmp = document.createElement('DIV');
+  tmp.innerHTML = html;
+  return tmp.textContent || tmp.innerText || '';
+};
+
+// 切换到多行文本模式
+const switchToTextarea = async () => {
+  const currentValue = editingStep.value.stepDescription || '';
+  
+  // 如果当前内容包含HTML标签（富文本），需要提示用户
+  if (isRichText(currentValue)) {
+    try {
+      await ElMessageBox.confirm(
+        '切换为多行文本将清除所有样式（如字体、颜色等），是否继续？',
+        '提示',
+        {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      );
+      // 用户确认后，清除HTML标签，只保留纯文本
+      editingStep.value.stepDescription = stripHtmlTags(currentValue);
+      useRichText.value = false;
+    } catch {
+      // 用户取消，不做任何操作
+      return;
+    }
+  } else {
+    // 如果不包含HTML标签，直接切换
+    useRichText.value = false;
+  }
+};
+
 // 编辑步骤
 const editStep = async (item) => {
     editingStep.value = { 
@@ -475,6 +556,8 @@ const editStep = async (item) => {
       timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
       commands: item.commands || []
     }; 
+    // 检测描述字段是否为富文本
+    useRichText.value = isRichText(item.stepDescription);
     isStageLocked.value = true;
     showEditDialog.value = true;
     // 加载用户列表
@@ -519,6 +602,7 @@ console.log('item:', item);
     isAddingRoot.value = false; // 不是添加根节点
     parentStep.value = item;
     isStageLocked.value = true;
+    useRichText.value = false; // 新增时默认使用多行文本框
     // 计算同级节点数量，stepOrder = 同级节点数量 + 1
     const siblingCount = item.children ? item.children.length : 0;
     const stepOrder = siblingCount + 1;
@@ -551,6 +635,7 @@ const closeEditDialog = () => {
   isAddingRoot.value = false;
   isAddingChild.value = false;
   isStageLocked.value = false;
+  useRichText.value = false; // 重置为默认的多行文本框
 };
 
 // 监听弹窗打开，清空占位符文本
