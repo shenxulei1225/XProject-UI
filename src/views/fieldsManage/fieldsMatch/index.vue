@@ -28,13 +28,14 @@
                     :label="item.label"
                     :value="item.value"
                   />
+                  <template #footer>
+                    <el-button :icon="Plus" type="primary" plain size="small" style="align-items: right;" @click="handleCreateBusinessType">新增分类</el-button>
+                  </template>
                 </el-select>
-              <!-- <el-button text type="primary" size="small" @click="expandAllCategories">
-                {{ categoryTreeExpanded ? '收起' : '展开' }}
-              </el-button> -->
             </div>
           </template>
           <el-tree
+            v-if="categoryTree.length > 0"
             ref="categoryTreeRef"
             :data="categoryTree"
             :props="{ children: 'children', label: 'name' }"
@@ -49,6 +50,9 @@
                 class="tree-node-content" 
                 :class="{ 'is-leaf': isLeafNode(data) }"
                 :data-node-id="data.id"
+                @dragover.prevent="handleCategoryTreeDragOver($event, data)"
+                @dragleave="handleCategoryTreeDragLeave($event)"
+                @drop.prevent="handleCategoryTreeDrop($event, data)"
               >
                 <span class="node-label">{{ node.label }}</span>
                 <el-button
@@ -64,6 +68,7 @@
               </div>
             </template>
           </el-tree>
+          <el-empty v-else description="暂无分类数据" />
         </el-card>
       </div>
 
@@ -73,25 +78,52 @@
           <template #header>
             <div class="card-header">
               <div class="card-title">
-                <span>{{ selectedCategoryId ? `模型列表 - ${selectedCategoryName}` : '未绑定分类的模型' }}</span>
+                <span>
+                  {{ selectedCategoryName || '模型列表' }}
+                </span>
                 <el-button type="primary" size="small" @click="handleCreateModel" style="margin-left: 12px">
-                    <el-icon class="mr-4px"><Plus /></el-icon>
-                    创建模型
+                  <el-icon class="mr-4px"><Plus /></el-icon>
+                  创建模型
                 </el-button>
-
               </div>
-              <el-input
-                v-model="modelSearchKeyword"
-                placeholder="搜索模型"
-                clearable
-                size="small"
-                style="width: 200px"
-                @input="handleModelSearch"
-              >
-                <template #prefix>
-                  <el-icon><Search /></el-icon>
-                </template>
-              </el-input>
+              <div class="card-actions">
+                <el-button
+                  type="primary"
+                  size="small"
+                  v-if="selectedCategoryId"
+                  @click="toggleShowUnbound"
+                >
+                  查看未绑定模型
+                </el-button>
+                <div
+                  class="model-search-wrapper"
+                  :class="{ 'is-expanded': modelSearchExpanded }"
+                >
+                  <el-input
+                    v-model="modelSearchKeyword"
+                    placeholder="搜索模型"
+                    clearable
+                    size="small"
+                    class="model-search-input"
+                    @input="handleModelSearch"
+                    @keyup.enter="handleModelSearch"
+                    @blur="handleModelSearchBlur"
+                    style="max-width: 150px;"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button
+                    class="model-search-toggle"
+                    circle
+                    size="small"
+                    @click="toggleModelSearch"
+                  >
+                    <el-icon><Search /></el-icon>
+                  </el-button>
+                </div>
+              </div>
             </div>
           </template>
           
@@ -153,23 +185,40 @@
           <template #header>
             <div class="card-header">
               <div class="card-title">字段池</div>
-              <el-button type="primary" size="small" @click="handleCreateField">
+              <div class="card-actions">
+                <el-button type="primary" size="small" @click="handleCreateField">
                   <el-icon class="mr-4px"><Plus /></el-icon>
                   创建字段
                 </el-button>
-                <el-input
-                  v-model="fieldSearchKeyword"
-                  placeholder="搜索字段"
-                  clearable
-                  size="small"
-                  style="width: 150px"
-                  @input="handleFieldSearch"
+                <div
+                  class="model-search-wrapper"
+                  :class="{ 'is-expanded': fieldSearchExpanded }"
                 >
-                  <template #prefix>
+                  <el-input
+                    v-model="fieldSearchKeyword"
+                    placeholder="搜索字段"
+                    clearable
+                    size="small"
+                    class="model-search-input"
+                    @input="handleFieldSearch"
+                    @keyup.enter="handleFieldSearch"
+                    @blur="handleFieldSearchBlur"
+                    style="max-width: 150px;"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button
+                    class="model-search-toggle"
+                    circle
+                    size="small"
+                    @click="toggleFieldSearch"
+                  >
                     <el-icon><Search /></el-icon>
-                  </template>
-                </el-input>
-               
+                  </el-button>
+                </div>
+              </div>
             </div>
           </template>
           <div class="field-pool-container">
@@ -188,7 +237,7 @@
                   <div class="field-preview">
                   <!-- 字符串类型 -->
                   <el-input
-                    v-if="field.fieldType === 'STRING'"
+                    v-if="field.type === 'STRING'"
                     v-model="field.previewValue"
                     placeholder="请输入"
                     size="small"
@@ -196,7 +245,7 @@
                   />
                   <!-- 整数类型 -->
                   <el-input-number
-                    v-else-if="field.fieldType === 'INTEGER'"
+                    v-else-if="field.type === 'INTEGER'"
                     v-model="field.previewValue"
                     :min="0"
                     placeholder="请输入"
@@ -206,7 +255,7 @@
                   />
                   <!-- 浮点数类型 -->
                   <el-input-number
-                    v-else-if="field.fieldType === 'FLOAT'"
+                    v-else-if="field.type === 'FLOAT'"
                     v-model="field.previewValue"
                     :precision="2"
                     :min="0"
@@ -217,13 +266,13 @@
                   />
                   <!-- 布尔值类型 -->
                   <el-switch
-                    v-else-if="field.fieldType === 'BOOLEAN'"
+                    v-else-if="field.type === 'BOOLEAN'"
                     v-model="field.previewValue"
                     @click.stop
                   />
                   <!-- 日期类型 -->
                   <el-date-picker
-                    v-else-if="field.fieldType === 'DATE'"
+                    v-else-if="field.type === 'DATE'"
                     v-model="field.previewValue"
                     type="date"
                     placeholder="选择日期"
@@ -233,7 +282,7 @@
                   />
                   <!-- 日期时间类型 -->
                   <el-date-picker
-                    v-else-if="field.fieldType === 'DATETIME'"
+                    v-else-if="field.type === 'DATETIME'"
                     v-model="field.previewValue"
                     type="datetime"
                     placeholder="选择日期时间"
@@ -243,7 +292,7 @@
                   />
                   <!-- 文本类型 -->
                   <el-input
-                    v-else-if="field.fieldType === 'TEXT'"
+                    v-else-if="field.type === 'TEXT'"
                     v-model="field.previewValue"
                     type="textarea"
                     :rows="2"
@@ -253,7 +302,7 @@
                   />
                   <!-- 数字类型 -->
                   <el-input-number
-                    v-else-if="field.fieldType === 'NUMBER'"
+                    v-else-if="field.type === 'NUMBER'"
                     v-model="field.previewValue"
                     :min="0"
                     placeholder="请输入"
@@ -272,7 +321,7 @@
                   </div>
                 </div>
                 <div class="field-type">
-                  <el-tag size="small" type="info">{{ getFieldTypeLabel(field.fieldType) }}</el-tag>
+                  <el-tag size="small" type="info">{{ getFieldTypeLabel(field.type) }}</el-tag>
                 </div>
                 <div class="field-desc" v-if="field.description">{{ field.description }}</div>
               </div>
@@ -293,6 +342,7 @@
       :field-list="fieldList"
       @success="handleModelSaveSuccess"
       @fieldCreated="handleFieldCreated"
+      @createField="handleCreateField"
     />
 
     <!-- 字段创建/编辑对话框 -->
@@ -300,6 +350,9 @@
 
     <!-- 操作指引按钮 -->
     <GuideButton page-key="fieldsMatch" />
+    
+    <!-- 业务类型字典数据表单 -->
+    <DictDataForm ref="dictDataFormRef" @success="handleBusinessTypeCreated" />
   </div>
 </template>
 
@@ -311,6 +364,9 @@ import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as FieldApi from '@/api/fields'
 import { getDictDataPage } from '@/api/system/dict/dict.data'
+import { DICT_TYPE } from '@/utils/dict'
+import { useDictStoreWithOut } from '@/store/modules/dict'
+import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import BusinessModelDrawer from './BusinessModelDrawer.vue'
 import FieldDialog from './FieldDialog.vue'
 import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
@@ -318,6 +374,12 @@ import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
 // 业务类型
 const businessTypeOptions = ref([])
 const currentBusinessType = ref(null)
+
+// 字典缓存
+const dictStore = useDictStoreWithOut()
+
+// 字典数据表单
+const dictDataFormRef = ref(null)
 
 // 分类树
 const categoryTree = ref([])
@@ -329,6 +391,12 @@ const modelList = ref([])
 const selectedCategoryId = ref(null)
 const selectedCategoryName = ref('')
 const modelSearchKeyword = ref('')
+// 字段池搜索框展开状态
+const fieldSearchExpanded = ref(false)
+// 是否仅查看未绑定模型
+const showUnboundOnly = ref(false)
+// 模型搜索框展开状态
+const modelSearchExpanded = ref(false)
 const draggedModel = ref(null)
 
 // 字段池
@@ -348,13 +416,15 @@ const fieldDialogRef = ref(null)
 
 // 过滤后的模型列表
 const filteredModels = computed(() => {
-  let models = modelList.value.filter(model => {
-    if (selectedCategoryId.value) {
-      return model.categoryId === selectedCategoryId.value
-    } else {
-      return !model.categoryId
-    }
-  })
+  let models = [...modelList.value]
+
+  // 查看未绑定模型：忽略分类，只看当前业务类型下未绑定的模型
+  if (showUnboundOnly.value) {
+    models = models.filter(model => !model.categoryId)
+  } else if (selectedCategoryId.value) {
+    // 按当前选中的分类查看已绑定模型
+    models = models.filter(model => model.categoryId === selectedCategoryId.value)
+  }
 
   if (modelSearchKeyword.value) {
     const keyword = modelSearchKeyword.value.toLowerCase()
@@ -392,16 +462,16 @@ const filteredFields = computed(() => {
 // 字段类型中文映射
 const getFieldTypeLabel = (fieldType) => {
   const typeMap = {
-    'STRING': '字符串',
+    'STRING': '短文本',
     'INTEGER': '整数',
-    'FLOAT': '浮点数',
+    'FLOAT': '小数',
     'BOOLEAN': '布尔值',
     'DATE': '日期',
     'DATETIME': '日期时间',
-    'TEXT': '文本',
-    'NUMBER': '数字',
-    'ENUM': '枚举',
-    'JSON': 'JSON'
+    'TEXT': '多行文本',
+    // 'NUMBER': '数字',
+    // 'ENUM': '枚举',
+    // 'JSON': 'JSON'
   }
   return typeMap[fieldType] || fieldType || '未知'
 }
@@ -481,7 +551,7 @@ const loadModelList = async () => {
 const initFieldPreviewValue = (field) => {
   if (field.previewValue !== undefined) return field
   
-  const fieldType = field.fieldType
+  const fieldType = field.type
   let defaultValue = null
   
   switch (fieldType) {
@@ -539,6 +609,7 @@ const handleBusinessTypeChange = async (value) => {
   await loadModelList()
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
+  showUnboundOnly.value = false
 }
 
 // 展开/收起分类树
@@ -618,9 +689,41 @@ const handleModelSearch = () => {
   // 已通过 computed 自动过滤
 }
 
+// 切换“查看未绑定模型”
+const toggleShowUnbound = () => {
+  // showUnboundOnly.value = !showUnboundOnly.value
+  selectedCategoryId.value = null
+  selectedCategoryName.value = ''
+  loadModelList()
+}
+
+// 模型搜索框展开 / 收起
+const toggleModelSearch = () => {
+  modelSearchExpanded.value = !modelSearchExpanded.value
+}
+
+// 搜索框失焦时，如果没有关键字则自动收起
+const handleModelSearchBlur = () => {
+  if (!modelSearchKeyword.value) {
+    modelSearchExpanded.value = false
+  }
+}
+
 // 字段搜索
 const handleFieldSearch = () => {
   // 已通过 computed 自动过滤
+}
+
+// 字段搜索框展开 / 收起
+const toggleFieldSearch = () => {
+  fieldSearchExpanded.value = !fieldSearchExpanded.value
+}
+
+// 字段搜索框失焦时，如果没有关键字则自动收起
+const handleFieldSearchBlur = () => {
+  if (!fieldSearchKeyword.value) {
+    fieldSearchExpanded.value = false
+  }
 }
 
 // 模型拖拽开始
@@ -754,70 +857,79 @@ const findNodeById = (nodes, id) => {
 }
 
 // 分类树节点拖拽悬停处理
-const handleCategoryTreeDragOver = (event) => {
-  if (draggedModel.value) {
+const handleCategoryTreeDragOver = (event, nodeData) => {
+  if (draggedModel.value && nodeData && isLeafNode(nodeData)) {
     event.preventDefault()
-    const treeNodeContent = event.target.closest('.tree-node-content')
-    if (treeNodeContent) {
-      const nodeId = treeNodeContent.getAttribute('data-node-id')
-      if (nodeId) {
-        const nodeData = findNodeById(categoryTree.value, Number(nodeId))
-        if (nodeData && isLeafNode(nodeData)) {
-          const treeNode = event.target.closest('.el-tree-node')
-          if (treeNode) {
-            treeNode.classList.add('drag-over-category')
-          }
-        }
-      }
+    event.stopPropagation()
+    const treeNode = event.currentTarget.closest('.el-tree-node')
+    if (treeNode) {
+      treeNode.classList.add('drag-over-category')
     }
   }
 }
 
 // 分类树节点拖拽离开
 const handleCategoryTreeDragLeave = (event) => {
-  const treeNode = event.target.closest('.el-tree-node')
+  const treeNode = event.currentTarget.closest('.el-tree-node')
   if (treeNode) {
     treeNode.classList.remove('drag-over-category')
   }
 }
 
 // 分类树节点放置
-const handleCategoryTreeDrop = async (event) => {
+const handleCategoryTreeDrop = async (event, nodeData) => {
   if (!draggedModel.value) return
   
   event.preventDefault()
   event.stopPropagation()
   
-  const treeNodeContent = event.target.closest('.tree-node-content')
-  if (!treeNodeContent) return
-  
-  const treeNode = event.target.closest('.el-tree-node')
+  const treeNode = event.currentTarget.closest('.el-tree-node')
   if (treeNode) {
     treeNode.classList.remove('drag-over-category')
   }
   
-  const nodeId = treeNodeContent.getAttribute('data-node-id')
-  if (!nodeId) return
-  
-  const nodeData = findNodeById(categoryTree.value, Number(nodeId))
   if (!nodeData || !isLeafNode(nodeData)) {
     ElMessage.warning('只能拖拽到叶子节点')
+    draggedModel.value = null
     return
   }
 
+  // 如果模型已经绑定到该分类，无需重复绑定
+  if (draggedModel.value.categoryId === nodeData.id) {
+    ElMessage.info('模型已绑定到该分类')
+    draggedModel.value = null
+    return
+  }
+
+  // 保存模型引用，避免在异步操作中被清空
+  const modelToBind = draggedModel.value
+  const targetCategoryId = nodeData.id
+  const targetCategoryName = nodeData.name
+
   try {
-    await BusinessModelApi.updateBusinessModel({
-      id: draggedModel.value.id,
-      categoryId: nodeData.id
-    })
+    // 先获取完整的模型数据
+    const modelDetailRes = await BusinessModelApi.getBusinessModel(modelToBind.id)
+    const modelDetail = modelDetailRes?.data || modelDetailRes || {}
+    
+    // 构建完整的更新数据，只修改 categoryId
+    const updateData = {
+      id: modelToBind.id,
+      name: modelDetail.name || modelToBind.name,
+      businessTypeCode: modelDetail.businessTypeCode || modelToBind.businessTypeCode || currentBusinessType.value,
+      description: modelDetail.description || modelToBind.description || '',
+      status: modelDetail.status !== undefined ? modelDetail.status : (modelToBind.status !== undefined ? modelToBind.status : 1),
+      categoryId: targetCategoryId
+    }
+    
+    await BusinessModelApi.updateBusinessModel(updateData)
     ElMessage.success('绑定分类成功')
     await loadModelList()
     // 更新选中状态
-    selectedCategoryId.value = nodeData.id
-    selectedCategoryName.value = nodeData.name
+    selectedCategoryId.value = targetCategoryId
+    selectedCategoryName.value = targetCategoryName
   } catch (error) {
     console.error('绑定分类失败', error)
-    ElMessage.error('绑定分类失败')
+    ElMessage.error('绑定分类失败：' + (error?.message || '未知错误'))
   } finally {
     draggedModel.value = null
   }
@@ -834,25 +946,31 @@ onMounted(async () => {
     ])
   }
   
-  // 绑定分类树的拖拽事件
-  nextTick(() => {
-    const treeEl = document.querySelector('.category-tree')
-    if (treeEl) {
-      treeEl.addEventListener('dragover', handleCategoryTreeDragOver)
-      treeEl.addEventListener('dragleave', handleCategoryTreeDragLeave)
-      treeEl.addEventListener('drop', handleCategoryTreeDrop)
-    }
-  })
+  // 事件监听器已直接在模板中绑定，无需通过 DOM 查询
 })
 
-// 清理事件监听
-onUnmounted(() => {
-  const treeEl = document.querySelector('.category-tree')
-  if (treeEl) {
-    treeEl.removeEventListener('dragover', handleCategoryTreeDragOver)
-    treeEl.removeEventListener('dragleave', handleCategoryTreeDragLeave)
-    treeEl.removeEventListener('drop', handleCategoryTreeDrop)
+// 新增业务类型
+const handleCreateBusinessType = () => {
+  if (dictDataFormRef.value) {
+    dictDataFormRef.value.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
   }
+}
+
+// 业务类型创建成功回调
+const handleBusinessTypeCreated = async () => {
+  // 刷新字典缓存，重新从服务器加载字典数据
+  await dictStore.resetDict()
+  // 重新加载业务类型下拉数据
+  await loadBusinessTypes()
+  // 根据当前选中的业务类型刷新分类树和模型列表
+  if (currentBusinessType.value) {
+    await Promise.all([loadCategoryTree(), loadModelList()])
+  }
+}
+
+// 清理事件监听（事件已在模板中绑定，Vue 会自动清理）
+onUnmounted(() => {
+  // 事件监听器由 Vue 自动管理，无需手动清理
 })
 </script>
 
@@ -922,6 +1040,30 @@ onUnmounted(() => {
         font-size: 16px;
         color: #303133;
       }
+
+      .card-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .model-search-wrapper {
+        display: flex;
+        align-items: center;
+
+        .model-search-input {
+          width: 0;
+          overflow: hidden;
+          transition: width 0.25s ease;
+          margin-right: 8px;
+        }
+
+        &.is-expanded {
+          .model-search-input {
+            width: 200px;
+          }
+        }
+      }
     }
   }
 }
@@ -948,8 +1090,15 @@ onUnmounted(() => {
     .add-model-btn {
       flex-shrink: 0;
       margin-left: 8px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease;
     }
 
+    &:hover .add-model-btn {
+      opacity: 1;
+      visibility: visible;
+    }
   }
 }
 
@@ -1067,7 +1216,7 @@ onUnmounted(() => {
 .field-pool-container {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 2px;
 
   .field-item {
     background: #fff;

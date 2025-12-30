@@ -24,7 +24,7 @@
             <span>业务分类</span>
             <el-button
               type="primary"
-              link
+              
               size="small"
               :icon="Plus"
               @click="handleCreateBusinessType"
@@ -308,10 +308,18 @@ const setDefaultBusinessType = () => {
 const handleDelete = async (row: CategoryVO) => {
   if (!row.id) return
   try {
-    await message.delConfirm()
-    let obj = {
-      id:row.id,
-      businessTypeCode:row.businessTypeCode
+    // 判断是否存在子节点
+    const hasChildren = !!(row.children && row.children.length > 0)
+    // 根据是否有子节点给出不同的删除提示
+    const content = hasChildren
+      ? '该分类存在子节点，继续删除将会同时删除其所有子节点，是否继续？'
+      : undefined
+    await message.delConfirm(content)
+    const obj = {
+      id: row.id,
+      businessTypeCode: row.businessTypeCode,
+      // 删除时显式传递是否级联删除
+      cascade: hasChildren ? true : false
     }
     await CategoryApi.deleteCategory(obj)
     message.success(t('common.delSuccess'))

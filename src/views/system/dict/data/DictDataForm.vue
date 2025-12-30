@@ -10,7 +10,7 @@
       <el-form-item label="字典类型" prop="type">
         <el-input
           v-model="formData.dictType"
-          :disabled="true"
+          :disabled="typeof formData.id !== 'undefined'"
           placeholder="请输入参数名称"
         />
       </el-form-item>
@@ -132,6 +132,44 @@ const open = async (type: string, id?: number, dictType?: string) => {
     formLoading.value = true
     try {
       formData.value = await DictDataApi.getDictData(id)
+    } finally {
+      formLoading.value = false
+    }
+    return
+  }
+
+  // 新增业务分类时，自动填充“显示排序”和“数据键值”为上一条记录的值 + 1
+  // 仅在 create 且为业务分类字典时生效，使用 /system/dict-data/page 接口
+  if (type === 'create' && dictType === DICT_TYPE.BUSINESS_TYPE) {
+    formLoading.value = true
+    try {
+      const pageParams = {
+        pageNo: 1,
+        pageSize: 10,
+        label: '',
+        dictType: dictType
+      }
+      const pageResult: any = await DictDataApi.getDictDataPage(pageParams as any)
+      const list = Array.isArray(pageResult?.list) ? pageResult.list : []
+      if (list.length > 0) {
+        // 计算 sort 最大值
+        const sortList = list
+          .map((item: any) => Number(item.sort))
+          .filter((v: any) => !Number.isNaN(v))
+        if (sortList.length > 0) {
+          const maxSort = Math.max(...sortList)
+          formData.value.sort = maxSort + 1
+        }
+
+        // 计算 value（数据键值）中可转为数字的最大值
+        const valueList = list
+          .map((item: any) => Number(item.value))
+          .filter((v: any) => !Number.isNaN(v))
+        if (valueList.length > 0) {
+          const maxValue = Math.max(...valueList)
+          formData.value.value = String(maxValue + 1)
+        }
+      }
     } finally {
       formLoading.value = false
     }

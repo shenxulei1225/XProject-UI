@@ -3,7 +3,7 @@
     v-model="visible"
     :title="drawerTitle"
     direction="rtl"
-    size="520px"
+    size="600px"
     class="custom-drawer"
   >
     <el-form
@@ -90,55 +90,6 @@
       </div>
     </template>
   </el-drawer>
-
-  <!-- 创建新字段对话框 -->
-  <el-dialog
-    v-model="newFieldDialogVisible"
-    title="创建新字段"
-    width="600px"
-    :close-on-click-modal="false"
-    @closed="resetNewFieldForm"
-  >
-    <el-form
-      ref="newFieldFormRef"
-      :model="newFieldFormData"
-      :rules="newFieldFormRules"
-      label-width="100px"
-    >
-      <el-form-item label="字段名称" prop="name">
-        <el-input v-model="newFieldFormData.name" placeholder="请输入字段名称" />
-      </el-form-item>
-      <el-form-item label="字段编码" prop="fieldName">
-        <el-input v-model="newFieldFormData.fieldName" placeholder="请输入字段编码（英文）" />
-      </el-form-item>
-      <el-form-item label="字段类型" prop="fieldType">
-        <el-select v-model="newFieldFormData.fieldType" placeholder="请选择字段类型" class="w-100">
-          <el-option label="字符串" value="STRING" />
-          <el-option label="整数" value="INTEGER" />
-          <el-option label="浮点数" value="FLOAT" />
-          <el-option label="布尔值" value="BOOLEAN" />
-          <el-option label="日期" value="DATE" />
-          <el-option label="日期时间" value="DATETIME" />
-          <el-option label="文本" value="TEXT" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="描述" prop="description">
-        <el-input
-          v-model="newFieldFormData.description"
-          type="textarea"
-          :rows="3"
-          placeholder="请输入字段描述"
-        />
-      </el-form-item>
-      <el-form-item label="单位" prop="unit">
-        <el-input v-model="newFieldFormData.unit" placeholder="请输入单位（可选）" />
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="newFieldDialogVisible = false">取 消</el-button>
-      <el-button type="primary" @click="handleSubmitNewField" :loading="newFieldSubmitLoading">确 定</el-button>
-    </template>
-  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -148,7 +99,6 @@ import { useMessage } from '@/hooks/web/useMessage'
 import { useI18n } from '@/hooks/web/useI18n'
 import { Plus } from '@element-plus/icons-vue'
 import * as BusinessModelApi from '@/api/businessModels'
-import * as FieldApi from '@/api/fields'
 
 defineOptions({ name: 'BusinessModelDrawer' })
 
@@ -213,27 +163,6 @@ const formRules = reactive<FormRules>({
   businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'change' }]
 })
 
-// 新字段创建对话框
-const newFieldDialogVisible = ref(false)
-const newFieldSubmitLoading = ref(false)
-const newFieldFormRef = ref()
-const newFieldFormData = ref({
-  name: '',
-  fieldName: '',
-  fieldType: '',
-  description: '',
-  unit: ''
-})
-
-const newFieldFormRules = reactive<FormRules>({
-  name: [{ required: true, message: '字段名称不能为空', trigger: 'blur' }],
-  fieldName: [
-    { required: true, message: '字段编码不能为空', trigger: 'blur' },
-    { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '字段编码必须以字母开头，只能包含字母、数字和下划线', trigger: 'blur' }
-  ],
-  fieldType: [{ required: true, message: '字段类型不能为空', trigger: 'change' }]
-})
-
 // 判断节点是否是叶子节点
 const isLeafNode = (node: CategoryNode): boolean => {
   return !node.children || node.children.length === 0
@@ -282,63 +211,9 @@ const resetForm = () => {
   isEditMode.value = false
 }
 
-const resetNewFieldForm = () => {
-  newFieldFormData.value = {
-    name: '',
-    fieldName: '',
-    fieldType: '',
-    description: '',
-    unit: ''
-  }
-  newFieldFormRef.value?.clearValidate?.()
-}
-
 const handleCreateNewField = () => {
-  resetNewFieldForm()
-  newFieldDialogVisible.value = true
-}
-
-const handleSubmitNewField = async () => {
-  if (!newFieldFormRef.value) return
-  const valid = await newFieldFormRef.value.validate()
-  if (!valid) return
-
-  newFieldSubmitLoading.value = true
-  try {
-    const createResult = await FieldApi.createField({
-      name: newFieldFormData.value.name,
-      fieldName: newFieldFormData.value.fieldName,
-      fieldType: newFieldFormData.value.fieldType,
-      description: newFieldFormData.value.description || undefined,
-      unit: newFieldFormData.value.unit || undefined,
-      source: 'CUSTOM',
-      status: 1
-    })
-    
-    // 获取新创建的字段ID
-    const newFieldId = createResult?.data?.id || createResult?.id || createResult
-    
-    if (newFieldId) {
-      // 将新字段ID添加到已选字段列表
-      if (!formData.value.selectedFieldIds) {
-        formData.value.selectedFieldIds = []
-      }
-      if (!formData.value.selectedFieldIds.includes(newFieldId)) {
-        formData.value.selectedFieldIds.push(newFieldId)
-      }
-      
-      message.success('字段创建成功，已添加到选择列表')
-      newFieldDialogVisible.value = false
-      
-      // 通知父组件刷新字段列表
-      emit('fieldCreated')
-    }
-  } catch (error) {
-    console.error('创建字段失败', error)
-    message.error('创建字段失败')
-  } finally {
-    newFieldSubmitLoading.value = false
-  }
+  // 交给父组件打开统一的字段新增组件（FieldDialog）
+  emit('createField')
 }
 
 const open = (businessTypeCode?: string | number, categoryId?: number | null) => {
@@ -416,6 +291,7 @@ watch(
 const emit = defineEmits<{
   (e: 'success'): void
   (e: 'fieldCreated'): void
+  (e: 'createField'): void
 }>()
 
 const submitForm = async () => {

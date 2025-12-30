@@ -20,8 +20,8 @@
       <!-- <el-form-item label="英文名称" prop="fieldName">
         <el-input v-model="formData.fieldName" placeholder="请输入字段英文名称" />
       </el-form-item> -->
-      <el-form-item label="字段类型" prop="fieldType">
-        <el-select v-model="formData.fieldType" placeholder="请选择字段类型" class="w-100">
+      <el-form-item label="字段类型" prop="type">
+        <el-select v-model="formData.type" placeholder="请选择字段类型" class="w-100">
           <el-option
             v-for="option in fieldTypeOptions"
             :key="option.value"
@@ -91,8 +91,26 @@
           placeholder="请输入字段描述"
         />
       </el-form-item>
-      <el-form-item label="单位" prop="unit">
-        <el-input v-model="formData.unit" placeholder="请输入单位（可选）" />
+      <el-form-item label="单位" prop="unit" >
+        <el-tree-select
+          v-model="formData.unit"
+          :data="unitTreeOptions"
+          :props="unitTreeProps"
+          node-key="value"
+          placeholder="请选择单位（可选）"
+          clearable
+          filterable
+          default-expand-all
+          check-strictly="false"
+          style="width: 83%;"
+        />
+        <el-button
+          type="primary"
+          :icon="Plus"
+          @click="openNewUnitDialog"
+          style="width: 15%;margin-left: 2%;"
+        >新增
+        </el-button>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -102,13 +120,66 @@
       </div>
     </template>
   </el-drawer>
+  <el-dialog
+    v-model="newUnitDialogVisible"
+    title="新增单位"
+    width="500px"
+  >
+    <el-form
+      ref="newUnitFormRef"
+      :model="newUnitForm"
+      :rules="newUnitFormRules"
+      label-width="100px"
+    >
+      <el-form-item label="单位名称" prop="label">
+        <el-input
+          v-model="newUnitForm.label"
+          placeholder="请输入单位名称，如：米"
+        />
+      </el-form-item>
+      <el-form-item label="单位值" prop="value">
+        <el-input
+          v-model="newUnitForm.value"
+          placeholder="请输入单位值，如：m"
+        />
+      </el-form-item>
+      <el-form-item label="单位类型" prop="unitType">
+        <el-radio-group v-model="newUnitForm.unitType" class="w-100">
+          <el-radio
+            v-for="option in unitTypeOptions"
+            :key="option.value"
+            :label="option.value"
+            style="display: block; margin-bottom: 12px;"
+          >
+            {{ option.label }}
+          </el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="备注" prop="remark">
+        <el-input
+          v-model="newUnitForm.remark"
+          type="textarea"
+          :rows="2"
+          placeholder="请输入备注，如：长度单位"
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <span class="dialog-footer">
+        <el-button @click="handleCancelNewUnit">取 消</el-button>
+        <el-button type="primary" :loading="newUnitLoading" @click="handleConfirmNewUnit">
+          确 定
+        </el-button>
+      </span>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup>
-import { ref, reactive, nextTick, computed } from 'vue'
+import { ref, reactive, nextTick, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as FieldApi from '@/api/fields'
-
+import { Plus } from '@element-plus/icons-vue'
 defineOptions({ name: 'FieldDialog' })
 
 const emit = defineEmits(['success'])
@@ -121,7 +192,7 @@ const drawerTitle = ref('创建字段')
 const formData = ref({
   name: '',
   // fieldName: '',
-  fieldType: '',
+  type: '',
   description: '',
   unit: ''
 })
@@ -131,7 +202,7 @@ const previewValue = ref({
   string: '',
   integer: 0,
   float: 0,
-  boolean: false,
+  boolean: true,
   date: '',
   datetime: '',
   text: ''
@@ -142,51 +213,44 @@ const hoveredFieldType = ref(null)
 
 // 计算当前应该显示的预览类型：优先显示悬停的，否则显示已选择的
 const currentPreviewType = computed(() => {
-  return hoveredFieldType.value || formData.value.fieldType
+  return hoveredFieldType.value || formData.value.type
 })
 
 // 字段类型选项配置
 const fieldTypeOptions = [
   {
-    label: '字符串',
+    label: '短文本',
     value: 'STRING',
-    icon: '📝',
     desc: '单行文本输入框，适用于短文本内容'
   },
   {
     label: '整数',
     value: 'INTEGER',
-    icon: '🔢',
     desc: '数字输入框，仅允许输入整数'
   },
   {
-    label: '浮点数',
+    label: '小数',
     value: 'FLOAT',
-    icon: '🔢',
     desc: '数字输入框，支持小数输入，可设置精度'
   },
   {
     label: '布尔值',
     value: 'BOOLEAN',
-    icon: '🔘',
     desc: '开关组件，用于表示是/否、真/假等二元状态'
   },
   {
     label: '日期',
     value: 'DATE',
-    icon: '📅',
     desc: '日期选择器，用于选择年-月-日'
   },
   {
     label: '日期时间',
     value: 'DATETIME',
-    icon: '🕐',
     desc: '日期时间选择器，用于选择年-月-日 时:分:秒'
   },
   {
-    label: '文本',
+    label: '多行文本',
     value: 'TEXT',
-    icon: '📄',
     desc: '多行文本输入框，适用于长文本内容'
   }
 ]
@@ -197,11 +261,219 @@ const formRules = reactive({
   //   { required: true, message: '字段编码不能为空', trigger: 'blur' },
   //   { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '字段编码必须以字母开头，只能包含字母、数字和下划线', trigger: 'blur' }
   // ],
-  fieldType: [{ required: true, message: '字段类型不能为空', trigger: 'change' }]
+  type: [{ required: true, message: '字段类型不能为空', trigger: 'change' }]
 })
 
 // 当前编辑的字段ID
 const editingFieldId = ref(null)
+
+// 单位选项列表（平铺）
+const unitOptions = ref([])
+
+// 单位树形选项（按 unitType 分组）
+const unitTreeOptions = ref([])
+
+// el-tree-select 配置
+const unitTreeProps = {
+  value: 'value',
+  label: 'label',
+  children: 'children'
+}
+
+// 新增单位弹窗
+const newUnitDialogVisible = ref(false)
+const newUnitFormRef = ref(null)
+const newUnitLoading = ref(false)
+
+// 新增单位表单数据
+const newUnitForm = ref({
+  label: '',
+  value: '',
+  unitType: '',
+  remark: ''
+})
+
+// 单位类型选项
+const unitTypeOptions = [
+  { label: '长度', value: 'LENGTH' },
+  { label: '重量', value: 'WEIGHT' },
+  { label: '体积', value: 'VOLUME' },
+  { label: '面积', value: 'AREA' },
+  { label: '时间', value: 'TIME' },
+  { label: '速度', value: 'SPEED' },
+  { label: '温度', value: 'TEMPERATURE' },
+  { label: '货币', value: 'CURRENCY' },
+  { label: '功率', value: 'POWER' },
+  { label: '压力', value: 'PRESSURE' },
+  { label: '频率', value: 'FREQUENCY' },
+  { label: '角度', value: 'ANGLE' },
+  { label: '密度', value: 'DENSITY' },
+  { label: '能量', value: 'ENERGY' },
+  { label: '数据存储', value: 'DATA_STORAGE' },
+  { label: '百分比', value: 'PERCENTAGE' },
+  { label: '比率', value: 'RATIO' },
+  { label: '数量', value: 'QUANTITY' },
+  { label: '其他', value: 'OTHER' }
+]
+
+// 新增单位表单验证规则
+const newUnitFormRules = reactive({
+  label: [{ required: true, message: '请输入单位名称', trigger: 'blur' }],
+  value: [{ required: true, message: '请输入单位值', trigger: 'blur' }],
+  unitType: [{ required: true, message: '请选择单位类型', trigger: 'change' }]
+})
+
+// 加载单位列表
+const loadUnits = async () => {
+  try {
+    const res = await FieldApi.getUnits()
+    // 处理返回的数据，假设返回的是数组
+    // 如果返回的是 { data: [...] } 格式，则使用 res.data
+    // 如果返回的是数组，则直接使用 res
+    const units = Array.isArray(res) ? res : (res?.data || [])
+
+    // 转换为选项格式，保留原始数据以便计算sort
+    unitOptions.value = units.map(unit => {
+      // 如果单位是字符串，直接使用
+      if (typeof unit === 'string') {
+        return { label: unit, value: unit, sort: 0 }
+      }
+      // 如果单位是对象，尝试获取 name 或 label 字段
+      return {
+        label: unit.name || unit.label || unit.value || unit,
+        value: unit.value || unit.name || unit.label || unit,
+        sort: unit.sort || 0,
+        ...unit // 保留原始数据
+      }
+    })
+
+    // 基于 remark 里的 unitType 构建树形结构：unitType -> 具体单位
+    const unitTypeMap = {}
+
+    unitOptions.value.forEach(option => {
+      let parsedRemark = {}
+      if (option.remark) {
+        try {
+          parsedRemark = JSON.parse(option.remark)
+        } catch (e) {
+          // remark 不是合法 JSON 时忽略
+        }
+      }
+
+      // 单位类型优先从 remark.unitType 取，没有的话退回实体上的 unitType 字段
+      const typeValue = parsedRemark.unitType || option.unitType || 'OTHER'
+
+      // 根据已有的 unitTypeOptions 找到中文名称
+      const typeConfig = unitTypeOptions.find(t => t.value === typeValue)
+      const typeLabel = typeConfig ? typeConfig.label : typeValue
+
+      if (!unitTypeMap[typeValue]) {
+        unitTypeMap[typeValue] = {
+          label: typeLabel,
+          value: typeValue,
+          // 根节点不可选，只能选子节点
+          disabled: true,
+          children: []
+        }
+      }
+
+      unitTypeMap[typeValue].children.push({
+        ...option,
+        // 确保子节点可选
+        disabled: false
+      })
+    })
+
+    // 只保留有子节点的类型
+    unitTreeOptions.value = Object.values(unitTypeMap).filter(
+      (node) => Array.isArray(node.children) && node.children.length > 0
+    )
+  } catch (error) {
+    console.error('加载单位列表失败', error)
+    // 不显示错误提示，避免影响用户体验
+  }
+}
+
+// 打开新增单位弹窗
+const openNewUnitDialog = () => {
+  // 重置表单
+  newUnitForm.value = {
+    label: '',
+    value: '',
+    unitType: '',
+    remark: ''
+  }
+  newUnitDialogVisible.value = true
+  nextTick(() => {
+    newUnitFormRef.value?.clearValidate()
+  })
+}
+
+// 取消新增单位
+const handleCancelNewUnit = () => {
+  newUnitDialogVisible.value = false
+  // 重置表单
+  newUnitForm.value = {
+    label: '',
+    value: '',
+    unitType: '',
+    remark: ''
+  }
+}
+
+// 计算下一个排序值（从现有单位列表中获取最大sort值+1）
+const getNextSort = () => {
+  if (unitOptions.value.length === 0) {
+    return 1
+  }
+  // 从单位列表中获取sort值，如果没有sort字段则默认为0
+  const maxSort = Math.max(
+    ...unitOptions.value.map(unit => {
+      // 如果unit是对象且包含sort字段
+      if (typeof unit === 'object' && unit.sort !== undefined) {
+        return unit.sort
+      }
+      return 0
+    }),
+    0
+  )
+  return maxSort + 1
+}
+
+// 提交新增单位
+const handleConfirmNewUnit = async () => {
+  if (!newUnitFormRef.value) return
+  const valid = await newUnitFormRef.value.validate()
+  if (!valid) return
+
+  newUnitLoading.value = true
+  try {
+    // 计算排序值
+    const nextSort = getNextSort()
+    
+    // 提交数据
+    await FieldApi.createUnit({
+      sort: nextSort,
+      label: newUnitForm.value.label,
+      value: newUnitForm.value.value,
+      unitType: newUnitForm.value.unitType,
+      status: 1,
+      remark: newUnitForm.value.remark || ''
+    })
+    
+    ElMessage.success('新增单位成功')
+    newUnitDialogVisible.value = false
+    
+    // 重新加载单位列表并选中新建的单位
+    await loadUnits()
+    formData.value.unit = newUnitForm.value.value
+  } catch (error) {
+    console.error('新增单位失败', error)
+    ElMessage.error('新增单位失败')
+  } finally {
+    newUnitLoading.value = false
+  }
+}
 
 // 打开抽屉（创建模式）
 const open = () => {
@@ -212,6 +484,8 @@ const open = () => {
   nextTick(() => {
     formRef.value?.clearValidate()
   })
+  // 加载单位列表
+  loadUnits()
 }
 
 // 打开抽屉（编辑模式）
@@ -219,6 +493,9 @@ const openForEdit = async (field) => {
   drawerTitle.value = '编辑字段'
   editingFieldId.value = field.id
   drawerVisible.value = true
+
+  // 加载单位列表
+  loadUnits()
 
   try {
     // 加载字段详情
@@ -242,7 +519,7 @@ const resetForm = () => {
   formData.value = {
     name: '',
     // fieldName: '',
-    fieldType: '',
+    type: '',
     description: '',
     unit: ''
   }
@@ -293,8 +570,15 @@ const handleSubmit = async () => {
   }
 }
 
+// 组件挂载时加载单位列表
+onMounted(() => {
+  loadUnits()
+})
+
 defineExpose({ open, openForEdit })
 </script>
+
+
 
 <style scoped>
 .w-100 {

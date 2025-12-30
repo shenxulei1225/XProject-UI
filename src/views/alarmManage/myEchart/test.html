@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>管廊环境监测微型卡片</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #2b2b2b; /* 仅作为展示背景 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        /* 核心容器：严格限制尺寸 447x230 */
+        .monitor-card {
+            width: 725px;
+            height: 553px;
+            background: #0b1120; /* 深空蓝背景 */
+            /* 顶部亮光装饰 */
+            background-image: linear-gradient(180deg, rgba(0, 229, 255, 0.05) 0%, rgba(11, 17, 32, 0) 100%);
+            border: 1px solid rgba(191, 90, 242, 0.2); /* 边框微调为紫色呼应 */
+            border-radius: 6px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+            position: relative;
+            overflow: hidden;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+
+        /* 装饰角标 */
+        .corner {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-style: solid;
+            pointer-events: none;
+            opacity: 0.8;
+        }
+        /* 左上角 - 紫色 */
+        .tl { top: 0; left: 0; border-width: 2px 0 0 2px; border-color: #bf5af2; }
+        /* 右上角 - 蓝色 */
+        .tr { top: 0; right: 0; border-width: 2px 2px 0 0; border-color: #00e5ff; }
+        /* 左下角 - 蓝色 */
+        .bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; border-color: #00e5ff; }
+        /* 右下角 - 紫色 */
+        .br { bottom: 0; right: 0; border-width: 0 2px 2px 0; border-color: #bf5af2; }
+
+        #chart-container {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="monitor-card">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+        <div id="chart-container"></div>
+    </div>
+
+<script>
+    const chart = echarts.init(document.getElementById('chart-container'));
+
+    // 模拟时间轴
+    const hours = Array.from({length: 12}, (_, i) => `${i*2}:00`);
+    
+    // 数据源
+    const dataTemp = [24, 25, 28, 32, 36, 41, 42, 38, 30, 26, 25, 24]; // 温度
+    const dataHum = [45, 46, 50, 60, 75, 82, 85, 70, 60, 55, 50, 48]; // 湿度
+    const dataCO2 = [420, 450, 500, 800, 1100, 1500, 900, 600, 500, 450, 430, 420]; // CO2
+    const dataO2 = [20.9, 20.9, 20.8, 20.5, 20.0, 19.4, 19.2, 19.8, 20.9, 21.0, 20.9, 20.9]; // O2
+
+    const option = {
+        backgroundColor: 'transparent',
+        tooltip: {
+            trigger: 'axis',
+            backgroundColor: 'rgba(11, 17, 32, 0.95)',
+            borderColor: '#bf5af2', // 紫色边框
+            textStyle: { color: '#fff', fontSize: 10 },
+            padding: 8,
+            formatter: function(params) {
+                let str = `<div style="font-size:10px;color:#888;margin-bottom:4px;">⏱ ${params[0].name}</div>`;
+                params.forEach(item => {
+                    let val = item.value;
+                    let color = item.color;
+                    if(typeof color === 'object' && color.colorStops) color = color.colorStops[0].color;
+                    
+                    // 单位处理
+                    let unit = '';
+                    if(item.seriesName === '温度') unit = '℃';
+                    if(item.seriesName === '湿度') unit = '%';
+                    if(item.seriesName === 'CO₂') unit = 'ppm';
+                    if(item.seriesName === 'O₂') unit = '%';
+
+                    str += `<div style="display:flex;justify-content:space-between;width:120px;line-height:1.5;">
+                            <span style="color:${color};font-size:11px;">● ${item.seriesName}</span>
+                            <span style="font-weight:bold;color:#eee;font-family:monospace">${val}${unit}</span>
+                            </div>`;
+                });
+                return str;
+            }
+        },
+        legend: {
+            data: ['温度', '湿度', 'CO₂', 'O₂'],
+            top: '5px',
+            itemWidth: 10,
+            itemHeight: 4,
+            textStyle: { color: '#ccc', fontSize: 10 }
+        },
+        grid: {
+            left: '5%',
+            right: '8%',
+            top: '22%',
+            bottom: '5%',
+            containLabel: true
+        },
+        xAxis: {
+            type: 'category',
+            data: hours,
+            axisLine: { lineStyle: { color: '#333' } },
+            axisTick: { show: false },
+            axisLabel: { color: '#666', fontSize: 9, interval: 2 }
+        },
+        yAxis: [
+            // 轴0: 左侧 (温度 & 湿度 0-100)
+            {
+                type: 'value',
+                min: 0, max: 100,
+                splitLine: { show: true, lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                axisLabel: { color: '#666', fontSize: 9 },
+                axisLine: { show: false }
+            },
+            // 轴1: 右侧 (CO2 0-2500)
+            {
+                type: 'value',
+                min: 0, max: 2500,
+                position: 'right',
+                splitLine: { show: false },
+                axisLabel: { color: '#faad14', fontSize: 9, formatter: v => v>=1000 ? (v/1000)+'k' : v },
+                axisLine: { show: false }
+            },
+            // 轴2: 隐形 (O2 15-25)
+            { type: 'value', min: 15, max: 25, show: false }
+        ],
+        series: [
+            // 1. 湿度 (Bar - 蓝色背景)
+            {
+                name: '湿度',
+                type: 'bar',
+                yAxisIndex: 0,
+                data: dataHum,
+                barWidth: 10,
+                itemStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: '#00e5ff' }, // 赛博蓝
+                        { offset: 1, color: 'rgba(0, 229, 255, 0.05)' }
+                    ]),
+                    borderRadius: [2, 2, 0, 0]
+                },
+                markLine: {
+                    symbol: 'none', silent: true,
+                    lineStyle: { color: '#00e5ff', type: 'dashed', opacity: 0.4 },
+                    data: [{ yAxis: 80, label: {show:false} }]
+                }
+            },
+            // 2. CO2 (Line - 黄色虚线)
+            {
+                name: 'CO₂',
+                type: 'line',
+                yAxisIndex: 1,
+                data: dataCO2,
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { width: 2, type: 'dotted', color: '#faad14' },
+                areaStyle: {
+                    color: new echarts.graphic.LinearGradient(0,0,0,1,[
+                        {offset:0, color:'rgba(250, 173, 20, 0.2)'},
+                        {offset:1, color:'rgba(250, 173, 20, 0)'}
+                    ])
+                },
+                markLine: {
+                    symbol: 'none', silent: true,
+                    lineStyle: { color: '#faad14', type: 'dashed', opacity: 0.5 },
+                    data: [{ yAxis: 1000, label: {show:false} }]
+                }
+            },
+            // 3. 温度 (Line - 核心修改：霓虹紫)
+            {
+                name: '温度',
+                type: 'line',
+                yAxisIndex: 0,
+                data: dataTemp,
+                smooth: true,
+                symbol: 'none', // 不显示数据点，只显示线条
+                lineStyle: {
+                    width: 2.5,
+                    color: '#bf5af2', // 【修改点】霓虹紫
+                    shadowBlur: 8,     // 发光效果
+                    shadowColor: '#bf5af2'
+                },
+                // 阈值线颜色同步修改
+                markLine: {
+                    symbol: 'none', silent: true,
+                    lineStyle: { color: '#bf5af2', type: 'solid', width: 1, opacity: 0.8 },
+                    label: { position: 'insideEndTop', formatter: '40℃', fontSize: 8, color: '#bf5af2' },
+                    data: [{ yAxis: 40 }]
+                }
+            },
+            // 4. O2 (Line - 绿色)
+            {
+                name: 'O₂',
+                type: 'line',
+                yAxisIndex: 2,
+                data: dataO2,
+                smooth: true,
+                symbol: 'circle',
+                symbolSize: 4,
+                itemStyle: { color: '#52c41a' }, // 鲜绿
+                lineStyle: { width: 2, color: '#52c41a' },
+                // 缺氧告警点
+                markPoint: {
+                    data: dataO2.map((val, i) => val < 19.5 ? { coord: [i, val], value: '缺氧', itemStyle:{color:'#ff4d4f'} } : null).filter(i=>i),
+                    symbolSize: 25, label: { fontSize: 8 }
+                },
+                markLine: {
+                    symbol: 'none', silent: true,
+                    lineStyle: { color: '#52c41a', type: 'solid', opacity: 0.5 },
+                    data: [{ yAxis: 19.5, label: {position:'start', formatter:'Min', fontSize:8, color:'#52c41a'} }]
+                }
+            }
+        ]
+    };
+
+    chart.setOption(option);
+</script>
+</body>
+</html>
