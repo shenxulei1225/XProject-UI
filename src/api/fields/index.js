@@ -2,22 +2,23 @@ import request from '@/config/axios'
 
 // 创建字段
 export const createField = (data) => {
-  return request.post({ url: '/system/field/fields', data })
+  return request.post({ url: '/system/field/create', data })
 }
 
 // 更新字段
-export const updateField = (id, data) => {
-  return request.put({ url: `/system/field/fields/${id}`, data })
+// data.id 字段编号（必填）
+export const updateField = (data) => {
+  return request.put({ url: '/system/field/update', data })
 }
 
 // 删除字段
 export const deleteField = (id) => {
-  return request.delete({ url: `/system/field/fields/${id}` })
+  return request.delete({ url: '/system/field/delete', params: { id } })
 }
 
 // 获取字段详情
 export const getField = (id) => {
-  return request.get({ url: `/system/field/fields/${id}` })
+  return request.get({ url: '/system/field/get', params: { id } })
 }
 
 // 搜索字段
@@ -34,17 +35,17 @@ export const searchField = (params) => {
 // pageNo 页码
 // pageSize 每页条数
 export const getFieldList = (params) => {
-  return request.get({ url: '/system/field/fields', params })
+  return request.get({ url: '/system/field/page', params })
 }
 
 // 启用字段
 export const enableField = (id) => {
-  return request.put({ url: `/system/field/fields/${id}/enable` })
+  return request.put({ url: '/system/field/update-status', data: { id, status: 1 } })
 }
 
 // 禁用字段
 export const disableField = (id) => {
-  return request.put({ url: `/system/field/fields/${id}/disable` })
+  return request.put({ url: '/system/field/update-status', data: { id, status: 0 } })
 }
 
 // 获取预设单位列表

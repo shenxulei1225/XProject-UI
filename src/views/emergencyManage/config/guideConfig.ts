@@ -216,6 +216,60 @@ export const configFormManageGuideSteps: GuideStep[] = [
 ]
 
 /**
+ * 字段匹配管理页面指引配置
+ */
+export const fieldsMatchGuideSteps: GuideStep[] = [
+  {
+    element: '.left-panel .panel-card',
+    popover: {
+      title: '分类树',
+      description: '左侧为分类树，显示当前业务的所有分类。<br/><strong>⚠️⚠️⚠️注意：</strong>模型是指当前分类下的具体物品。例如：「消防设备 / 灭火器」是分类，「泡沫灭火器 A 型号」就是模型',
+      side: 'right'
+    }
+  },
+  {
+    element: '.left-panel .el-select',
+    popover: {
+      title: '业务类型选择',
+      description: '选择不同的业务类型，系统会显示对应业务类型下的分类树。',
+      side: 'bottom'
+    }
+  },
+  {
+    element: '.center-panel .card-header .el-button--primary',
+    popover: {
+      title: '创建模型',
+      description: '点击可以创建新的业务模型。模型创建后可以拖动绑定到左侧分类。',
+      side: 'bottom'
+    }
+  },
+  {
+    element: '.center-panel .model-list-container',
+    popover: {
+      title: '模型列表',
+      description: '这里显示当前分类下的所有模型。您可以将字段从右侧字段池拖拽到模型卡片上来添加字段。模型卡片也可以拖拽到分类树节点上来绑定分类。',
+      side: 'left'
+    }
+  },
+  {
+    element: '.right-panel .card-header .el-button--primary',
+    popover: {
+      title: '创建字段',
+      description: '点击"创建字段"按钮可以创建新的字段。字段创建后会自动显示在字段池中。',
+      side: 'bottom'
+    }
+  },
+  {
+    element: '.right-panel .field-pool-container',
+    popover: {
+      title: '字段池',
+      description: '右侧为字段池，显示所有可用的字段。您可以点击字段进行编辑，也可以将字段拖拽到左侧的模型卡片上来为模型添加字段。',
+      side: 'left'
+    }
+  }
+]
+
+/**
  * 获取指定页面的指引配置
  * @param pageKey 页面标识
  * @param step 步骤索引（可选，用于多步骤页面的不同指引）
@@ -234,7 +288,8 @@ export const getGuideConfig = (pageKey: string, step?: number): Config => {
       } else if (step === 1) {
         steps = planFormGuideStepsStep1
       } else if (step === 2) {
-        steps = planFormGuideStepsStep2
+        // 第三步指引已注释，使用第一步的指引
+        steps = planFormGuideStepsStep0
       } else {
         // 默认返回第一步的指引
         steps = planFormGuideStepsStep0
@@ -245,6 +300,9 @@ export const getGuideConfig = (pageKey: string, step?: number): Config => {
       break
     case 'configFormManage':
       steps = configFormManageGuideSteps
+      break
+    case 'fieldsMatch':
+      steps = fieldsMatchGuideSteps
       break
     default:
       steps = []

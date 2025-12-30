@@ -1,117 +1,422 @@
 <template>
-  <div class="proTableContentHeight">
-    <ProTable 
-      :columns="tableColumns" 
-      :data="tableData" 
-      :treeData="treeData" 
-      :treeNodeProps="treeNodeProps" 
-      :treeDefaultExpandAll="true"
-      row-key="id"
-      :treeNodeKey="'id'"
-      @row-drop-to-tree="handleRowDropToTree"
-      @tree-node-reorder="handleTreeNodeReorder"
-      @add="handleAdd"
-    >
-      <!-- 左侧树上方：业务类型字典切换 -->
-      <template #left-panel-top>
-        <div class="business-type-filter">
-          <div class="filter-title">
-            <!-- <div>业务类型</div> -->
+  <div class="model-manage-container">
+    <!-- 业务类型选择 -->
+    <!-- <el-card shadow="never" class="business-type-card">
+      <el-select v-model="currentBusinessType" placeholder="请选择业务类型" @change="handleBusinessTypeChange" style="width: 300px">
+        <el-option
+          v-for="item in businessTypeOptions"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+      </el-select>
+      
+    </el-card> -->
 
-            <el-select v-model="currentBusinessType" placeholder="请选择" @change="handleBusinessTypeChange">
-              <el-option
-                v-for="item in businessTypeOptions"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </div>
-        </div>
-      </template>
-      <template #position="{ row }">
-        {{ getPositionName(row.position) }}
-      </template>
-      <!-- 自定义树节点：在叶子节点上添加新增模型按钮 -->
-      <template #tree-node="{ node, data }">
-        <div class="tree-node-wrapper">
-          <span class="tree-node-label">{{ node.label }}</span>
-          <el-button
-            v-if="isLeafNode(node, data)"
-            type="primary"
-            size="small"
-            link
-            class="add-model-btn"
-            @click.stop="handleAddModel(data)"
+    <!-- 三栏布局：分类树 | 模型列表 | 字段池 -->
+    <div class="main-content">
+      <!-- 左侧：分类树 -->
+      <div class="left-panel">
+        <el-card shadow="never" class="panel-card">
+          <template #header>
+            <div class="card-header">
+              <div class="card-title">分类树</div>
+              <el-select v-model="currentBusinessType" size="small" placeholder="请选择业务类型" @change="handleBusinessTypeChange" style="flex: 1;margin-left: 10%;">
+                  <el-option
+                    v-for="item in businessTypeOptions"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+              <!-- <el-button text type="primary" size="small" @click="expandAllCategories">
+                {{ categoryTreeExpanded ? '收起' : '展开' }}
+              </el-button> -->
+            </div>
+          </template>
+          <el-tree
+            ref="categoryTreeRef"
+            :data="categoryTree"
+            :props="{ children: 'children', label: 'name' }"
+            node-key="id"
+            :default-expand-all="categoryTreeExpanded"
+            :expand-on-click-node="false"
+            class="category-tree"
+            @node-click="handleCategoryNodeClick"
           >
-            新增模型
-          </el-button>
-        </div>
-      </template>
-    </ProTable>
+            <template #default="{ node, data }">
+              <div 
+                class="tree-node-content" 
+                :class="{ 'is-leaf': isLeafNode(data) }"
+                :data-node-id="data.id"
+              >
+                <span class="node-label">{{ node.label }}</span>
+                <el-button
+                  v-if="isLeafNode(data)"
+                  type="primary"
+                  link
+                  size="small"
+                  class="add-model-btn"
+                  @click.stop="handleAddModelToCategory(data)"
+                >
+                  新增模型
+                </el-button>
+              </div>
+            </template>
+          </el-tree>
+        </el-card>
+      </div>
+
+      <!-- 中间：模型列表 -->
+      <div class="center-panel">
+        <el-card shadow="never" class="panel-card">
+          <template #header>
+            <div class="card-header">
+              <div class="card-title">
+                <span>{{ selectedCategoryId ? `模型列表 - ${selectedCategoryName}` : '未绑定分类的模型' }}</span>
+                <el-button type="primary" size="small" @click="handleCreateModel" style="margin-left: 12px">
+                    <el-icon class="mr-4px"><Plus /></el-icon>
+                    创建模型
+                </el-button>
+
+              </div>
+              <el-input
+                v-model="modelSearchKeyword"
+                placeholder="搜索模型"
+                clearable
+                size="small"
+                style="width: 200px"
+                @input="handleModelSearch"
+              >
+                <template #prefix>
+                  <el-icon><Search /></el-icon>
+                </template>
+              </el-input>
+            </div>
+          </template>
+          
+          <div class="model-list-container">
+            <div
+              v-for="model in filteredModels"
+              :key="model.id"
+              class="model-card"
+              :data-model-id="model.id"
+              :draggable="true"
+              @dragstart="handleModelDragStart(model, $event)"
+              @dragend="handleModelDragEnd"
+              @dragover.prevent="handleModelCardDragOver"
+              @dragleave="handleModelCardDragLeave"
+              @drop.prevent="handleModelCardDrop(model, $event)"
+            >
+              <div class="model-header">
+                <div class="model-title">
+                  <!-- <el-icon class="drag-handle"><Rank /></el-icon> -->
+                  <span class="model-name">{{ model.name }}</span>
+                  <el-tag v-if="!model.categoryId" type="info" size="small">未绑定</el-tag>
+                </div>
+                <div class="model-actions">
+                  <el-button link type="primary" :icon="Edit" size="small" @click="handleEditModel(model)">编辑</el-button>
+                  <el-button link type="danger" :icon="Delete" size="small" @click="handleDeleteModel(model)">删除</el-button>
+                </div>
+              </div>
+              <div class="model-description" v-if="model.description">
+                {{ model.description }}
+              </div>
+              <!-- 模型字段列表 -->
+              <div class="model-fields" v-if="model.fields && model.fields.length > 0">
+                <div class="fields-title">字段列表：</div>
+                <div class="fields-list">
+                  <el-tag
+                    v-for="field in model.fields"
+                    :key="field.field.id"
+                    class="field-tag"
+                    closable
+                    @close="handleRemoveField(model.id, field.field.id)"
+                    @click="handleEditField(field)"
+                  >
+                    {{ field.field.name }}
+                  </el-tag>
+                </div>
+              </div>
+              <div class="model-fields-empty" v-else>
+                <el-text type="info" size="small">暂无字段，可从右侧字段池拖拽添加</el-text>
+              </div>
+            </div>
+            <el-empty v-if="filteredModels.length === 0" description="暂无模型数据" />
+          </div>
+        </el-card>
+      </div>
+
+      <!-- 右侧：字段池 -->
+      <div class="right-panel">
+        <el-card shadow="never" class="panel-card">
+          <template #header>
+            <div class="card-header">
+              <div class="card-title">字段池</div>
+              <el-button type="primary" size="small" @click="handleCreateField">
+                  <el-icon class="mr-4px"><Plus /></el-icon>
+                  创建字段
+                </el-button>
+                <el-input
+                  v-model="fieldSearchKeyword"
+                  placeholder="搜索字段"
+                  clearable
+                  size="small"
+                  style="width: 150px"
+                  @input="handleFieldSearch"
+                >
+                  <template #prefix>
+                    <el-icon><Search /></el-icon>
+                  </template>
+                </el-input>
+               
+            </div>
+          </template>
+          <div class="field-pool-container">
+            <div
+              v-for="field in filteredFields"
+              :key="field.id"
+              class="field-item"
+              :draggable="true"
+              @dragstart="handleFieldDragStart(field, $event)"
+              @dragend="handleFieldDragEnd"
+              @click="handleEditFieldFromPool(field)"
+            >
+              <div class="field-info">
+                <div class="field-header">
+                  <div class="field-name">{{ field.name || field.fieldName }}</div>
+                  <div class="field-preview">
+                  <!-- 字符串类型 -->
+                  <el-input
+                    v-if="field.fieldType === 'STRING'"
+                    v-model="field.previewValue"
+                    placeholder="请输入"
+                    size="small"
+                    @click.stop
+                  />
+                  <!-- 整数类型 -->
+                  <el-input-number
+                    v-else-if="field.fieldType === 'INTEGER'"
+                    v-model="field.previewValue"
+                    :min="0"
+                    placeholder="请输入"
+                    size="small"
+                    style="width: 100%"
+                    @click.stop
+                  />
+                  <!-- 浮点数类型 -->
+                  <el-input-number
+                    v-else-if="field.fieldType === 'FLOAT'"
+                    v-model="field.previewValue"
+                    :precision="2"
+                    :min="0"
+                    placeholder="请输入"
+                    size="small"
+                    style="width: 100%"
+                    @click.stop
+                  />
+                  <!-- 布尔值类型 -->
+                  <el-switch
+                    v-else-if="field.fieldType === 'BOOLEAN'"
+                    v-model="field.previewValue"
+                    @click.stop
+                  />
+                  <!-- 日期类型 -->
+                  <el-date-picker
+                    v-else-if="field.fieldType === 'DATE'"
+                    v-model="field.previewValue"
+                    type="date"
+                    placeholder="选择日期"
+                    size="small"
+                    style="width: 100%"
+                    @click.stop
+                  />
+                  <!-- 日期时间类型 -->
+                  <el-date-picker
+                    v-else-if="field.fieldType === 'DATETIME'"
+                    v-model="field.previewValue"
+                    type="datetime"
+                    placeholder="选择日期时间"
+                    size="small"
+                    style="width: 100%"
+                    @click.stop
+                  />
+                  <!-- 文本类型 -->
+                  <el-input
+                    v-else-if="field.fieldType === 'TEXT'"
+                    v-model="field.previewValue"
+                    type="textarea"
+                    :rows="2"
+                    placeholder="请输入"
+                    size="small"
+                    @click.stop
+                  />
+                  <!-- 数字类型 -->
+                  <el-input-number
+                    v-else-if="field.fieldType === 'NUMBER'"
+                    v-model="field.previewValue"
+                    :min="0"
+                    placeholder="请输入"
+                    size="small"
+                    style="width: 100%"
+                    @click.stop
+                  />
+                  <!-- 默认输入框 -->
+                  <el-input
+                    v-else
+                    v-model="field.previewValue"
+                    placeholder="请输入"
+                    size="small"
+                    @click.stop
+                  />
+                  </div>
+                </div>
+                <div class="field-type">
+                  <el-tag size="small" type="info">{{ getFieldTypeLabel(field.fieldType) }}</el-tag>
+                </div>
+                <div class="field-desc" v-if="field.description">{{ field.description }}</div>
+              </div>
+            </div>
+            <el-empty v-if="filteredFields.length === 0" description="暂无字段数据" />
+          </div>
+        </el-card>
+      </div>
+    </div>
+
+    <!-- 模型创建/编辑抽屉 -->
+    <BusinessModelDrawer
+      ref="businessModelDrawerRef"
+      :business-type-options="businessTypeOptions"
+      :default-business-type-code="currentBusinessType"
+      :category-tree="categoryTree"
+      :initial-category-id="preselectedCategoryId"
+      :field-list="fieldList"
+      @success="handleModelSaveSuccess"
+      @fieldCreated="handleFieldCreated"
+    />
+
+    <!-- 字段创建/编辑对话框 -->
+    <FieldDialog ref="fieldDialogRef" @success="handleFieldCreated" />
+
+    <!-- 操作指引按钮 -->
+    <GuideButton page-key="fieldsMatch" />
   </div>
-  <FormConfig ref="formConfigRef" @save="handleConfigSave" :initial-config="initialConfig" />
-  <BusinessModelDrawer
-    ref="businessModelDrawerRef"
-    :business-type-options="businessTypeOptions"
-    :default-business-type-code="currentBusinessType"
-    @success="handleModelCreateSuccess"
-  />
 </template>
+
 <script setup>
-import { computed, ref, onMounted } from 'vue'
-import { ElMessageBox } from 'element-plus'
-import ProTable from '@/components/ProTable/index.vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search, Rank, Edit, Delete } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
+import * as BusinessModelApi from '@/api/businessModels'
+import * as FieldApi from '@/api/fields'
 import { getDictDataPage } from '@/api/system/dict/dict.data'
-import FormConfig from '@/components/FormConfig/index.vue'
 import BusinessModelDrawer from './BusinessModelDrawer.vue'
+import FieldDialog from './FieldDialog.vue'
+import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
 
-// FormConfig 组件引用
-const formConfigRef = ref(null)
-// BusinessModelDrawer 组件引用
-const businessModelDrawerRef = ref(null)
-
-// 初始配置
-const initialConfig = ref({
-  title: '字段匹配配置',
-  fields: [],
-  submitText: '保存',
-  cancelText: '取消',
-})
-
-const treeNodeProps = {
-  children: 'children',
-  label: 'name',
-}
-
-// 右侧列表数据暂时为空
-const tableData = ref([])
-
-// 左侧树数据
-const treeData = ref([])
-
-// 业务类型字典列表
+// 业务类型
 const businessTypeOptions = ref([])
-// 当前选中的业务类型编码
 const currentBusinessType = ref(null)
 
-// 加载业务类型字典：/system/dict-data/page?pageNo=1&pageSize=10&label=&dictType=business_type
+// 分类树
+const categoryTree = ref([])
+const categoryTreeRef = ref(null)
+const categoryTreeExpanded = ref(true)
+
+// 模型列表
+const modelList = ref([])
+const selectedCategoryId = ref(null)
+const selectedCategoryName = ref('')
+const modelSearchKeyword = ref('')
+const draggedModel = ref(null)
+
+// 字段池
+const fieldList = ref([])
+const fieldSearchKeyword = ref('')
+const draggedField = ref(null)
+const isDraggingField = ref(false)
+
+// 预设的分类ID（用于在创建模型时预先选择）
+const preselectedCategoryId = ref(null)
+
+// 业务模型抽屉引用
+const businessModelDrawerRef = ref(null)
+
+// 字段对话框引用
+const fieldDialogRef = ref(null)
+
+// 过滤后的模型列表
+const filteredModels = computed(() => {
+  let models = modelList.value.filter(model => {
+    if (selectedCategoryId.value) {
+      return model.categoryId === selectedCategoryId.value
+    } else {
+      return !model.categoryId
+    }
+  })
+
+  if (modelSearchKeyword.value) {
+    const keyword = modelSearchKeyword.value.toLowerCase()
+    models = models.filter(model =>
+      model.name?.toLowerCase().includes(keyword) ||
+      model.description?.toLowerCase().includes(keyword)
+    )
+  }
+
+  return models
+})
+
+// 过滤后的字段列表
+const filteredFields = computed(() => {
+  let fields = fieldList.value
+
+  if (fieldSearchKeyword.value) {
+    const keyword = fieldSearchKeyword.value.toLowerCase()
+    fields = fields.filter(field =>
+      field.name?.toLowerCase().includes(keyword) ||
+      field.fieldName?.toLowerCase().includes(keyword) ||
+      field.description?.toLowerCase().includes(keyword)
+    )
+  }
+
+  // 确保每个字段都有 previewValue
+  return fields.map(field => {
+    if (field.previewValue === undefined) {
+      return initFieldPreviewValue(field)
+    }
+    return field
+  })
+})
+
+// 字段类型中文映射
+const getFieldTypeLabel = (fieldType) => {
+  const typeMap = {
+    'STRING': '字符串',
+    'INTEGER': '整数',
+    'FLOAT': '浮点数',
+    'BOOLEAN': '布尔值',
+    'DATE': '日期',
+    'DATETIME': '日期时间',
+    'TEXT': '文本',
+    'NUMBER': '数字',
+    'ENUM': '枚举',
+    'JSON': 'JSON'
+  }
+  return typeMap[fieldType] || fieldType || '未知'
+}
+
+// 加载业务类型
 const loadBusinessTypes = async () => {
   try {
     const params = {
       pageNo: 1,
-      pageSize: 10,
+      pageSize: 100,
       label: '',
       dictType: 'business_type'
     }
     const res = await getDictDataPage(params)
-    const records =
-      (Array.isArray(res) && res) ||
-      res?.list ||
-      res?.records ||
-      res?.data ||
-      []
+    const records = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     businessTypeOptions.value = records.map((item) => ({
       label: item.label,
       value: item.value
@@ -121,283 +426,714 @@ const loadBusinessTypes = async () => {
     }
   } catch (error) {
     console.error('获取业务类型字典失败', error)
-    businessTypeOptions.value = []
   }
 }
 
-// 加载分类树：/system/category/tree?pageNo=1&pageSize=10&businessTypeCode=xxx
+// 加载分类树
 const loadCategoryTree = async () => {
   if (!currentBusinessType.value) return
   try {
     const params = {
-      pageNo: 1,
-      pageSize: 10,
       businessTypeCode: currentBusinessType.value
     }
     const res = await CategoryApi.getCategoryTree(params)
-    const list =
-      (Array.isArray(res) && res) ||
-      res?.list ||
-      res?.records ||
-      res?.data ||
-      []
-    treeData.value = list
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    categoryTree.value = list
   } catch (error) {
     console.error('获取分类树失败', error)
-    treeData.value = []
+    categoryTree.value = []
   }
 }
 
-// 点击业务类型切换树数据
-const handleBusinessTypeChange = async (value) => {
-  console.log('点击业务类型切换树数据:', value)
-  // v-model 已经自动更新了 currentBusinessType.value，所以直接加载树数据
-  await loadCategoryTree()
-}
-
-// 递归提取树中所有节点作为位置选项
-const extractTreeNodes = (nodes, result = []) => {
-  nodes.forEach(node => {
-    result.push({
-      label: node.name,
-      value: node.id
-    })
-    if (node.children && node.children.length > 0) {
-      extractTreeNodes(node.children, result)
+// 加载模型列表
+const loadModelList = async () => {
+  if (!currentBusinessType.value) return
+  try {
+    const params = {
+      businessTypeCode: currentBusinessType.value
     }
-  })
-  return result
+    const res = await BusinessModelApi.getBusinessModelList(params)
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    
+    // 为每个模型加载字段列表
+    const modelsWithFields = await Promise.all(
+      list.map(async (model) => {
+        try {
+          const fieldsRes = await BusinessModelApi.getModelFields(model.id)
+          const fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
+          return { ...model, fields }
+        } catch (error) {
+          console.error(`加载模型 ${model.id} 的字段失败`, error)
+          return { ...model, fields: [] }
+        }
+      })
+    )
+    
+    modelList.value = modelsWithFields
+    console.log('模型列表',modelList.value)
+  } catch (error) {
+    console.error('获取模型列表失败', error)
+    modelList.value = []
+  }
 }
 
-// 根据ID查找节点名称
+// 初始化字段预览值
+const initFieldPreviewValue = (field) => {
+  if (field.previewValue !== undefined) return field
+  
+  const fieldType = field.fieldType
+  let defaultValue = null
+  
+  switch (fieldType) {
+    case 'BOOLEAN':
+      defaultValue = false
+      break
+    case 'INTEGER':
+    case 'FLOAT':
+    case 'NUMBER':
+      defaultValue = null
+      break
+    case 'STRING':
+    case 'TEXT':
+      defaultValue = ''
+      break
+    case 'DATE':
+    case 'DATETIME':
+      defaultValue = null
+      break
+    default:
+      defaultValue = ''
+  }
+  
+  return {
+    ...field,
+    previewValue: defaultValue
+  }
+}
+
+// 加载字段列表
+const loadFieldList = async () => {
+  try {
+    const params = {
+      pageNo: 1,
+      pageSize: 1000,
+      status: 1 // 只加载启用的字段
+    }
+    const res = await FieldApi.getFieldList(params)
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    fieldList.value = list.map(initFieldPreviewValue)
+  } catch (error) {
+    console.error('获取字段列表失败', error)
+    fieldList.value = []
+  }
+}
+
+// 判断是否为叶子节点
+const isLeafNode = (data) => {
+  return !data.children || data.children.length === 0
+}
+
+// 业务类型切换
+const handleBusinessTypeChange = async (value) => {
+  await loadCategoryTree()
+  await loadModelList()
+  selectedCategoryId.value = null
+  selectedCategoryName.value = ''
+}
+
+// 展开/收起分类树
+const expandAllCategories = () => {
+  categoryTreeExpanded.value = !categoryTreeExpanded.value
+  if (categoryTreeRef.value) {
+    const nodes = categoryTreeRef.value.store._getAllNodes()
+    nodes.forEach(node => {
+      node.expanded = categoryTreeExpanded.value
+    })
+  }
+}
+
+// 分类节点点击
+const handleCategoryNodeClick = (data) => {
+  if (isLeafNode(data)) {
+    selectedCategoryId.value = data.id
+    selectedCategoryName.value = data.name
+  }
+}
+
+// 创建模型
+const handleCreateModel = () => {
+  preselectedCategoryId.value = selectedCategoryId.value || null
+  if (businessModelDrawerRef.value) {
+    businessModelDrawerRef.value.open(currentBusinessType.value, preselectedCategoryId.value)
+  }
+}
+
+// 在分类节点上新增模型
+const handleAddModelToCategory = (categoryData) => {
+  preselectedCategoryId.value = categoryData.id
+  selectedCategoryId.value = categoryData.id
+  selectedCategoryName.value = categoryData.name
+  handleCreateModel()
+}
+
+// 编辑模型
+const handleEditModel = (model) => {
+  preselectedCategoryId.value = model.categoryId || null
+  if (businessModelDrawerRef.value) {
+    businessModelDrawerRef.value.openForEdit(model)
+  }
+}
+
+// 删除模型
+const handleDeleteModel = async (model) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除模型"${model.name}"吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await BusinessModelApi.deleteBusinessModel(model.id)
+    ElMessage.success('删除成功')
+    await loadModelList()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除模型失败', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+// 模型保存成功回调
+const handleModelSaveSuccess = async () => {
+  await loadModelList()
+}
+
+// 字段创建成功回调
+const handleFieldCreated = async () => {
+  await loadFieldList()
+}
+
+// 模型搜索
+const handleModelSearch = () => {
+  // 已通过 computed 自动过滤
+}
+
+// 字段搜索
+const handleFieldSearch = () => {
+  // 已通过 computed 自动过滤
+}
+
+// 模型拖拽开始
+const handleModelDragStart = (model, event) => {
+  draggedModel.value = model
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('application/model', JSON.stringify(model))
+}
+
+// 模型拖拽结束
+const handleModelDragEnd = () => {
+  draggedModel.value = null
+}
+
+// 字段拖拽开始
+const handleFieldDragStart = (field, event) => {
+  draggedField.value = field
+  isDraggingField.value = true
+  event.dataTransfer.effectAllowed = 'copy'
+  event.dataTransfer.setData('application/field', JSON.stringify(field))
+}
+
+// 字段拖拽结束
+const handleFieldDragEnd = () => {
+  // 延迟重置，避免拖拽结束时触发点击事件
+  setTimeout(() => {
+    draggedField.value = null
+    isDraggingField.value = false
+  }, 100)
+}
+
+// 移除模型字段
+const handleRemoveField = async (modelId, fieldId) => {
+  try {
+    await ElMessageBox.confirm('确定要移除该字段吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await BusinessModelApi.unassignFieldFromModel({ modelId, fieldId })
+    ElMessage.success('移除成功')
+    await loadModelList()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('移除字段失败', error)
+      ElMessage.error('移除失败')
+    }
+  }
+}
+
+// 编辑字段（暂时只显示提示）
+const handleEditField = (field) => {
+  ElMessage.info('字段编辑功能待实现')
+}
+
+// 创建字段
+const handleCreateField = () => {
+  if (fieldDialogRef.value) {
+    fieldDialogRef.value.open()
+  }
+}
+
+// 从字段池编辑字段
+const handleEditFieldFromPool = (field) => {
+  // 阻止拖拽时触发点击事件
+  if (isDraggingField.value || draggedField.value) {
+    return
+  }
+  
+  if (fieldDialogRef.value) {
+    fieldDialogRef.value.openForEdit(field)
+  }
+}
+
+// 模型卡片拖拽悬停
+const handleModelCardDragOver = (event) => {
+  if (draggedField.value) {
+    event.currentTarget.classList.add('drag-over')
+  }
+}
+
+// 模型卡片拖拽离开
+const handleModelCardDragLeave = (event) => {
+  event.currentTarget.classList.remove('drag-over')
+}
+
+// 字段拖拽到模型卡片
+const handleModelCardDrop = async (model, event) => {
+  event.currentTarget.classList.remove('drag-over')
+  
+  if (!draggedField.value) return
+
+  // 检查字段是否已经存在
+  const existingField = model.fields?.find(f => f.id === draggedField.value.id)
+  if (existingField) {
+    ElMessage.warning('该字段已存在')
+    return
+  }
+
+  try {
+    await BusinessModelApi.assignFieldsToModel({
+      modelId: model.id,
+      fieldAssignments: [
+        {
+          fieldId: draggedField.value.id
+        }
+      ]
+    })
+    ElMessage.success('字段添加成功')
+    await loadModelList()
+  } catch (error) {
+    console.error('添加字段失败', error)
+    ElMessage.error('添加字段失败')
+  } finally {
+    draggedField.value = null
+  }
+}
+
+// 从树数据中查找节点
 const findNodeById = (nodes, id) => {
   for (const node of nodes) {
     if (node.id === id) {
-      return node.name
+      return node
     }
-    if (node.children) {
+    if (node.children && node.children.length > 0) {
       const found = findNodeById(node.children, id)
       if (found) return found
     }
   }
-  return ''
+  return null
 }
 
-// 获取位置名称
-const getPositionName = (positionId) => {
-  return findNodeById(treeData.value, positionId) || `未知位置(${positionId})`
+// 分类树节点拖拽悬停处理
+const handleCategoryTreeDragOver = (event) => {
+  if (draggedModel.value) {
+    event.preventDefault()
+    const treeNodeContent = event.target.closest('.tree-node-content')
+    if (treeNodeContent) {
+      const nodeId = treeNodeContent.getAttribute('data-node-id')
+      if (nodeId) {
+        const nodeData = findNodeById(categoryTree.value, Number(nodeId))
+        if (nodeData && isLeafNode(nodeData)) {
+          const treeNode = event.target.closest('.el-tree-node')
+          if (treeNode) {
+            treeNode.classList.add('drag-over-category')
+          }
+        }
+      }
+    }
+  }
 }
 
-// 生成位置选项
-const positionOptions = computed(() => extractTreeNodes(treeData.value || []))
-
-// 处理表格行拖拽到树节点的事件
-const handleRowDropToTree = (rowData, treeNodeData, treeNode) => {
-  console.log('表格行拖拽到树节点:', {
-    rowData,
-    treeNodeData,
-    treeNode
-  })
-  let str = `确认将${rowData.name}放置到${treeNodeData.name}吗？`
-  ElMessageBox.confirm(str, '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    console.log('确定')
-    // TODO: 实现表格行数据更新逻辑
-  }).catch(() => {
-    console.log('取消')
-  })
+// 分类树节点拖拽离开
+const handleCategoryTreeDragLeave = (event) => {
+  const treeNode = event.target.closest('.el-tree-node')
+  if (treeNode) {
+    treeNode.classList.remove('drag-over-category')
+  }
 }
 
-// 处理树节点之间排序的事件
-const handleTreeNodeReorder = (draggedNodeData, draggedNode, targetNodeData, targetNode, position) => {
-  console.log('树节点排序:', {
-    draggedNodeData,
-    draggedNode,
-    targetNodeData,
-    targetNode,
-    position
-  })
+// 分类树节点放置
+const handleCategoryTreeDrop = async (event) => {
+  if (!draggedModel.value) return
   
-  // 根据位置类型显示不同的提示信息
-  let positionText = ''
-  if (position === 'before') {
-    positionText = `之前（同级前面）`
-  } else if (position === 'after') {
-    positionText = `之后（同级后面）`
-  } else if (position === 'inside') {
-    positionText = `下级（作为子节点）`
+  event.preventDefault()
+  event.stopPropagation()
+  
+  const treeNodeContent = event.target.closest('.tree-node-content')
+  if (!treeNodeContent) return
+  
+  const treeNode = event.target.closest('.el-tree-node')
+  if (treeNode) {
+    treeNode.classList.remove('drag-over-category')
   }
   
-  let str = `确认将"${draggedNodeData.name}"移动到"${targetNodeData.name}"的${positionText}吗？`
-  ElMessageBox.confirm(str, '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    console.log('确定排序', {
-      position,
-      draggedNode: draggedNodeData.name,
-      targetNode: targetNodeData.name
+  const nodeId = treeNodeContent.getAttribute('data-node-id')
+  if (!nodeId) return
+  
+  const nodeData = findNodeById(categoryTree.value, Number(nodeId))
+  if (!nodeData || !isLeafNode(nodeData)) {
+    ElMessage.warning('只能拖拽到叶子节点')
+    return
+  }
+
+  try {
+    await BusinessModelApi.updateBusinessModel({
+      id: draggedModel.value.id,
+      categoryId: nodeData.id
     })
-    // TODO: 实现树节点排序逻辑
-    // 根据 position 参数更新 treeData：
-    // - 'before': 将 draggedNodeData 插入到 targetNodeData 同级的前面
-    // - 'after': 将 draggedNodeData 插入到 targetNodeData 同级的后面
-    // - 'inside': 将 draggedNodeData 作为 targetNodeData 的子节点
-  }).catch(() => {
-    console.log('取消排序')
-  })
-}
-
-const tableColumns = computed(() => [
-
-  {
-    prop: 'name',
-    label: '名称',
-    minWidth: 120,
-    search: true,
-    searchType: 'input',
-    placeholder: '请输入名称'
-  },
-
-  {
-    prop: 'position',
-    label: '位置',
-    width: 150,
-    search: true,
-    searchType: 'select',
-    options: positionOptions.value
-  },
-  {
-    prop: 'createTime',
-    label: '创建时间',
-    width: 150,
-    align: 'center'
-  },
-  {
-    prop: 'remark1',
-    label: '备注',
-    minWidth: 80,
-    showOverflowTooltip: true
-  },
-  {
-    label: '操作',
-    prop: 'action',
-    width: 100,
-    align: 'center',
-    fixed: 'right',
-    disableToggle: true
-  }
-])
-
-// 处理新增按钮点击
-const handleAdd = () => {
-  if (formConfigRef.value) {
-    formConfigRef.value.openDrawer()
+    ElMessage.success('绑定分类成功')
+    await loadModelList()
+    // 更新选中状态
+    selectedCategoryId.value = nodeData.id
+    selectedCategoryName.value = nodeData.name
+  } catch (error) {
+    console.error('绑定分类失败', error)
+    ElMessage.error('绑定分类失败')
+  } finally {
+    draggedModel.value = null
   }
 }
 
-// 处理配置保存
-const handleConfigSave = (config) => {
-  console.log('配置已保存:', config)
-  // TODO: 实现保存逻辑，可以调用接口保存配置
-  // 保存后可以刷新表格数据
-  // loadTableData()
-}
-
-// 判断是否为叶子节点
-const isLeafNode = (node, data) => {
-  // 检查 node 的 childNodes 和 data 的 children
-  const hasChildNodes = node.childNodes && node.childNodes.length > 0
-  const hasChildren = data.children && data.children.length > 0
-  return !hasChildNodes && !hasChildren
-}
-
-// 处理新增模型按钮点击
-const handleAddModel = (nodeData) => {
-  if (businessModelDrawerRef.value) {
-    businessModelDrawerRef.value.open(currentBusinessType.value)
-  }
-}
-
-// 处理模型创建成功
-const handleModelCreateSuccess = () => {
-  console.log('模型创建成功')
-  // TODO: 可以在这里刷新相关数据
-}
-
-// 初始化：先加载业务类型，再根据业务类型加载分类树
+// 初始化
 onMounted(async () => {
   await loadBusinessTypes()
-  await loadCategoryTree()
+  if (currentBusinessType.value) {
+    await Promise.all([
+      loadCategoryTree(),
+      loadModelList(),
+      loadFieldList()
+    ])
+  }
+  
+  // 绑定分类树的拖拽事件
+  nextTick(() => {
+    const treeEl = document.querySelector('.category-tree')
+    if (treeEl) {
+      treeEl.addEventListener('dragover', handleCategoryTreeDragOver)
+      treeEl.addEventListener('dragleave', handleCategoryTreeDragLeave)
+      treeEl.addEventListener('drop', handleCategoryTreeDrop)
+    }
+  })
+})
+
+// 清理事件监听
+onUnmounted(() => {
+  const treeEl = document.querySelector('.category-tree')
+  if (treeEl) {
+    treeEl.removeEventListener('dragover', handleCategoryTreeDragOver)
+    treeEl.removeEventListener('dragleave', handleCategoryTreeDragLeave)
+    treeEl.removeEventListener('drop', handleCategoryTreeDrop)
+  }
 })
 </script>
 
 <style scoped lang="scss">
-.business-type-filter {
+.model-manage-container {
+  // padding: 16px;
+  height: calc(100vh  - 70px);
+  // height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
-}
+  gap: 16px;
 
-.filter-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 500;
-  color: #333;
-  font-size: 13px;
-}
-
-.business-type-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.business-type-item {
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  background: #f7f8fa;
-  color: #3c3c3c;
-  font-size: 12px;
-  transition: all 0.15s ease-in-out;
-}
-
-.business-type-item:hover {
-  background: #eef1f6;
-  color: #2f7ae5;
-}
-
-.business-type-item.is-active {
-  background: #e6f0ff;
-  color: #2f7ae5;
-  font-weight: 500;
-}
-
-.tree-node-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 8px;
-  
-  .tree-node-label {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  
-  .add-model-btn {
+  .business-type-card {
     flex-shrink: 0;
-    padding: 0 4px;
-    font-size: 12px;
   }
+
+  .main-content {
+    flex: 1;
+    display: flex;
+    gap: 16px;
+    overflow: hidden;
+    min-height: 0;
+
+    .left-panel,
+    .center-panel,
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .left-panel {
+      width: 280px;
+      flex-shrink: 0;
+    }
+
+    .center-panel {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .right-panel {
+      width: 350px;
+      flex-shrink: 0;
+    }
+
+    .panel-card {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+
+      :deep(.el-card__body) {
+        flex: 1;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+
+      .card-title {
+        font-weight: 500;
+        font-size: 16px;
+        color: #303133;
+      }
+    }
+  }
+}
+
+// 分类树样式
+.category-tree {
+  flex: 1;
+  overflow-y: auto;
+
+  .tree-node-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding-right: 8px;
+
+    .node-label {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .add-model-btn {
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+
+  }
+}
+
+// 分类树拖拽悬停样式
+:deep(.el-tree-node.drag-over-category) {
+  background-color: #e6f7ff;
+  border: 1px dashed #1890ff;
+  border-radius: 4px;
+}
+
+// 模型列表样式
+.model-list-container {
+  flex: 1;
+  overflow-y: auto;
+  // padding: 8px;
+
+  .model-card {
+    background: #fff;
+    border: 1px solid #e4e7ed;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+    cursor: move;
+    transition: all 0.3s;
+
+    &:hover {
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+      border-color: #409eff;
+    }
+
+    &.drag-over {
+      border-color: #409eff;
+      background-color: #ecf5ff;
+      box-shadow: 0 0 8px rgba(64, 158, 255, 0.3);
+    }
+
+    .model-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+
+      .model-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1;
+
+        .drag-handle {
+          cursor: move;
+          color: #909399;
+          font-size: 16px;
+
+          &:hover {
+            color: #409eff;
+          }
+        }
+
+        .model-name {
+          font-weight: 500;
+          font-size: 16px;
+          color: #303133;
+        }
+      }
+
+      .model-actions {
+        display: flex;
+        gap: 0px;
+      }
+    }
+
+    .model-description {
+      color: #606266;
+      font-size: 14px;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .model-fields {
+      margin-top: 12px;
+
+      .fields-title {
+        font-size: 13px;
+        color: #909399;
+        margin-bottom: 8px;
+      }
+
+      .fields-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+
+        .field-tag {
+          cursor: pointer;
+          transition: all 0.2s;
+
+          &:hover {
+            transform: scale(1.05);
+          }
+        }
+      }
+    }
+
+    .model-fields-empty {
+      margin-top: 12px;
+      padding: 12px;
+      background-color: #f5f7fa;
+      border-radius: 4px;
+      text-align: center;
+    }
+  }
+}
+
+// 字段池样式
+.field-pool-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+
+  .field-item {
+    background: #fff;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+    padding: 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+
+    &:hover {
+      border-color: #409eff;
+      box-shadow: 0 2px 8px rgba(64, 158, 255, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .field-info {
+      .field-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .field-name {
+        font-weight: 500;
+        font-size: 14px;
+        color: #303133;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .field-preview {
+        flex: 1;
+        min-width: 0;
+        
+        :deep(.el-input),
+        :deep(.el-input-number),
+        :deep(.el-date-editor),
+        :deep(.el-textarea) {
+          width: 100%;
+        }
+      }
+
+      .field-type {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+
+      .field-desc {
+        font-size: 12px;
+        color: #909399;
+        line-height: 1.4;
+        margin-top: 4px;
+      }
+    }
+  }
+}
+
+// 空状态样式
+:deep(.el-empty) {
+  padding: 40px 0;
+}
+
+.w-100 {
+  width: 100%;
 }
 </style>

@@ -10,12 +10,14 @@
       :treeNodeKey="'id'"
       @row-drop-to-tree="handleRowDropToTree"
       @tree-node-reorder="handleTreeNodeReorder"
-    >
+    @add="handleAdd"
+      >
       <template #position="{ row }">
         {{ getPositionName(row.position) }}
       </template>
     </ProTable>
   </div>
+  <FormConfig ref="formConfigRef" @save="handleConfigSave" :initial-config="initialConfig" />
 </template>
 <script setup>
 import { computed } from 'vue'
@@ -40,6 +42,15 @@ const extractTreeNodes = (nodes, result = []) => {
     }
   })
   return result
+}
+
+// FormConfig 组件引用
+const formConfigRef = ref(null)
+// 处理新增按钮点击
+const handleAdd = () => {
+  if (formConfigRef.value) {
+    formConfigRef.value.openDrawer()
+  }
 }
 
 // 根据ID查找节点名称

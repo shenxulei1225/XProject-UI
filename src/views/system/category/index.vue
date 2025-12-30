@@ -29,7 +29,6 @@
               :icon="Plus"
               @click="handleCreateBusinessType"
             >
-              <!-- <Icon icon="ep:plus" class="mr-5px" /> -->
               新增
             </el-button>
           </div>
@@ -87,6 +86,7 @@ import { formatDate } from '@/utils/formatTime'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import { useDictStoreWithOut } from '@/store/modules/dict'
 import * as CategoryApi from '@/api/system/category'
 import CategoryDrawer from './CategoryDrawer.vue'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
@@ -101,6 +101,7 @@ interface CategoryVO {
   description?: string
   status?: number
   createTime?: string | number | Date
+  children?: CategoryVO[]
 }
 
 const message = useMessage()
@@ -123,6 +124,7 @@ const queryParams = reactive<{
   status: ''
 })
 
+const dictStore = useDictStoreWithOut()
 const statusOptions = getIntDictOptions(DICT_TYPE.COMMON_STATUS)
 const businessTypeOptions = ref(getIntDictOptions(DICT_TYPE.BUSINESS_TYPE))
 
@@ -257,13 +259,25 @@ const openForm = (
   type: 'create' | 'update',
   id?: number,
   businessTypeCode?: string | number,
-  parentId?: number | null
+  parentId?: number | null,
+  sort?: number
 ) => {
-  drawerRef.value?.open(type, id, businessTypeCode, parentId)
+  drawerRef.value?.open(type, id, businessTypeCode, parentId, sort)
 }
 const handleAdd = () => openForm('create', undefined, queryParams.businessTypeCode)
-const handleAddChild = (row: CategoryVO) =>
-  openForm('create', undefined, row.businessTypeCode, (row.id ?? null) as number | null)
+const handleAddChild = (row: CategoryVO) => {
+  // 计算该父节点下所有子节点的最大sort值
+  let maxSort = 0
+  if (row.children && row.children.length > 0) {
+    const sortValues = row.children.map((child: CategoryVO) => child.sort || 0)
+    if (sortValues.length > 0) {
+      maxSort = Math.max(...sortValues)
+    }
+  }
+  // sort自增
+  const nextSort = maxSort + 1
+  openForm('create', undefined, row.businessTypeCode, (row.id ?? null) as number | null, nextSort)
+}
 
 const handleBusinessTypeChange = (value: string | number) => {
   queryParams.pageNo = 1
@@ -275,9 +289,13 @@ const dictDataFormRef = ref()
 const handleCreateBusinessType = () => {
   dictDataFormRef.value?.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
 }
-const handleBusinessTypeCreated = () => {
+const handleBusinessTypeCreated = async () => {
+  // 先刷新字典缓存，重新从服务器加载字典数据
+  await dictStore.resetDict()
   // 重新加载业务分类字典
   businessTypeOptions.value = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE)
+  // 刷新列表
+  handleRefresh()
 }
 
 const setDefaultBusinessType = () => {

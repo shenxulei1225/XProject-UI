@@ -6,29 +6,30 @@ import request from '@/config/axios'
 // "description": "适用于消防设备的9kg泡沫灭火器A型号",
 // "status": 1
 export const createBusinessModel = (data) => {
-  return request.post({ url: '/system/business/models', data })
+  return request.post({ url: '/system/business/models/create', data })
 }
 
 // 更新业务模型
-export const updateBusinessModel = (id, data) => {
-  return request.put({ url: `/system/business/models/${id}`, data })
+// data.id 模型编号（必填）
+export const updateBusinessModel = (data) => {
+  return request.put({ url: '/system/business/models/update', data })
 }
 
 // 删除业务模型
 export const deleteBusinessModel = (id) => {
-  return request.delete({ url: `/system/business/models/${id}` })
+  return request.delete({ url: '/system/business/models/delete', params: { id } })
 }
 
 // 获取业务模型详情
 export const getBusinessModel = (id) => {
-  return request.get({ url: `/system/business/models/${id}` })
+  return request.get({ url: '/system/business/models/get', params: { id } })
 }
 
 // 查询业务模型列表
 // businessTypeCode 业务类型代码（可选）
 // categoryId 分类ID（可选）
 export const getBusinessModelList = (params) => {
-  return request.get({ url: '/system/business/models', params })
+  return request.get({ url: '/system/business/models/list', params })
 }
 
 // 分页查询业务模型
@@ -49,30 +50,35 @@ export const searchBusinessModel = (params) => {
 }
 
 // 批量为模型分配字段
-// modelId 模型编号
-// fieldIds 字段ID列表
-// fieldRules 字段规则配置（必填、默认值、验证规则等）
-export const assignFieldsToModel = (modelId, data) => {
-  return request.post({ url: `/system/business/models/${modelId}/fields/batch-assign`, data })
+// data.modelId 模型编号（必填）
+// data.fieldAssignments 字段分配数组
+//   - fieldId 字段ID（必填）
+//   - required 是否必填（非必填）
+//   - defaultValue 默认值（非必填）
+//   - validationRules 验证规则（非必填）
+export const assignFieldsToModel = (data) => {
+  return request.post({ url: '/system/business/models/fields/batch-assign', data })
 }
 
 // 解除模型与字段的关联
-// modelId 模型编号
-// fieldId 字段编号
-export const unassignFieldFromModel = (modelId, fieldId) => {
-  return request.delete({ url: `/system/business/models/${modelId}/fields/${fieldId}/unassign` })
+// data.modelId 模型编号（必填）
+// data.fieldId 字段编号（必填）
+export const unassignFieldFromModel = (data) => {
+  return request.delete({ url: '/system/business/models/fields/unassign', data })
 }
 
 // 获取模型已分配的字段列表
 // modelId 模型编号
 export const getModelFields = (modelId) => {
-  return request.get({ url: `/system/business/models/${modelId}/fields` })
+  return request.get({ url: '/system/business/models/fields', params: { modelId } })
 }
 
 // 更新字段业务规则
-// modelId 模型编号
-// fieldId 字段编号
-// fieldRules 字段规则配置（必填、范围、默认值等）
-export const updateFieldRules = (modelId, fieldId, data) => {
-  return request.put({ url: `/system/business/models/${modelId}/fields/${fieldId}/rules`, data })
+// data.modelId 模型编号（必填）
+// data.fieldId 字段编号（必填）
+// data.required 是否必填（非必填）
+// data.defaultValue 默认值（非必填）
+// data.validationRules 验证规则（非必填）
+export const updateFieldRules = (data) => {
+  return request.put({ url: '/system/business/models/fields/rules', data })
 }

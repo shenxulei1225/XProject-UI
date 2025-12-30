@@ -196,7 +196,8 @@ const open = async (
   type: FormType,
   id?: number,
   businessTypeCode?: string | number,
-  parentId?: number | null
+  parentId?: number | null,
+  sort?: number
 ) => {
   visible.value = true
   drawerTitle.value = type === 'create' ? '新增分类' : '编辑分类'
@@ -225,6 +226,10 @@ const open = async (
     }
     if (parentId !== undefined) {
       formData.value.parentId = parentId
+    }
+    // 如果传入了sort参数，使用传入的值，否则使用默认值1
+    if (sort !== undefined && sort !== null) {
+      formData.value.sort = sort
     }
     await loadParentTree(undefined, formData.value.businessTypeCode || businessTypeCode || props.fixedBusinessTypeCode)
   }
