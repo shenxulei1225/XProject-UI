@@ -196,12 +196,13 @@
                   已绑定
                 </el-tag>
               </div>
+           
               <div class="model-path" v-if="model.categoryId">
                 <span class="path-label">分类：</span>
                 <span class="path-value">{{ getCategoryPath(model.categoryId) }}</span>
               </div>
               <!-- 模型字段列表 -->
-               <div style="padding: 12px;">
+               <div style="padding:6px 12px;">
 
                  <div class="model-fields" v-if="model.fields && model.fields.length > 0">
                    <div class="fields-title">字段列表：</div>
@@ -231,6 +232,13 @@
                 </div>
               </div>
               <div class="model-actions">
+                <div class="action-group">
+                  <el-button type="primary" link size="small" @click="handlePreviewModel(model)">
+                    <el-icon class="mr-4px"><Document /></el-icon>
+                    预览
+                  </el-button>
+                </div>
+                <div class="action-divider"></div>
                 <div class="action-group">
                   <el-button type="primary" link size="small" @click="handleEditModel(model)">
                     <el-icon class="mr-4px"><Edit /></el-icon>
@@ -448,13 +456,21 @@
       :fixed-business-type-code="currentBusinessType"
       @success="handleCategoryRefresh"
     />
+
+    <!-- 预览弹窗 -->
+    <ModelPreviewDialog
+      ref="modelPreviewDialogRef"
+      :model="previewModel"
+    />
+
+   
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Rank, Edit, Delete } from '@element-plus/icons-vue'
+import { Plus, Search, Rank, Edit, Delete, Document } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as FieldApi from '@/api/fields'
@@ -466,6 +482,7 @@ import BusinessModelDrawer from './BusinessModelDrawer.vue'
 import FieldDialog from './FieldDialog.vue'
 import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
+import ModelPreviewDialog from './ModelPreviewDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import fireImg from '@/assets/imgs/fire.png'
 import { treeToString } from '@/utils/tree'
@@ -487,6 +504,10 @@ const categoryTreeExpanded = ref(true)
 
 // 分类抽屉引用
 const categoryDrawerRef = ref(null)
+
+// 预览弹窗引用
+const modelPreviewDialogRef = ref(null)
+const previewModel = ref(null)
 
 // 消息提示
 const message = useMessage()
@@ -518,6 +539,8 @@ const businessModelDrawerRef = ref(null)
 
 // 字段对话框引用
 const fieldDialogRef = ref(null)
+
+
 
 // 字段列表 DOM 引用
 const fieldsListRefs = ref({})
@@ -881,6 +904,14 @@ const handleAddModelToCategory = (categoryData) => {
   handleCreateModel()
 }
 
+// 预览模型
+const handlePreviewModel = (model) => {
+  previewModel.value = model
+  if (modelPreviewDialogRef.value) {
+    modelPreviewDialogRef.value.open()
+  }
+}
+
 // 编辑模型
 const handleEditModel = (model) => {
   preselectedCategoryId.value = model.categoryId || null
@@ -1090,29 +1121,47 @@ const handleModelCardDrop = async (model, event) => {
   if (!draggedField.value) return
 
   // 检查字段是否已经存在
-  const existingField = model.fields?.find(f => f.id === draggedField.value.id)
+  const existingField = model.fields?.find(f => f.field?.id === draggedField.value.id)
   if (existingField) {
     ElMessage.warning('该字段已存在')
+    draggedField.value = null
     return
   }
 
   try {
-    await BusinessModelApi.assignFieldsToModel({
+    // 先添加字段到模型
+    await BusinessModelApi.assignFieldToModel({
       modelId: model.id,
-      fieldAssignments: [
-        {
-          fieldId: draggedField.value.id
-        }
-      ]
+      fieldId: draggedField.value.id
     })
+    
     ElMessage.success('字段添加成功')
+    
+    // 重新加载模型列表以获取最新的字段数据
     await loadModelList()
+    
+    // 从更新后的模型列表中找到对应的模型
+    const updatedModel = modelList.value.find(m => m.id === model.id)
+    if (updatedModel) {
+      // 设置预览模型并打开预览对话框
+      previewModel.value = updatedModel
+      if (modelPreviewDialogRef.value) {
+        modelPreviewDialogRef.value.open()
+      }
+    } else {
+      ElMessage.error('未找到更新后的模型')
+    }
   } catch (error) {
     console.error('添加字段失败', error)
-    ElMessage.error('添加字段失败')
+    ElMessage.error('添加字段失败：' + (error?.message || '未知错误'))
   } finally {
     draggedField.value = null
   }
+}
+
+// 字段分配成功后的回调
+const handleFieldAssignSuccess = async () => {
+  await loadModelList()
 }
 
 // 从树数据中查找节点
@@ -1494,12 +1543,16 @@ onUnmounted(() => {
 
     }
 
+    
     .model-path {
       padding: 8px 16px;
-      border-top: 1px solid #f0f0f0;
+      // border-top: 1px solid #f0f0f0;
       font-size: 12px;
       color: #606266;
-      background-color: #fafafa;
+      background-color: #f5f7fa;
+      border-radius: 4px;
+      margin:0 12px;
+      
 
       .path-label {
         color: #909399;

@@ -60,15 +60,44 @@ export const assignFieldsToModel = (data) => {
   return request.post({ url: '/system/business/models/fields/batch-assign', data })
 }
 
+// 为模型分配单个字段
+// modelId: 1,	模型ID,示例值(1)
+// fieldId: 1,	字段ID,示例值(1)
+// required: true,	是否必填,示例值(true)
+// defaultValue: "默认值",	默认值,示例值("默认值")
+// validationRules: "{\"min\":0,\"max\":100}",	验证规则,示例值("{\"min\":0,\"max\":100}")
+export const assignFieldToModel = (data) => {
+  return request.post({ url: '/system/business/models/fields/assign', data })
+}
+
 // 解除模型与字段的关联
 // data.modelId 模型编号（必填）
 // data.fieldId 字段编号（必填）
+
+
 export const unassignFieldFromModel = (data) => {
   return request.delete({ url: '/system/business/models/fields/unassign', data })
 }
 
 // 获取模型已分配的字段列表
 // modelId 模型编号
+
+// 返回参数实例：
+// {
+//   "field": {
+//     "name": "长度",
+//     "type": "NUMBER",
+//     "unit": "米",
+//     "description": "长度（米）",
+//     "source": "USER",
+//     "status": 1,
+//     "id": 1024,
+//     "createTime": ""
+//   },
+//   "required": true,
+//   "defaultValue": "默认值",
+//   "validationRules": "{\"min\":0,\"max\":100}"
+// }
 export const getModelFields = (modelId) => {
   return request.get({ url: '/system/business/models/fields', params: { modelId } })
 }
