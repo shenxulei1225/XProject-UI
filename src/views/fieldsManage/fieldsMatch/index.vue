@@ -586,7 +586,7 @@ const loadFieldList = async () => {
   try {
     const params = {
       pageNo: 1,
-      pageSize: 1000,
+      pageSize: 200,
       status: 1 // 只加载启用的字段
     }
     const res = await FieldApi.getFieldList(params)
