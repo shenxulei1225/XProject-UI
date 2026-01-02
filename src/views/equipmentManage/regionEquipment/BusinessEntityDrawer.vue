@@ -17,6 +17,9 @@
       <el-form-item label="实体名称" prop="name" required>
         <el-input v-model="formData.name" placeholder="请输入实体名称" />
       </el-form-item>
+      <el-form-item label="存放位置" prop="location" >
+        <el-input v-model="formData.location" placeholder="请输入存放位置" />
+      </el-form-item>
 
       <el-form-item label="设备型号" prop="modelId" required>
         <el-popover
@@ -81,63 +84,89 @@
         :prop="`customFields.${field.field.id}`"
         :required="field.required"
       >
-        <el-input
-          v-if="field.field.type === 'STRING' || field.field.type === 'TEXT'"
-          v-model="formData.customFields[field.field.id]"
-          :type="field.field.type === 'TEXT' ? 'textarea' : 'text'"
-          :rows="field.field.type === 'TEXT' ? 3 : 1"
-          :placeholder="`请输入${field.field.name}`"
-        />
-        <el-input-number
-          v-else-if="field.field.type === 'INTEGER' || field.field.type === 'NUMBER'"
-          v-model="formData.customFields[field.field.id]"
-          :precision="0"
-          :placeholder="`请输入${field.field.name}`"
-          style="width: 100%"
-        />
-        <el-input-number
-          v-else-if="field.field.type === 'FLOAT'"
-          v-model="formData.customFields[field.field.id]"
-          :precision="2"
-          :placeholder="`请输入${field.field.name}`"
-          style="width: 100%"
-        />
-        <el-switch
-          v-else-if="field.field.type === 'BOOLEAN'"
-          v-model="formData.customFields[field.field.id]"
-        />
-        <el-date-picker
-          v-else-if="field.field.type === 'DATE'"
-          v-model="formData.customFields[field.field.id]"
-          type="date"
-          :placeholder="`请选择${field.field.name}`"
-          style="width: 100%"
-        />
-        <el-date-picker
-          v-else-if="field.field.type === 'DATETIME'"
-          v-model="formData.customFields[field.field.id]"
-          type="datetime"
-          :placeholder="`请选择${field.field.name}`"
-          style="width: 100%"
-        />
-        <el-select
-          v-else-if="field.field.type === 'ENUM'"
-          v-model="formData.customFields[field.field.id]"
-          :placeholder="`请选择${field.field.name}`"
-          style="width: 100%"
-        >
-          <el-option
-            v-for="option in getEnumOptions(field.field)"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
+        <!-- 字符串和文本类型 -->
+        <div v-if="field.field.type === 'STRING' || field.field.type === 'TEXT'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-input
+            v-model="formData.customFields[field.field.id]"
+            :type="field.field.type === 'TEXT' ? 'textarea' : 'text'"
+            :rows="field.field.type === 'TEXT' ? 3 : 1"
+            :placeholder="`请输入${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
           />
-        </el-select>
-        <el-input
-          v-else
-          v-model="formData.customFields[field.field.id]"
-          :placeholder="`请输入${field.field.name}`"
-        />
+          <span v-if="getFieldUnit(field.field)" class="unit-text" :style="field.field.type === 'TEXT' ? 'margin-top: 8px;' : ''">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 整数和数字类型 -->
+        <div v-else-if="field.field.type === 'INTEGER' || field.field.type === 'NUMBER'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-input-number
+            v-model="formData.customFields[field.field.id]"
+            :precision="0"
+            :placeholder="`请输入${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 浮点数类型 -->
+        <div v-else-if="field.field.type === 'FLOAT'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-input-number
+            v-model="formData.customFields[field.field.id]"
+            :precision="2"
+            :placeholder="`请输入${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 布尔类型 -->
+        <div v-else-if="field.field.type === 'BOOLEAN'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-switch
+            v-model="formData.customFields[field.field.id]"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 日期类型 -->
+        <div v-else-if="field.field.type === 'DATE'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-date-picker
+            v-model="formData.customFields[field.field.id]"
+            type="date"
+            :placeholder="`请选择${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 日期时间类型 -->
+        <div v-else-if="field.field.type === 'DATETIME'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-date-picker
+            v-model="formData.customFields[field.field.id]"
+            type="datetime"
+            :placeholder="`请选择${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 枚举类型 -->
+        <div v-else-if="field.field.type === 'ENUM'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-select
+            v-model="formData.customFields[field.field.id]"
+            :placeholder="`请选择${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          >
+            <el-option
+              v-for="option in getEnumOptions(field.field)"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
+        <!-- 其他类型 -->
+        <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
+          <el-input
+            v-model="formData.customFields[field.field.id]"
+            :placeholder="`请输入${field.field.name}`"
+            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
+          />
+          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+        </div>
       </el-form-item>
 
       <el-form-item label="状态" prop="status">
@@ -174,6 +203,7 @@ interface BusinessModel {
   name: string
   description?: string
   categoryId?: number
+  businessTypeCode?: string | number
 }
 
 interface ModelField {
@@ -182,6 +212,7 @@ interface ModelField {
     name: string
     type: string
     enumOptions?: any
+    unit?: string | { label?: string; value?: string; name?: string }
   }
   required?: boolean
   defaultValue?: any
@@ -209,7 +240,7 @@ const visible = ref(false)
 const formLoading = ref(false)
 const formRef = ref()
 const isEditMode = ref(false)
-const modelFields = ref<ModelField[]>([])
+const modelFields = ref<ModelField[]>([]) 
 const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
@@ -254,7 +285,7 @@ const formRules = reactive<FormRules>({
 })
 
 const drawerTitle = computed(() => {
-  return isEditMode.value ? '编辑业务实体' : '新增业务实体'
+  return isEditMode.value ? '编辑实体' : '新增实体'
 })
 
 // 规范化树节点数据，将 null 的 children 转换为 undefined
@@ -398,12 +429,30 @@ const getEnumOptions = (field: any) => {
   return []
 }
 
+// 获取字段单位
+const getFieldUnit = (field: any) => {
+  const unit = field?.unit
+  if (!unit) return ''
+  
+  // 如果是对象，优先使用 label，否则使用 value
+  if (typeof unit === 'object') {
+    return unit.label || unit.value || unit.name || ''
+  }
+  
+  // 如果是字符串，直接返回
+  return unit
+}
+
 // 处理树节点点击
 const handleModelTreeNodeClick = async (data: any) => {
   // 只处理模型节点
   if (!data.isModel) return
   
   formData.value.modelId = data.id
+  // 使用选择模型的 businessTypeCode
+  if (data.businessTypeCode !== undefined && data.businessTypeCode !== null) {
+    formData.value.businessTypeCode = data.businessTypeCode
+  }
   modelTreePopoverVisible.value = false
   
   // 加载模型字段
@@ -666,7 +715,7 @@ const submitForm = async () => {
 
     const submitData: any = {
       name: formData.value.name,
-      businessTypeCode: formData.value.businessTypeCode,
+      businessTypeCode: String(formData.value.businessTypeCode),
       modelId: formData.value.modelId,
       customFields: Object.keys(customFields).length > 0 ? JSON.stringify(customFields) : undefined,
       status: formData.value.status
@@ -752,6 +801,23 @@ const submitForm = async () => {
   
   .tree-node-content.is-selected {
     background-color: #f0f9ff;
+  }
+}
+
+.field-input-wrapper {
+  width: 100%;
+  
+  &.has-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .unit-text {
+    font-size: 14px;
+    color: #606266;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 </style>

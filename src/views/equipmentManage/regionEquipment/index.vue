@@ -192,6 +192,24 @@
                   {{ entity.status === 1 ? '启用' : '禁用' }}
                 </el-tag>
               </div>
+              <div v-if="entity.customFields" class="custom-fields-container">
+                <div 
+                  v-for="(value, fieldId) in getParsedCustomFields(entity.customFields)" 
+                  :key="fieldId"
+                  class="custom-field-item"
+                >
+                  <span class="field-label">{{ getFieldName(entity, fieldId) }}：</span>
+                  <el-tooltip
+                    :content="getFieldDisplayValue(entity, fieldId, value)"
+                    placement="top"
+                    effect="dark"
+                  >
+                    <span class="field-value">
+                      {{ formatFieldValue(value) }}<span v-if="getFieldUnit(entity, fieldId)" class="field-unit">{{ getFieldUnit(entity, fieldId) }}</span>
+                    </span>
+                  </el-tooltip>
+                </div>
+              </div>
               <div class="model-actions">
                 <div class="action-group">
                   <el-button type="primary" link size="small" @click="handleEditEntity(entity)">
@@ -333,6 +351,80 @@ const getFieldTypeLabel = (fieldType) => {
   return typeMap[fieldType] || fieldType || '未知'
 }
 
+// 解析 customFields JSON 字符串
+const getParsedCustomFields = (customFieldsStr) => {
+  if (!customFieldsStr) return {}
+  try {
+    return typeof customFieldsStr === 'string' ? JSON.parse(customFieldsStr) : customFieldsStr
+  } catch (error) {
+    console.error('解析 customFields 失败', error)
+    return {}
+  }
+}
+
+// 获取字段名称
+const getFieldName = (entity, fieldId) => {
+  if (entity.fieldMap && entity.fieldMap[fieldId]) {
+    const fieldInfo = entity.fieldMap[fieldId]
+    return typeof fieldInfo === 'string' ? fieldInfo : fieldInfo.name
+  }
+  // 如果没有找到字段名称，返回字段ID
+  return `字段${fieldId}`
+}
+
+// 获取字段单位
+const getFieldUnit = (entity, fieldId) => {
+  if (entity.fieldMap && entity.fieldMap[fieldId]) {
+    const fieldInfo = entity.fieldMap[fieldId]
+    if (typeof fieldInfo === 'object' && fieldInfo.unit) {
+      const unit = fieldInfo.unit
+      // 如果是对象，优先使用 label，否则使用 value
+      if (typeof unit === 'object') {
+        return unit.label || unit.value || unit.name || ''
+      }
+      // 如果是字符串，直接返回
+      return unit
+    }
+  }
+  return ''
+}
+
+// 获取字段显示值（用于 tooltip）
+const getFieldDisplayValue = (entity, fieldId, value) => {
+  const formattedValue = formatFieldValue(value)
+  const unit = getFieldUnit(entity, fieldId)
+  return unit ? `${formattedValue}${unit}` : formattedValue
+}
+
+// 格式化字段值
+const formatFieldValue = (value) => {
+  if (value === null || value === undefined) return '-'
+  
+  // 如果是日期时间字符串（ISO 格式）
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+    try {
+      const date = new Date(value)
+      // 格式化为 YYYY-MM-DD HH:mm:ss
+      const year = date.getFullYear()
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      const hours = String(date.getHours()).padStart(2, '0')
+      const minutes = String(date.getMinutes()).padStart(2, '0')
+      const seconds = String(date.getSeconds()).padStart(2, '0')
+      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+    } catch (error) {
+      return value
+    }
+  }
+  
+  // 如果是日期字符串（YYYY-MM-DD 格式）
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value
+  }
+  
+  return String(value)
+}
+
 // 加载业务类型
 const loadBusinessTypes = async () => {
   try {
@@ -468,25 +560,45 @@ const loadModelList = async () => {
 const loadEntityList = async () => {
   try {
     const params = {
-      businessTypeCode: currentBusinessType.value
+      businessTypeCode: 3
     }
     const res = await BusinessEntityApi.getBusinessEntityList(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     
-    // 为每个实体加载模型信息
+    // 为每个实体加载模型信息和字段配置
     const entitiesWithModel = await Promise.all(
       list.map(async (entity) => {
+        let modelName = ''
+        let fieldMap = {} // 字段ID到字段名称的映射
+        
         if (entity.modelId) {
           try {
             const modelRes = await BusinessModelApi.getBusinessModel(entity.modelId)
             const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
-            return { ...entity, modelName: model.name || '' }
+            modelName = model.name || ''
+            
+            // 加载字段配置
+            try {
+              const fieldsRes = await BusinessModelApi.getModelFields(entity.modelId)
+              const fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
+              // 创建字段ID到字段信息的映射（包含名称和单位）
+              fields.forEach((fieldConfig) => {
+                if (fieldConfig.field && fieldConfig.field.id) {
+                  fieldMap[fieldConfig.field.id] = {
+                    name: fieldConfig.field.name || '',
+                    unit: fieldConfig.field.unit || ''
+                  }
+                }
+              })
+            } catch (error) {
+              console.error(`加载实体 ${entity.id} 的字段配置失败`, error)
+            }
           } catch (error) {
             console.error(`加载实体 ${entity.id} 的模型信息失败`, error)
-            return { ...entity, modelName: '' }
           }
         }
-        return { ...entity, modelName: '' }
+        
+        return { ...entity, modelName, fieldMap }
       })
     )
     
@@ -918,7 +1030,7 @@ onUnmounted(() => {
     width: 350px;
     min-width: 300px;
     flex-shrink: 0;
-    height: 180px;
+    height: 220px;
     background: #fff;
     border: 1px solid #e4e7ed;
     border-radius: 8px;
@@ -992,6 +1104,50 @@ onUnmounted(() => {
         position: absolute;
         top: 16px;
         right: 5px;
+      }
+    }
+
+    .custom-fields-container {
+      padding: 0px 16px;
+      max-height: 80px;
+      overflow-y: auto;
+      // border-top: 1px solid #f0f0f0;
+      // border-bottom: 1px solid #f0f0f0;
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+
+      .custom-field-item {
+        display: flex;
+        align-items: flex-start;
+        flex: 0 0 calc(50% - 6px);
+        font-size: 12px;
+        line-height: 1.5;
+        min-width: 0;
+
+        .field-label {
+          color: #909399;
+          flex-shrink: 0;
+          margin-right: 4px;
+          white-space: nowrap;
+        }
+
+        .field-value {
+          color: #606266;
+          flex: 1;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          display: inline-block;
+          cursor: pointer;
+
+          .field-unit {
+            color: #909399;
+            margin-left: 2px;
+          }
+        }
       }
     }
 

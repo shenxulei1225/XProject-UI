@@ -53,12 +53,15 @@
                   <span class="field-name">{{ fieldItem.field?.name || fieldItem.fieldName || '未命名字段' }}</span>
                 </template>
               <!-- 字符串类型 -->
-              <el-input
-                v-if="getFieldType(fieldItem) === 'STRING'"
-                v-model="formData[getFieldProp(fieldItem)]"
-                placeholder="点击输入默认值"
-                clearable
-              />
+              <div v-if="getFieldType(fieldItem) === 'STRING'" style="display: flex; align-items: center; width: 100%;">
+                <el-input
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  placeholder="点击输入默认值"
+                  clearable
+                  style="flex: 1"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 整数类型 -->
               <div v-else-if="getFieldType(fieldItem) === 'INTEGER'" style="display: flex; align-items: center; width: 100%;">
@@ -84,55 +87,66 @@
               </div>
 
               <!-- 布尔值类型 -->
-              <el-switch
-                v-else-if="getFieldType(fieldItem) === 'BOOLEAN'"
-                v-model="formData[getFieldProp(fieldItem)]"
-              />
+              <div v-else-if="getFieldType(fieldItem) === 'BOOLEAN'" style="display: flex; align-items: center; width: 100%;">
+                <el-switch
+                  v-model="formData[getFieldProp(fieldItem)]"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 日期类型 -->
-              <el-date-picker
-                v-else-if="getFieldType(fieldItem) === 'DATE'"
-                v-model="formData[getFieldProp(fieldItem)]"
-                type="date"
-                placeholder="点击选择默认值"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              />
+              <div v-else-if="getFieldType(fieldItem) === 'DATE'" style="display: flex; align-items: center; width: 100%;">
+                <el-date-picker
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  type="date"
+                  placeholder="点击选择默认值"
+                  value-format="YYYY-MM-DD"
+                  style="flex: 1"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 日期时间类型 -->
-              <el-date-picker
-                v-else-if="getFieldType(fieldItem) === 'DATETIME'"
-                v-model="formData[getFieldProp(fieldItem)]"
-                type="datetime"
-                placeholder="点击选择默认值"
-                value-format="YYYY-MM-DD HH:mm:ss"
-                style="width: 100%"
-              />
+              <div v-else-if="getFieldType(fieldItem) === 'DATETIME'" style="display: flex; align-items: center; width: 100%;">
+                <el-date-picker
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  type="datetime"
+                  placeholder="点击选择默认值"
+                  value-format="YYYY-MM-DD HH:mm:ss"
+                  style="flex: 1"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 文本类型 -->
-              <el-input
-                v-else-if="getFieldType(fieldItem) === 'TEXT'"
-                v-model="formData[getFieldProp(fieldItem)]"
-                type="textarea"
-                :rows="3"
-                placeholder="点击输入默认值"
-              />
+              <div v-else-if="getFieldType(fieldItem) === 'TEXT'" style="display: flex; align-items: flex-start; width: 100%;">
+                <el-input
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  type="textarea"
+                  :rows="3"
+                  placeholder="点击输入默认值"
+                  style="flex: 1"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 枚举类型 -->
-              <el-select
-                v-else-if="getFieldType(fieldItem) === 'ENUM'"
-                v-model="formData[getFieldProp(fieldItem)]"
-                placeholder="点击选择默认值"
-                style="width: 100%"
-                clearable
-              >
-                <el-option
-                  v-for="option in getEnumOptions(fieldItem)"
-                  :key="option.value"
-                  :label="option.label"
-                  :value="option.value"
-                />
-              </el-select>
+              <div v-else-if="getFieldType(fieldItem) === 'ENUM'" style="display: flex; align-items: center; width: 100%;">
+                <el-select
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  placeholder="点击选择默认值"
+                  style="flex: 1"
+                  clearable
+                >
+                  <el-option
+                    v-for="option in getEnumOptions(fieldItem)"
+                    :key="option.value"
+                    :label="option.label"
+                    :value="option.value"
+                  />
+                </el-select>
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
 
               <!-- 数字类型 -->
               <div v-else-if="getFieldType(fieldItem) === 'NUMBER'" style="display: flex; align-items: center; width: 100%;">
@@ -146,13 +160,15 @@
               </div>
 
               <!-- 默认输入框 -->
-              <el-input
-                v-else
-                v-model="formData[getFieldProp(fieldItem)]"
-                placeholder="点击输入默认值"
-                clearable
-              />
-
+              <div v-else style="display: flex; align-items: center; width: 100%;">
+                <el-input
+                  v-model="formData[getFieldProp(fieldItem)]"
+                  placeholder="点击输入默认值"
+                  clearable
+                  style="flex: 1"
+                />
+                <span v-if="getFieldUnit(fieldItem)" class="unit-text">{{ getFieldUnit(fieldItem) }}</span>
+              </div>
               <!-- 字段描述 -->
               <div v-if="fieldItem.field?.description" class="field-description">
                 {{ fieldItem.field.description }}
