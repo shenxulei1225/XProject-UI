@@ -212,6 +212,13 @@
               </div>
               <div class="model-actions">
                 <div class="action-group">
+                  <el-button type="primary" link size="small" @click="handleViewEntity(entity)">
+                    <el-icon class="mr-4px"><Document /></el-icon>
+                    详情
+                  </el-button>
+                </div>
+                <div class="action-divider"></div>
+                <div class="action-group">
                   <el-button type="primary" link size="small" @click="handleEditEntity(entity)">
                     <el-icon class="mr-4px"><Edit /></el-icon>
                     编辑
@@ -243,6 +250,9 @@
       @success="handleEntitySaveSuccess"
     />
 
+    <!-- 业务实体详情抽屉 -->
+    <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" />
+
     <!-- 操作指引按钮 -->
     <GuideButton page-key="fieldsMatch" />
     
@@ -261,7 +271,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, Rank, Edit, Delete } from '@element-plus/icons-vue'
+import { Plus, Search, Rank, Edit, Delete, Document } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
@@ -270,6 +280,7 @@ import { DICT_TYPE } from '@/utils/dict'
 import { useDictStoreWithOut } from '@/store/modules/dict'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
+import BusinessEntityDetailDrawer from './BusinessEntityDetailDrawer.vue'
 import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import { useMessage } from '@/hooks/web/useMessage'
@@ -313,6 +324,8 @@ const entitySearchExpanded = ref(false)
 
 // 业务实体抽屉引用
 const businessEntityDrawerRef = ref(null)
+// 业务实体详情抽屉引用
+const businessEntityDetailDrawerRef = ref(null)
 
 // 过滤后的实体列表
 const filteredEntities = computed(() => {
@@ -745,6 +758,13 @@ const handleCategoryNodeClick = (data) => {
 const handleCreateEntity = () => {
   if (businessEntityDrawerRef.value) {
     businessEntityDrawerRef.value.open(currentBusinessType.value)
+  }
+}
+
+// 查看实体详情
+const handleViewEntity = (entity) => {
+  if (businessEntityDetailDrawerRef.value) {
+    businessEntityDetailDrawerRef.value.open(entity)
   }
 }
 
