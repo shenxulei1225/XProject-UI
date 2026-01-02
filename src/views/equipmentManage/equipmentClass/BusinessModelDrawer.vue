@@ -65,20 +65,24 @@
                 {{ field.fieldType || '未知' }}
               </span>
             </el-option>
+
+            <template #footer>
+              <el-button
+                type="primary"
+                link
+                size="small"
+                style="margin-top: 8px; padding-left: 0"
+                @click="handleCreateNewField"
+              >
+                <el-icon class="mr-4px"><Plus /></el-icon>
+                创建新字段
+              </el-button>
+              <div style="font-size: 12px; color: #909399; margin-top: 4px">
+                可以绑定已有字段或创建新字段，后续也可以从字段池拖拽添加
+              </div>
+            </template>
           </el-select>
-          <el-button
-            type="primary"
-            link
-            size="small"
-            style="margin-top: 8px; padding-left: 0"
-            @click="handleCreateNewField"
-          >
-            <el-icon class="mr-4px"><Plus /></el-icon>
-            创建新字段
-          </el-button>
-        </div>
-        <div style="font-size: 12px; color: #909399; margin-top: 4px">
-          可以绑定已有字段或创建新字段，后续也可以从字段池拖拽添加
+          
         </div>
       </el-form-item>
     </el-form>
@@ -319,10 +323,15 @@ const submitForm = async () => {
     } else {
       // 创建模型
       const createResult = await BusinessModelApi.createBusinessModel(submitData)
-      const modelId = createResult?.data?.id || createResult?.id
+      const modelId = createResult?.data ||  createResult
       
-      // 如果创建成功且有选中的字段，则绑定字段
-      if (modelId && formData.value.selectedFieldIds && formData.value.selectedFieldIds.length > 0) {
+      // 验证是否成功获取到模型ID
+      if (!modelId) {
+        throw new Error('创建模型成功，但未获取到模型ID')
+      }
+      
+      // 如果创建成功且有选中的字段，则绑定字段到模型
+      if (formData.value.selectedFieldIds && formData.value.selectedFieldIds.length > 0) {
         try {
           await BusinessModelApi.assignFieldsToModel({
             modelId: modelId,
@@ -330,6 +339,7 @@ const submitForm = async () => {
               fieldId: fieldId
             }))
           })
+          console.log(`成功绑定 ${formData.value.selectedFieldIds.length} 个字段到模型 ${modelId}`)
         } catch (fieldError) {
           console.error('绑定字段失败', fieldError)
           // 模型已创建成功，即使字段绑定失败也提示成功，但记录错误

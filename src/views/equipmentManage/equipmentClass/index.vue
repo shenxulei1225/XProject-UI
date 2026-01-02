@@ -51,7 +51,9 @@
                 @dragleave="handleCategoryTreeDragLeave($event)"
                 @drop.prevent="handleCategoryTreeDrop($event, data)"
               >
-                <span class="node-label">{{ node.label }}</span>
+                <span class="node-label">{{ node.label }}
+                  <!-- <span class="node-label-count" v-if="data.children && data.children.length > 0">({{ data.children.length }})</span> -->
+                </span>
                 <div class="tree-node-actions" @click.stop>
                   <el-button
                     type="primary"
@@ -311,6 +313,15 @@
               @dragend="handleFieldDragEnd"
               @click="handleEditFieldFromPool(field)"
             >
+              <el-button
+                type="danger"
+                link
+                size="small"
+                :icon="Delete"
+                class="field-delete-btn"
+                title="删除字段"
+                @click.stop="handleDeleteFieldFromPool(field)"
+              />
               <div class="field-info">
                 <div class="field-header">
                   <div class="field-name">{{ field.name || field.fieldName }}</div>
@@ -1102,6 +1113,25 @@ const handleEditFieldFromPool = (field) => {
   }
 }
 
+// 从字段池删除字段
+const handleDeleteFieldFromPool = async (field) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除字段"${field.name || field.fieldName}"吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await FieldApi.deleteField(field.id)
+    ElMessage.success('删除成功')
+    await loadFieldList()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除字段失败', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
 // 模型卡片拖拽悬停
 const handleModelCardDragOver = (event) => {
   if (draggedField.value) {
@@ -1639,10 +1669,11 @@ onUnmounted(() => {
   padding: 2px;
 
   .field-item {
+    position: relative;
     background: #fff;
     border: 1px solid #e4e7ed;
     border-radius: 6px;
-    padding: 12px;
+    padding:14px 10px;
     margin-bottom: 8px;
     cursor: pointer;
     transition: all 0.3s;
@@ -1653,12 +1684,25 @@ onUnmounted(() => {
       transform: translateY(-2px);
     }
 
+    .field-delete-btn {
+      position: absolute;
+      top: 0px;
+      right: 2px;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    &:hover .field-delete-btn {
+      opacity: 1;
+    }
+
     .field-info {
       .field-header {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 8px;
+        // margin-bottom: 8px;
       }
 
       .field-name {
