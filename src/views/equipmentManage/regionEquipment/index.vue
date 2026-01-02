@@ -126,7 +126,7 @@
                 </span>
                 <el-button type="primary" size="small" @click="handleCreateEntity" style="margin-left: 12px">
                   <el-icon class="mr-4px"><Plus /></el-icon>
-                  新增业务实体
+                  新增实体
                 </el-button>
               </div>
               <div class="card-actions">

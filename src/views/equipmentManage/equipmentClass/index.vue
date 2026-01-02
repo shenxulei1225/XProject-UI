@@ -321,7 +321,9 @@
                 class="field-delete-btn"
                 title="删除字段"
                 @click.stop="handleDeleteFieldFromPool(field)"
-              />
+              >
+                删除
+              </el-button>
               <div class="field-info">
                 <div class="field-header">
                   <div class="field-name">{{ field.name || field.fieldName }}</div>
@@ -425,7 +427,7 @@
                     size="small"
                     @click.stop
                   />
-                  </div>
+                  </div>{{ field.unit || '' }}
                 </div>
                 <!-- <div class="field-type">
                   <el-tag size="small" type="info">{{ getFieldTypeLabel(field.type) }}</el-tag>
@@ -472,6 +474,7 @@
     <ModelPreviewDialog
       ref="modelPreviewDialogRef"
       :model="previewModel"
+      @success="handleFieldAssignSuccess"
     />
 
    
@@ -691,7 +694,21 @@ const loadModelList = async () => {
       list.map(async (model) => {
         try {
           const fieldsRes = await BusinessModelApi.getModelFields(model.id)
-          const fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
+          let fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
+          // 确保字段按 sort 排序（后端已排序，这里作为双重保障）
+          fields = fields.sort((a, b) => {
+            const sortA = a.sort ?? a.field?.sort
+            const sortB = b.sort ?? b.field?.sort
+            if (sortA == null && sortB == null) {
+              // 如果都为 null，按字段 ID 排序
+              const idA = a.field?.id ?? a.id
+              const idB = b.field?.id ?? b.id
+              return (idA ?? 0) - (idB ?? 0)
+            }
+            if (sortA == null) return 1 // sort 为 null 的排在后面
+            if (sortB == null) return -1
+            return sortA - sortB
+          })
           return { ...model, fields }
         } catch (error) {
           console.error(`加载模型 ${model.id} 的字段失败`, error)
