@@ -128,6 +128,9 @@
                   <el-icon class="mr-4px"><Plus /></el-icon>
                   新增实体
                 </el-button>
+                <el-button type="primary" size="small" @click="handleBatchImportEntity" style="margin-left: 12px">
+                  批量导入实体
+                </el-button>
               </div>
               <div class="card-actions">
                 <el-button
@@ -265,6 +268,13 @@
       :fixed-business-type-code="currentBusinessType"
       @success="handleCategoryRefresh"
     />
+
+    <!-- 批量导入实体弹窗 -->
+    <BatchImportEntityDialog
+      ref="batchImportEntityDialogRef"
+      :model-list="modelList"
+      @success="handleEntitySaveSuccess"
+    />
   </div>
 </template>
 
@@ -283,6 +293,7 @@ import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from './BusinessEntityDetailDrawer.vue'
 import GuideButton from '@/views/emergencyManage/components/GuideButton.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
+import BatchImportEntityDialog from './BatchImportEntityDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import fireImg from '@/assets/imgs/fire.png'
 import { treeToString } from '@/utils/tree'
@@ -326,6 +337,8 @@ const entitySearchExpanded = ref(false)
 const businessEntityDrawerRef = ref(null)
 // 业务实体详情抽屉引用
 const businessEntityDetailDrawerRef = ref(null)
+// 批量导入实体弹窗引用
+const batchImportEntityDialogRef = ref(null)
 
 // 过滤后的实体列表
 const filteredEntities = computed(() => {
@@ -820,6 +833,13 @@ const toggleEntitySearch = () => {
 const handleEntitySearchBlur = () => {
   if (!entitySearchKeyword.value) {
     entitySearchExpanded.value = false
+  }
+}
+
+// 批量导入实体
+const handleBatchImportEntity = () => {
+  if (batchImportEntityDialogRef.value) {
+    batchImportEntityDialogRef.value.open()
   }
 }
 

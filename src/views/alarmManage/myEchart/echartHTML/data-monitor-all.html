@@ -11,37 +11,103 @@
     <button onclick="triggerTempAlarm()" style="margin: 0 8px; padding: 6px 14px; cursor: pointer;">温度告警</button>
     <button onclick="triggerHumAlarm()" style="margin: 0 8px; padding: 6px 14px; cursor: pointer;">湿度告警</button>
     <button onclick="triggerCo2Alarm()" style="margin: 0 8px; padding: 6px 14px; cursor: pointer;">CO₂ 告警</button>
-    <button onclick="triggerWaterAlarm()" style="margin: 0 8px; padding: 6px 14px; cursor: pointer;">水位告警</button>
+    <button onclick="triggerOxygenAlarm()" style="margin: 0 8px; padding: 6px 14px; cursor: pointer;">氧气告警</button>
   </div>
 
   <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
   
   <script type="text/javascript">
+    // ========== 配置区域（可在此修改参数） ==========
+    const CONFIG = {
+      // 颜色配置（4种类型的颜色）
+      colors: {
+        temperature: '#cb9918', // 温度颜色
+        humidity: '#52c41a',    // 湿度颜色
+        co2: '#00e0f9',         // CO2颜色
+        oxygen: '#d263ff'       // 氧气颜色
+      },
+      // 安全阈值配置（安全域值）
+      threshold: {
+        temperature: {
+          max: 65,  // 温度最大值
+          min: 20   // 温度最小值
+        },
+        humidity: {
+          max: 60,  // 湿度最大值
+          min: 30   // 湿度最小值
+        },
+        co2: {
+          max: 650, // CO2最大值
+          min: 300  // CO2最小值
+        },
+        oxygen: {
+          max: 22,  // 氧气最大值
+          min: 18   // 氧气最小值
+        }
+      },
+      // 生成数据范围配置
+      dataRange: {
+        temperature: {
+          min: 25,  // 温度数据生成最小值
+          max: 35   // 温度数据生成最大值
+        },
+        humidity: {
+          min: 40,  // 湿度数据生成最小值
+          max: 50   // 湿度数据生成最大值
+        },
+        co2: {
+          min: 550, // CO2数据生成最小值
+          max: 700  // CO2数据生成最大值
+        },
+        oxygen: {
+          min: 18,  // 氧气数据生成最小值
+          max: 22   // 氧气数据生成最大值
+        }
+      },
+      // 刻度线范围配置（Y轴初始显示的刻度范围）
+      axisRange: {
+        temperature: {
+          min: 21,  // 温度Y轴刻度最小值
+          max: 100  // 温度Y轴刻度最大值
+        },
+        humidity: {
+          min: 30,  // 湿度Y轴刻度最小值
+          max: 60   // 湿度Y轴刻度最大值
+        },
+        co2: {
+          min: 480, // CO2 Y轴刻度最小值
+          max: 670  // CO2 Y轴刻度最大值
+        },
+        oxygen: {
+          min: 18,  // 氧气Y轴刻度最小值
+          max: 22   // 氧气Y轴刻度最大值
+        }
+      }
+    };
+    // ========== 配置区域结束 ==========
+
     var dom = document.getElementById('container');
     var myChart = echarts.init(dom, null, {
       renderer: 'canvas',
       useDirtyRect: false
     });
-
-    // 参数安全阈值
-    const threshold = {
-      temperature: {
-        max:80,
-        min:20
-      },
-      humidity: {
-        max:60,
-        min:30
-      },
-      co2: {
-        max:630,
-        min:300
-      },
-      waterLevel: {
-        max:22,
-        min:0
+    const qipaoSvg = '<svg t="1767425742157" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="1004" width="200" height="200"><path d="M874.564593 362.564593c0 82.115981-27.24134 157.960574-73.492823 218.714641 0 0-0.195981 0.391962-0.587942 0.783924-6.271388 8.819139-58.990239 81.528038-152.081149 172.463158-133.071005 129.73933-136.402679 269.473684-136.402679 269.473684s-3.331675-139.538373-136.402679-269.473684c-93.090909-90.93512-145.809761-163.644019-152.081149-172.463158-0.391962-0.391962-0.587943-0.783923-0.587942-0.783924C176.676746 520.525167 149.435407 444.680574 149.435407 362.564593 149.435407 162.272153 311.70756 0 512 0S874.564593 162.272153 874.564593 362.564593z" fill="#d81e06" p-id="1005"></path></svg>';
+    const clock = '<svg t="1767428270184" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2203" width="200" height="200"><path d="M523.776 145.92c201.728 0 366.08 164.352 366.08 366.08s-164.352 366.08-366.08 366.08S157.184 713.728 157.184 512 321.536 145.92 523.776 145.92M523.776 87.04c-234.496 0-424.96 190.464-424.96 424.96 0 234.496 189.952 424.96 424.96 424.96 234.496 0 424.96-189.952 424.96-424.96C948.736 277.504 758.272 87.04 523.776 87.04L523.776 87.04z" p-id="2204" fill="#ffffff"></path><path d="M567.808 594.944c-7.68 0-14.848-3.072-20.48-8.704L392.192 431.104c-11.264-11.264-11.264-30.208 0-41.472 11.264-11.264 30.208-11.264 41.472 0l155.136 155.136c11.264 11.264 11.264 30.208 0 41.472C583.168 591.872 575.488 594.944 567.808 594.944z" p-id="2205" fill="#ffffff"></path><path d="M523.776 624.64c-16.384 0-29.184-13.312-29.184-29.184L494.592 306.688c0-16.384 13.312-29.184 29.184-29.184 16.384 0 29.184 13.312 29.184 29.184l0 288.256C552.96 611.328 539.648 624.64 523.776 624.64z" p-id="2206" fill="#ffffff"></path><path d="M239.104 541.184l-44.032 0c-16.384 0-29.184-13.312-29.184-29.184 0-16.384 13.312-29.184 29.184-29.184l44.032 0c16.384 0 29.184 13.312 29.184 29.184C268.288 527.872 255.488 541.184 239.104 541.184z" p-id="2207" fill="#ffffff"></path><path d="M852.48 541.184 808.96 541.184c-16.384 0-29.184-13.312-29.184-29.184 0-16.384 13.312-29.184 29.184-29.184l44.032 0c16.384 0 29.184 13.312 29.184 29.184C882.176 527.872 868.864 541.184 852.48 541.184z" p-id="2208" fill="#ffffff"></path><path d="M523.264 255.488C523.264 255.488 523.264 255.488 523.264 255.488c-16.384 0-29.184-13.312-29.184-29.184l0-44.032c0-16.384 13.312-29.184 29.184-29.184 0 0 0 0 0 0 16.384 0 29.184 13.312 29.184 29.184l0 44.032C552.448 242.176 539.136 255.488 523.264 255.488z" p-id="2209" fill="#ffffff"></path><path d="M523.264 870.912c-16.384 0-29.184-13.312-29.184-29.184l0-44.032c0-16.384 13.312-29.184 29.184-29.184 0 0 0 0 0 0 16.384 0 29.184 13.312 29.184 29.184l0 44.032C552.448 857.6 539.136 870.912 523.264 870.912 523.264 870.912 523.264 870.912 523.264 870.912z" p-id="2210" fill="#ffffff"></path></svg>';
+    // 将SVG转换为data URI，用于作为图标背景
+    function getSvgDataUri(svgString) {
+      try {
+        return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgString)));
+      } catch (e) {
+        // 如果base64编码失败，使用URL编码方式
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
       }
     }
+    const qipaoSvgDataUri = getSvgDataUri(qipaoSvg);
+    const clockSvgDataUri = getSvgDataUri(clock);
+
+    // 兼容性变量（从CONFIG中获取配置）
+    const threshold = CONFIG.threshold;
+    var thresholdColors = CONFIG.colors;
 
     var app = {};
     
@@ -52,15 +118,7 @@
       temperature: '温度',
       humidity: '湿度',
       co2: '二氧化碳',
-      waterLevel: '水位'
-    };
-
-    // 各参数对应的颜色（与系列颜色一致）
-    var thresholdColors = {
-      temperature: '#ff4d4f', // 温度线颜色
-      humidity: '#52c41a',    // 湿度线颜色
-      co2: '#3d372b',         // CO2 柱子颜色
-      waterLevel: '#00d2ff'   // 水位线颜色
+      oxygen: '氧气'
     };
 
     // 根据当前数据判断是否超出阈值，若超出则返回 markLine 配置，否则返回 null
@@ -104,20 +162,229 @@
       };
     }
 
+    // 生成温度超出阈值的数据点的markPoint配置
+    function getTemperatureMarkPoints() {
+      var cfg = threshold.temperature;
+      if (!cfg || !temperatureData || !temperatureData.length) return [];
+      
+      var markPoints = [];
+      for (var i = 0; i < temperatureData.length; i++) {
+        var value = temperatureData[i];
+        if (value > cfg.max || value < cfg.min) {
+          markPoints.push({
+            name: '异常',
+            coord: [i, value],
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30], // 增加高度，让气泡更圆润
+            symbolOffset: [0, -20], // 向上偏移25像素，让气泡显示在数据点上方
+            label: {
+              show: true,
+              formatter: '高温',
+              color: '#fff',
+              fontSize: 9,
+              // fontWeight: 'bold',
+              position: 'inside',
+              offset: [0, -3] // 向上偏移5像素，让文字在气泡中更靠上
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
+          });
+        }
+      }
+      return markPoints;
+    }
+
+    // 生成湿度超出阈值的数据点的markPoint配置
+    function getHumidityMarkPoints() {
+      var cfg = threshold.humidity;
+      if (!cfg || !humidityData || !humidityData.length) return [];
+      
+      var markPoints = [];
+      for (var i = 0; i < humidityData.length; i++) {
+        var value = humidityData[i];
+        if (value > cfg.max || value < cfg.min) {
+          markPoints.push({
+            name: '过湿',
+            coord: [i, value],
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: '过湿',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
+          });
+        }
+      }
+      return markPoints;
+    }
+
+    // 生成CO2超出阈值的数据点的markPoint配置
+    function getCo2MarkPoints() {
+      var cfg = threshold.co2;
+      if (!cfg || !co2Data || !co2Data.length) return [];
+      
+      var markPoints = [];
+      for (var i = 0; i < co2Data.length; i++) {
+        var value = co2Data[i];
+        if (value > cfg.max || value < cfg.min) {
+          markPoints.push({
+            name: '过高',
+            coord: [i, value],
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: '过高',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
+          });
+        }
+      }
+      return markPoints;
+    }
+
+    // 生成氧气超出阈值的数据点的markPoint配置
+    function getOxygenMarkPoints() {
+      var cfg = threshold.oxygen;
+      if (!cfg || !oxygenData || !oxygenData.length) return [];
+      
+      var markPoints = [];
+      for (var i = 0; i < oxygenData.length; i++) {
+        var value = oxygenData[i];
+        if (value > cfg.max || value < cfg.min) {
+          markPoints.push({
+            name: '异常',
+            coord: [i, value],
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: '过氧',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
+          });
+        }
+      }
+      return markPoints;
+    }
+
     // 统一更新四条曲线的安全阈值线（在初始渲染和每次数据更新后调用）
     function updateThresholdLines() {
       var markLines = [
         getMarkLineConfig(temperatureData, 'temperature'),
         getMarkLineConfig(humidityData, 'humidity'),
         getMarkLineConfig(co2Data, 'co2'),
-        getMarkLineConfig(waterLevelData, 'waterLevel')
+        getMarkLineConfig(oxygenData, 'oxygen')
       ];
+      var tempMarkPoints = getTemperatureMarkPoints();
+      var humMarkPoints = getHumidityMarkPoints();
+      var co2MarkPoints = getCo2MarkPoints();
+      var oxygenMarkPoints = getOxygenMarkPoints();
       myChart.setOption({
         series: [
-          { markLine: markLines[0] || { data: [] } },
-          { markLine: markLines[1] || { data: [] } },
-          { markLine: markLines[2] || { data: [] } },
-          { markLine: markLines[3] || { data: [] } }
+          { 
+            markLine: markLines[0] || { data: [] },
+            markPoint: { 
+              data: tempMarkPoints,
+              symbol: 'image://' + qipaoSvgDataUri,
+              symbolSize: [35, 30], // 增加高度，让气泡更圆润
+              symbolOffset: [0, -20], // 向上偏移25像素，让气泡显示在数据点上方
+              label: {
+                show: true,
+                formatter: '高温',
+                color: '#fff',
+                fontSize: 9,
+                position: 'inside',
+                offset: [0, -3] // 向上偏移5像素，让文字在气泡中更靠上
+              },
+              itemStyle: {
+                color: 'transparent'
+              }
+            }
+          },
+          { 
+            markLine: markLines[1] || { data: [] },
+            markPoint: { 
+              data: humMarkPoints,
+              symbol: 'image://' + qipaoSvgDataUri,
+              symbolSize: [35, 30],
+              symbolOffset: [0, -20],
+              label: {
+                show: true,
+                formatter: '湿度异常',
+                color: '#fff',
+                fontSize: 9,
+                position: 'inside',
+                offset: [0, -3]
+              },
+              itemStyle: {
+                color: 'transparent'
+              }
+            }
+          },
+          { 
+            markLine: markLines[2] || { data: [] },
+            markPoint: { 
+              data: co2MarkPoints,
+              symbol: 'image://' + qipaoSvgDataUri,
+              symbolSize: [35, 30],
+              symbolOffset: [0, -20],
+              label: {
+                show: true,
+                formatter: 'CO₂异常',
+                color: '#fff',
+                fontSize: 9,
+                position: 'inside',
+                offset: [0, -3]
+              },
+              itemStyle: {
+                color: 'transparent'
+              }
+            }
+          },
+          { 
+            markLine: markLines[3] || { data: [] },
+            markPoint: { 
+              data: oxygenMarkPoints,
+              symbol: 'image://' + qipaoSvgDataUri,
+              symbolSize: [35, 30],
+              symbolOffset: [0, -20],
+              label: {
+                show: true,
+                formatter: '氧气异常',
+                color: '#fff',
+                fontSize: 9,
+                position: 'inside',
+                offset: [0, -3]
+              },
+              itemStyle: {
+                color: 'transparent'
+              }
+            }
+          }
         ]
       });
     }
@@ -129,7 +396,7 @@
       
       if (type === 'temperature') {
         // 温度数据：25 ℃ 为中心，增加缓慢趋势 + 随机扰动，保留 2~3 位小数
-        baseValue = 40;
+        baseValue = 25;
         for (var i = 0; i < count; i++) {
           // 缓慢趋势项（例如沿着巷道稍微升温）
           var trend = (i / (count - 1)) * 1.5; // 0 ~ 1.5 ℃
@@ -162,18 +429,18 @@
           value = Math.max(min, Math.min(max, value));
           data.push(parseFloat(value.toFixed(1)));
         }
-      }  else if (type === 'waterLevel') {
-        // 水位数据：取消特定区间（例如 218~240m）的人工峰值，仅保留整体平滑随机波动
+      }  else if (type === 'oxygen') {
+        // 氧气数据：在正常范围内做轻微趋势 + 小噪声
         // 思路：在 [min, max] 范围内做轻微趋势 + 小噪声，不再对某些位置做额外抬高
-        var base = (max - min) * 0.25; // 基础水位高度
+        var base = (max - min) * 0.5 + min; // 基础氧气浓度
         for (var i = 0; i < count; i++) {
           var t = i / (count - 1);
-          // 轻微趋势：从入口到末端略有抬升
-          var trend = t * (max - min) * 0.2;
+          // 轻微趋势：从入口到末端略有变化
+          var trend = t * (max - min) * 0.1;
           // 周期波动 + 细小噪声
-          var wave = Math.sin(i * 0.1) * 1.2;
-          var noise = (Math.random() - 0.5) * 1.5;
-          var value = min + base + trend + wave + noise;
+          var wave = Math.sin(i * 0.1) * 0.8;
+          var noise = (Math.random() - 0.5) * 0.6;
+          var value = base + trend + wave + noise;
           value = Math.max(min, Math.min(max, value));
           data.push(parseFloat(value.toFixed(2)));
         }
@@ -182,22 +449,33 @@
       return data;
     }
 
-    // 生成X轴数据（182m到266m）
-    var dataCount = 50;
-    var xStart = 182;
-    var xEnd = 266;
-    var xStep = (xEnd - xStart) / (dataCount - 1);
+    // 生成X轴数据（时间格式：0:01, 0:02, ...）
+    var dataCount = 30;
+    var startHour = 0;
+    var startMinute = 1;
     var xAxisData = [];
-    for (var i = 0; i < dataCount; i++) {
-      var value = xStart + i * xStep;
-      xAxisData.push(value.toFixed(0) + 'm');
+    
+    // 格式化时间为 H:MM 格式
+    function formatTime(hour, minute) {
+      return hour + ':' + (minute < 10 ? '0' + minute : minute);
     }
+    
+    // 生成初始时间轴数据
+    for (var i = 0; i < dataCount; i++) {
+      var totalMinutes = startMinute + i;
+      var hour = (startHour + Math.floor(totalMinutes / 60)) % 24;
+      var minute = totalMinutes % 60;
+      xAxisData.push(formatTime(hour, minute));
+    }
+    
+    // 当前时间索引（用于追加数据时计算下一个时间点）
+    var currentTimeIndex = dataCount - 1;
 
-    // 生成各种数据（可控制范围）
-    var temperatureData = generateData(dataCount, 40, 60, 'temperature');
-    var humidityData = generateData(dataCount, 40, 50, 'humidity');
-    var co2Data = generateData(dataCount, 550, 700, 'co2');
-    var waterLevelData = generateData(dataCount, 0, 20, 'waterLevel');
+    // 生成各种数据（使用CONFIG中的配置范围）
+    var temperatureData = generateData(dataCount, CONFIG.dataRange.temperature.min, CONFIG.dataRange.temperature.max, 'temperature');
+    var humidityData = generateData(dataCount, CONFIG.dataRange.humidity.min, CONFIG.dataRange.humidity.max, 'humidity');
+    var co2Data = generateData(dataCount, CONFIG.dataRange.co2.min, CONFIG.dataRange.co2.max, 'co2');
+    var oxygenData = generateData(dataCount, CONFIG.dataRange.oxygen.min, CONFIG.dataRange.oxygen.max, 'oxygen');
 
     // 单点数据生成函数：在上一个值基础上做小幅波动
     function generateNextValue(lastValue, min, max, stepRange) {
@@ -207,8 +485,7 @@
       return value;
     }
 
-    // 当前 X 轴数值，用于继续往外延伸；最多保留 dataCount 个点，形成滑动窗口
-    var currentXValue = xEnd;
+    // 最多保留 dataCount 个点，形成滑动窗口
     var maxPoints = dataCount;
 
     // 各参数的“告警倒计时”，单位：追加点的次数（appendData 调用次数）
@@ -217,7 +494,7 @@
       temperature: 0,
       humidity: 0,
       co2: 0,
-      waterLevel: 0
+      oxygen: 0
     };
 
     // 计算指定轴的动态刻度范围（当数据超过原始刻度时，自动放大刻度）
@@ -250,7 +527,7 @@
 
     option = {
       title: {
-        text: '综合环境监测曲线 (Temp / Humid / CO2 / Water Level)',
+        text: '综合环境监测曲线 (Temp / Humid / CO2 / Oxygen)',
         left: 'center',
         top: 10,
         textStyle: {
@@ -267,10 +544,53 @@
         borderColor: '#555',
         textStyle: {
           color: '#fff'
+        },
+        formatter: function(params) {
+          // 单位映射
+          var units = {
+            '温度': '°C',
+            '湿度': '%',
+            '二氧化碳': 'ppm',
+            '氧气': '%'
+          };
+          
+          // 颜色映射（从CONFIG中获取）
+          var colors = {
+            '温度': CONFIG.colors.temperature,
+            '湿度': CONFIG.colors.humidity,
+            '二氧化碳': CONFIG.colors.co2,
+            '氧气': CONFIG.colors.oxygen
+          };
+          
+          var result = '';
+          if (params && params.length > 0) {
+            // 显示时间（前面加clock图标）
+            result += '<div style="margin-bottom: 8px; font-weight: bold; border-bottom: 1px solid #555; padding-bottom: 4px; display: flex; align-items: center;">';
+            result += '<img src="' + clockSvgDataUri + '" style="width: 14px; height: 14px; margin-right: 6px; vertical-align: middle;" />';
+            result += '<span>' + params[0].axisValue + '</span>';
+            result += '</div>';
+            
+            // 遍历每个系列
+            for (var i = 0; i < params.length; i++) {
+              var param = params[i];
+              var seriesName = param.seriesName;
+              var value = param.value;
+              var unit = units[seriesName] || '';
+              var color = colors[seriesName] || '#fff';
+              
+              // 使用颜色圆点和对应的颜色文字显示
+              result += '<div style="margin: 4px 0; line-height: 20px;">';
+              result += '<span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background-color: ' + color + '; margin-right: 8px; vertical-align: middle;"></span>';
+              result += '<span style="color: ' + color + '; font-weight: 500;">' + seriesName + ': </span>';
+              result += '<span style="color: #fff; font-weight: bold;">' + value + unit + '</span>';
+              result += '</div>';
+            }
+          }
+          return result;
         }
       },
       legend: {
-        data: ['温度', '湿度', '二氧化碳', '水位'],
+        data: ['温度', '湿度', '二氧化碳', '氧气'],
         top: 35,
         textStyle: {
           color: '#fff'
@@ -314,101 +634,129 @@
         {
           type: 'value',
           name: '温度(°C)',
-          // 温度轴：基础刻度 21~100，若数据或告警值超过此范围，则自动放大
-          min: getDynamicAxisRange(temperatureData, 21, 100).min,
-          max: getDynamicAxisRange(temperatureData, 21, 100).max,
+          // 温度轴：基础刻度从CONFIG.axisRange.temperature读取，若数据或告警值超过此范围，则自动放大
+          min: getDynamicAxisRange(temperatureData, CONFIG.axisRange.temperature.min, CONFIG.axisRange.temperature.max).min,
+          max: getDynamicAxisRange(temperatureData, CONFIG.axisRange.temperature.min, CONFIG.axisRange.temperature.max).max,
           position: 'left',
           offset: 0,
           axisLine: {
+            show: true,
             lineStyle: {
-              color: '#ff4d4f',
+              color: CONFIG.colors.temperature,
+              width: 1,
               z:50
             },
           },
           axisLabel: {
-            color: '#ff4d4f',
+            color: CONFIG.colors.temperature,
             fontSize: 12
           },
           nameTextStyle: {
-            color: '#ff4d4f'
+            color: CONFIG.colors.temperature
           },
           splitLine: {
-            show: false
+            show: false,
+            lineStyle: {
+              color: 'rgba(203, 153, 24, 0.2)',
+              type: 'solid',
+              width: 1
+            }
           }
         },
         {
           type: 'value',
           name: '湿度(%)',
-          // 湿度轴：基础刻度 30~60，超出时动态调整
-          min: getDynamicAxisRange(humidityData, 30, 60).min,
-          max: getDynamicAxisRange(humidityData, 30, 60).max,
+          // 湿度轴：基础刻度从CONFIG.axisRange.humidity读取，超出时动态调整
+          min: getDynamicAxisRange(humidityData, CONFIG.axisRange.humidity.min, CONFIG.axisRange.humidity.max).min,
+          max: getDynamicAxisRange(humidityData, CONFIG.axisRange.humidity.min, CONFIG.axisRange.humidity.max).max,
           position: 'left',
-          offset: 30,
+          offset: 60,
           axisLine: {
+            show: true,
             lineStyle: {
-              color: '#52c41a',
+              color: CONFIG.colors.humidity,
+              width: 1,
               z:50
             },
           },
           axisLabel: {
-            color: '#52c41a',
+            color: CONFIG.colors.humidity,
             fontSize: 12
           },
           nameTextStyle: {
-            color: '#52c41a'
+            color: CONFIG.colors.humidity
           },
           splitLine: {
-            show: false
+            show: false,
+            lineStyle: {
+              color: 'rgba(82, 196, 26, 0.2)',
+              type: 'solid',
+              width: 1
+            }
           }
         },
         {
           type: 'value',
           name: 'CO2(ppm)',
-          // CO₂ 轴：基础刻度 480~670，超出时动态调整
-          min: getDynamicAxisRange(co2Data, 480, 670).min,
-          max: getDynamicAxisRange(co2Data, 480, 670).max,
+          // CO₂ 轴：基础刻度从CONFIG.axisRange.co2读取，超出时动态调整
+          min: getDynamicAxisRange(co2Data, CONFIG.axisRange.co2.min, CONFIG.axisRange.co2.max).min,
+          max: getDynamicAxisRange(co2Data, CONFIG.axisRange.co2.min, CONFIG.axisRange.co2.max).max,
           position: 'right',
           offset: 0,
           axisLine: {
+            show: true,
             lineStyle: {
-              color: '#3d372b'
+              color: CONFIG.colors.co2,
+              width: 1
             }
           },
           axisLabel: {
-            color: '#3d372b',
+            color: CONFIG.colors.co2,
             fontSize: 12,
             formatter: '{value}'
           },
           nameTextStyle: {
-            color: '#3d372b'
+            color: CONFIG.colors.co2
           },
           splitLine: {
-            show: false
+            show: false,
+            lineStyle: {
+              color: 'rgba(0, 224, 249, 0.2)',
+              type: 'solid',
+              width: 1
+            }
           }
         },
         {
           type: 'value',
-          name: '水位(m)',
-          // 水位轴：基础刻度 0~22，超出时动态调整
-          min: getDynamicAxisRange(waterLevelData, 0, 22).min,
-          max: getDynamicAxisRange(waterLevelData, 0, 22).max,
+          name: '氧气(%)',
+          // 氧气轴：基础刻度从CONFIG.axisRange.oxygen读取，超出时动态调整
+          min: getDynamicAxisRange(oxygenData, CONFIG.axisRange.oxygen.min, CONFIG.axisRange.oxygen.max).min,
+          max: getDynamicAxisRange(oxygenData, CONFIG.axisRange.oxygen.min, CONFIG.axisRange.oxygen.max).max,
           position: 'right',
-          offset: 40,
+          offset: 60,
           axisLine: {
+            show: true,
             lineStyle: {
-              color: '#00d2ff'
+              color: CONFIG.colors.oxygen,
+              width: 1
             }
           },
           axisLabel: {
-            color: '#00d2ff',
+            color: CONFIG.colors.oxygen,
             fontSize: 12,
             margin: 8
           },
           nameTextStyle: {
-            color: '#00d2ff'
+            color: CONFIG.colors.oxygen
           },
           splitLine: {
-            show: false
+            show: false,
+            lineStyle: {
+              color: 'rgba(210, 99, 255, 0.2)',
+              type: 'solid',
+              width: 1
+            }
           }
         }
       ],
@@ -427,15 +775,33 @@
           showAllSymbol: true,
           clip: false,
           lineStyle: {
-            color: '#ff4d4f',
+            color: CONFIG.colors.temperature,
             width: 1.5
           },
           itemStyle: {
             color: '#fff',
             show:true,
-            borderColor: '#ff4d4f',
+            borderColor: CONFIG.colors.temperature,
             // width: 5,
             borderWidth: 2.5
+          },
+          markPoint: {
+            data: getTemperatureMarkPoints(),
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [50, 40], // 增加高度，让气泡更圆润
+            symbolOffset: [0, -25],
+            label: {
+              show: true,
+              formatter: '异常',
+              color: '#fff',
+              fontSize: 10,
+              fontWeight: 'bold',
+              position: 'inside',
+              offset: [0, -5] // 向上偏移5像素，让文字在气泡中更靠上
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
           },
           // z: 1
         },
@@ -453,14 +819,31 @@
           clip: false,
           showAllSymbol: true,
           lineStyle: {
-            color: '#52c41a',
+            color: CONFIG.colors.humidity,
             width: 1.5,
             type: 'solid'
           },
           itemStyle: {
             color: '#fff',
-            borderColor: '#52c41a',
+            borderColor: CONFIG.colors.humidity,
             borderWidth: 2
+          },
+          markPoint: {
+            data: getHumidityMarkPoints(),
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: '湿度异常',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
           },
           // z: 1
         },
@@ -469,23 +852,62 @@
           type: 'bar',
           yAxisIndex: 2,
           data: co2Data,
-          barWidth: '80%',
+          barWidth: '40%',
           barGap: '0%',
+          // 圆角
           itemStyle: {
-            color: '#3d372b'
+            borderRadius: [3, 3, 0, 0],
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: CONFIG.colors.co2 },
+                { offset: 1, color: '#0a2c3c' }
+              ]
+            }
+          },
+          markPoint: {
+            data: getCo2MarkPoints(),
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: 'CO₂异常',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
           },
           z: 1,
           emphasis: {
             itemStyle: {
-              color: '#5a4f3f'
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: CONFIG.colors.co2 },
+                  { offset: 1, color: '#0a2c3c' }
+                ]
+              }
             }
           }
         },
         {
-          name: '水位',
+          name: '氧气',
           type: 'line',
           yAxisIndex: 3,
-          data: waterLevelData,
+          data: oxygenData,
           smooth: true,
           symbol: 'circle',
           symbolSize: 4.5,
@@ -495,13 +917,30 @@
           clip: false,
           showAllSymbol: true,
           lineStyle: {
-            color: '#00d2ff',
+            color: CONFIG.colors.oxygen,
             width: 1.5
           },
           itemStyle: {
             color: '#fff',
-            borderColor: '#00d2ff',
+            borderColor: CONFIG.colors.oxygen,
             borderWidth: 2
+          },
+          markPoint: {
+            data: getOxygenMarkPoints(),
+            symbol: 'image://' + qipaoSvgDataUri,
+            symbolSize: [35, 30],
+            symbolOffset: [0, -20],
+            label: {
+              show: true,
+              formatter: '氧气异常',
+              color: '#fff',
+              fontSize: 9,
+              position: 'inside',
+              offset: [0, -3]
+            },
+            itemStyle: {
+              color: 'transparent'
+            }
           },
           areaStyle: {
             color: {
@@ -511,8 +950,8 @@
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(68, 170, 255, 0.3)' },
-                { offset: 1, color: 'rgba(68, 170, 255, 0.05)' }
+                { offset: 0, color: 'rgba(210, 99, 255, 0.3)' },
+                { offset: 1, color: 'rgba(210, 99, 255, 0.05)' }
               ]
             }
           },
@@ -529,18 +968,21 @@
 
     // 每次追加一组新数据（X 轴 + 四条曲线），并保持滑动窗口效果
     function appendData() {
-      // 计算新的 X 轴位置
-      currentXValue += xStep;
-      var newLabel = currentXValue.toFixed(0) + 'm';
+      // 计算新的时间点（每分钟递增）
+      currentTimeIndex++;
+      var totalMinutes = startMinute + currentTimeIndex;
+      var hour = (startHour + Math.floor(totalMinutes / 60)) % 24;
+      var minute = totalMinutes % 60;
+      var newLabel = formatTime(hour, minute);
       xAxisData.push(newLabel);
 
       // 取各自最后一个点
       var lastTemp = temperatureData[temperatureData.length - 1];
       var lastHum = humidityData[humidityData.length - 1];
       var lastCo2 = co2Data[co2Data.length - 1];
-      var lastWater = waterLevelData[waterLevelData.length - 1];
+      var lastOxygen = oxygenData[oxygenData.length - 1];
 
-      var nextTemp, nextHum, nextCo2, nextWater;
+      var nextTemp, nextHum, nextCo2, nextOxygen;
 
       // 温度：若处于告警窗口，则围绕阈值上方波动，否则正常小幅波动
       if (alarmTicks.temperature > 0) {
@@ -548,7 +990,7 @@
         nextTemp = centerTemp + (Math.random() - 0.5) * 3; // ±1.5 ℃
         alarmTicks.temperature--;
       } else {
-        nextTemp = generateNextValue(lastTemp, 24, 28, 1.0);
+        nextTemp = generateNextValue(lastTemp, CONFIG.dataRange.temperature.min, CONFIG.dataRange.temperature.max, 1.0);
       }
 
       // 湿度
@@ -557,7 +999,7 @@
         nextHum = centerHum + (Math.random() - 0.5) * 4;
         alarmTicks.humidity--;
       } else {
-        nextHum = generateNextValue(lastHum, 40, 50, 2.0);
+        nextHum = generateNextValue(lastHum, CONFIG.dataRange.humidity.min, CONFIG.dataRange.humidity.max, 2.0);
       }
 
       // CO2
@@ -566,28 +1008,28 @@
         nextCo2 = centerCo2 + (Math.random() - 0.5) * 60;
         alarmTicks.co2--;
       } else {
-        nextCo2 = generateNextValue(lastCo2, 550, 700, 10.0);
+        nextCo2 = generateNextValue(lastCo2, CONFIG.dataRange.co2.min, CONFIG.dataRange.co2.max, 10.0);
       }
 
-      // 水位
-      if (alarmTicks.waterLevel > 0) {
-        var centerWater = threshold.waterLevel.max + 3;
-        nextWater = centerWater + (Math.random() - 0.5) * 2;
-        alarmTicks.waterLevel--;
+      // 氧气
+      if (alarmTicks.oxygen > 0) {
+        var centerOxygen = threshold.oxygen.max + 0.5;
+        nextOxygen = centerOxygen + (Math.random() - 0.5) * 0.4;
+        alarmTicks.oxygen--;
       } else {
-        nextWater = generateNextValue(lastWater, 0, 20, 0.8);
+        nextOxygen = generateNextValue(lastOxygen, CONFIG.dataRange.oxygen.min, CONFIG.dataRange.oxygen.max, 0.3);
       }
 
       // 保留与原始数据近似的小数位
       nextTemp = parseFloat(nextTemp.toFixed(2));
       nextHum = parseFloat(nextHum.toFixed(2));
       nextCo2 = parseFloat(nextCo2.toFixed(1));
-      nextWater = parseFloat(nextWater.toFixed(2));
+      nextOxygen = parseFloat(nextOxygen.toFixed(2));
 
       temperatureData.push(nextTemp);
       humidityData.push(nextHum);
       co2Data.push(nextCo2);
-      waterLevelData.push(nextWater);
+      oxygenData.push(nextOxygen);
 
       // 超出窗口长度则移除旧数据，实现“滑动”效果
       if (xAxisData.length > maxPoints) {
@@ -595,14 +1037,14 @@
         temperatureData.shift();
         humidityData.shift();
         co2Data.shift();
-        waterLevelData.shift();
+        oxygenData.shift();
       }
 
       // 重新计算各轴的动态刻度范围（当数据/告警值超过原始刻度时自动放大）
-      var tempRange = getDynamicAxisRange(temperatureData, 21, 100);
-      var humRange = getDynamicAxisRange(humidityData, 30, 60);
-      var co2Range = getDynamicAxisRange(co2Data, 480, 670);
-      var waterRange = getDynamicAxisRange(waterLevelData, 0, 22);
+      var tempRange = getDynamicAxisRange(temperatureData, CONFIG.axisRange.temperature.min, CONFIG.axisRange.temperature.max);
+      var humRange = getDynamicAxisRange(humidityData, CONFIG.axisRange.humidity.min, CONFIG.axisRange.humidity.max);
+      var co2Range = getDynamicAxisRange(co2Data, CONFIG.axisRange.co2.min, CONFIG.axisRange.co2.max);
+      var oxygenRange = getDynamicAxisRange(oxygenData, CONFIG.axisRange.oxygen.min, CONFIG.axisRange.oxygen.max);
 
       myChart.setOption({
         xAxis: {
@@ -612,13 +1054,13 @@
           { min: tempRange.min, max: tempRange.max },
           { min: humRange.min, max: humRange.max },
           { min: co2Range.min, max: co2Range.max },
-          { min: waterRange.min, max: waterRange.max }
+          { min: oxygenRange.min, max: oxygenRange.max }
         ],
         series: [
           { data: temperatureData },
           { data: humidityData },
           { data: co2Data },
-          { data: waterLevelData }
+          { data: oxygenData }
         ]
       });
       
@@ -636,8 +1078,8 @@
     window.triggerCo2Alarm = function () {
       alarmTicks.co2 = 10;
     };
-    window.triggerWaterAlarm = function () {
-      alarmTicks.waterLevel = 10;
+    window.triggerOxygenAlarm = function () {
+      alarmTicks.oxygen = 10;
     };
 
     // 每 1 秒追加一次数据

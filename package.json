@@ -84,6 +84,7 @@
     "vuedraggable": "^4.1.0",
     "wangeditor": "^4.7.15",
     "web-storage-cache": "^1.1.1",
+    "xlsx": "^0.18.5",
     "xml-js": "^1.6.11"
   },
   "devDependencies": {
