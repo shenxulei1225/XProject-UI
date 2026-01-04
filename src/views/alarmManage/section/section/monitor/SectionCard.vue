@@ -60,7 +60,7 @@ import {
   WindPower,
   Warning
 } from '@element-plus/icons-vue'
-import type { Section } from '../types'
+import type { Section } from '../components/types'
 
 const props = defineProps<{
   section: Section

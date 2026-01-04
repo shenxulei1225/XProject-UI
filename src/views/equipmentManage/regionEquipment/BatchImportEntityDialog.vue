@@ -248,7 +248,7 @@ import { Download, UploadFilled, Loading, ArrowDown } from '@element-plus/icons-
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as CategoryApi from '@/api/system/category'
-import * as XLSX from 'xlsx'
+import download from '@/utils/download'
 
 const props = defineProps({
   modelList: {
@@ -526,54 +526,22 @@ const handleDownloadTemplate = async () => {
     return
   }
 
-  if (modelFields.value.length === 0) {
-    ElMessage.warning('该设备型号暂无字段，无法生成模板')
-    return
-  }
-
   downloadLoading.value = true
   try {
-    // 创建工作簿
-    const wb = XLSX.utils.book_new()
-
-    // 准备表头数据
-    const headers = ['实体名称']
-    const fieldHeaders = []
-
-    // 添加字段列
-    modelFields.value.forEach(field => {
-      const fieldName = field.field?.name || ''
-      const fieldUnit = field.field?.unit || ''
-      const header = fieldUnit ? `${fieldName}(${fieldUnit})` : fieldName
-      fieldHeaders.push(header)
-    })
-
-    headers.push(...fieldHeaders)
-
-    // 创建数据（只有表头，没有数据行）
-    const data = [headers]
-
-    // 创建工作表
-    const ws = XLSX.utils.aoa_to_sheet(data)
-
-    // 设置列宽
-    const colWidths = headers.map(() => ({ wch: 15 }))
-    ws['!cols'] = colWidths
-
-    // 将工作表添加到工作簿
-    XLSX.utils.book_append_sheet(wb, ws, '导入模板')
-
-    // 生成Excel文件并下载
+    // 调用下载模板接口，返回 blob 数据
+    const res = await BusinessEntityApi.getBusinessEntityImportTemplate(selectedModelId.value)
+    
+    // 使用 download 工具处理 blob 数据并触发下载
     const fileName = `${selectedModel.value?.name || '实体'}_导入模板.xlsx`
-    XLSX.writeFile(wb, fileName)
-
+    download.excel(res, fileName)
+    
     // 标记模板已下载，并记录对应的设备型号ID
     templateDownloaded.value = true
     downloadedModelId.value = selectedModelId.value
     ElMessage.success('模板下载成功')
   } catch (error) {
-    console.error('生成模板失败', error)
-    ElMessage.error('生成模板失败')
+    console.error('下载模板失败', error)
+    ElMessage.error('下载模板失败')
   } finally {
     downloadLoading.value = false
   }
@@ -625,40 +593,44 @@ const handleUpload = async () => {
   uploadResult.value = null
 
   try {
-    // TODO: 调用实际上传接口
-    // 接口暂时没有，这里先模拟
-    await new Promise(resolve => setTimeout(resolve, 1500))
-
-    // 模拟成功响应
-    uploadResult.value = {
-      success: true,
-      message: '导入成功',
-      data: {
-        successCount: 10,
-        failCount: 0,
-        failMessages: []
+    // 调用导入接口
+    const formData = new FormData()
+    formData.append('file', fileList.value[0].raw)
+    // updateSupport 参数可选，如果需要支持更新已存在的数据，可以设置为 true
+    // formData.append('updateSupport', 'true')
+    
+    const res = await BusinessEntityApi.importBusinessEntity(formData)
+    
+    // 处理导入结果
+    if (res.code === 0 || res.success) {
+      const data = res.data || {}
+      const failureEntityNames = data.failureEntityNames || {}
+      const failMessages = Object.keys(failureEntityNames).map(name => 
+        `${name}: ${failureEntityNames[name]}`
+      )
+      
+      uploadResult.value = {
+        success: true,
+        message: '导入完成',
+        data: {
+          successCount: data.successCount || 0,
+          failCount: data.failureCount || 0,
+          failMessages: failMessages
+        }
       }
-    }
-
-    // 实际接口调用示例（待接口准备好后替换）：
-    // const formData = new FormData()
-    // formData.append('file', fileList.value[0].raw)
-    // formData.append('modelId', selectedModelId.value)
-    // const res = await BusinessEntityApi.batchImportEntity(formData)
-    // uploadResult.value = {
-    //   success: res.code === 0,
-    //   message: res.msg || '导入完成',
-    //   data: res.data
-    // }
-
-    if (uploadResult.value.success) {
+      
       emit('success')
+    } else {
+      uploadResult.value = {
+        success: false,
+        message: res.msg || res.message || '导入失败，请检查文件格式和内容'
+      }
     }
   } catch (error) {
     console.error('上传失败', error)
     uploadResult.value = {
       success: false,
-      message: error.message || '上传失败，请稍后重试'
+      message: error.message || error.msg || '上传失败，请稍后重试'
     }
   } finally {
     uploading.value = false

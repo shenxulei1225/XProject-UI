@@ -49,3 +49,25 @@ export const getBusinessEntityList = (params) => {
 export const getBusinessEntityPage = (params) => {
   return request.get({ url: '/system/business/entities/page', params })
 }
+
+// 获取导入模板
+// modelId 模型ID（可选，用于生成带字段说明的模板）
+// 返回：Excel文件（业务实体导入模板.xls）
+export const getBusinessEntityImportTemplate = (modelId) => {
+  const params = modelId ? { modelId } : undefined
+  return request.download({ url: '/system/business/entities/get-import-template', params })
+}
+
+// 导入业务实体数据
+// formData.file Excel文件（必填，MultipartFile类型）
+// formData.updateSupport 是否支持更新已存在的数据（可选，默认false）
+// 返回结果包含：
+//   - createEntityNames: 创建成功的实体名称数组
+//   - updateEntityNames: 更新成功的实体名称数组
+//   - failureEntityNames: 导入失败的实体集合（key为实体名称，value为失败原因）
+//   - totalCount: 导入总数
+//   - successCount: 成功数量
+//   - failureCount: 失败数量
+export const importBusinessEntity = (formData) => {
+  return request.upload({ url: '/system/business/entities/import', data: formData })
+}

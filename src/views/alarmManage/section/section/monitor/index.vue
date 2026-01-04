@@ -245,7 +245,7 @@ import ContinuousView from './ContinuousView.vue'
 import ContinuousFlowView from './ContinuousFlowView.vue'
 import EnhancedFlowView from './EnhancedFlowView.vue'
 import SectionChartView from './SectionChartView.vue'
-import type { Section, StatusOption } from '../types'
+import type { Section, StatusOption } from '../components/types'
 
 const components = {
   SectionCard,

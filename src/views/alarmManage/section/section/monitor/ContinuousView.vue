@@ -170,7 +170,7 @@ echarts.use([
 
 let chart: echarts.ECharts | null = null
 import { ZoomIn, ZoomOut, RefreshRight, Sunny, Drizzling, WindPower, WarningFilled } from '@element-plus/icons-vue'
-import type { Section } from '../types'
+import type { Section } from '../components/types'
 
 // 生成模拟的区间数据
 const generateMockSections = (count = 10): Section[] => {
