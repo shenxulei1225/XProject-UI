@@ -49,22 +49,24 @@
       <el-button @click="previewDialogVisible = false">关 闭</el-button>
     </template>
   </Dialog>
+
+  <!-- 表单编辑器抽屉 -->
+  <FormEditorDrawer ref="formEditorDrawerRef" @success="handleFormSuccess" />
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE } from '@/utils/dict'
 import { formatDate } from '@/utils/formatTime'
-import { useRouter } from 'vue-router'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
 import type { ApiAttrs } from '@form-create/element-ui/types/config'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
+import FormEditorDrawer from './FormEditorDrawer.vue'
 
 defineOptions({ name: 'ConfigFormManage' })
 
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
-const { currentRoute, push } = useRouter() // 路由
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
@@ -120,6 +122,9 @@ const columns = ref<ProColumn[]>([
     disableToggle: true
   }
 ])
+
+// 表单编辑器抽屉引用
+const formEditorDrawerRef = ref<InstanceType<typeof FormEditorDrawer>>()
 
 // 预览相关
 const previewDialogVisible = ref(false) // 预览弹窗是否显示
@@ -193,22 +198,21 @@ const handlePageSizeChange = (pageSize: number) => {
 
 /** 新增操作 */
 const handleAdd = () => {
-  openForm('create')
+  formEditorDrawerRef.value?.open('create')
 }
 
 /** 添加/修改操作 */
 const openForm = (type: string, id?: number) => {
-  const toRouter: { name: string; query: { type: string; id?: number } } = {
-    name: 'BpmFormEditor',
-    query: {
-      type
-    }
+  if (type === 'create') {
+    formEditorDrawerRef.value?.open('create')
+  } else if (type === 'update' && id) {
+    formEditorDrawerRef.value?.open('update', id)
   }
-  // 表单新建的时候id传的是event需要排除
-  if (typeof id === 'number' || typeof id === 'string') {
-    toRouter.query.id = id
-  }
-  push(toRouter)
+}
+
+/** 表单保存成功回调 */
+const handleFormSuccess = () => {
+  getList()
 }
 
 /** 删除按钮操作 */
@@ -223,17 +227,6 @@ const handleDelete = async (id: number) => {
     await getList()
   } catch {}
 }
-
-/** 表单保存返回后重新加载列表 */
-watch(
-  () => currentRoute.value,
-  () => {
-    getList()
-  },
-  {
-    immediate: true
-  }
-)
 
 /** 初始化 **/
 onMounted(() => {
