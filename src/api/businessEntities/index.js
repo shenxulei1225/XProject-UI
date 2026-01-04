@@ -71,3 +71,13 @@ export const getBusinessEntityImportTemplate = (modelId) => {
 export const importBusinessEntity = (formData) => {
   return request.upload({ url: '/system/business/entities/import', data: formData })
 }
+
+// 导出业务实体数据（Excel格式）
+// params.businessTypeCode 业务类型编码（可选）
+// params.modelId 模型ID（可选）
+// params.status 状态（可选，0-禁用，1-启用）
+// params.keyword 关键词（可选，模糊匹配实体名称）
+// params.format 导出格式（可选，excel/csv/json，默认excel）
+export const exportBusinessEntity = (params) => {
+  return request.download({ url: '/system/business/entities/export-excel', params })
+}

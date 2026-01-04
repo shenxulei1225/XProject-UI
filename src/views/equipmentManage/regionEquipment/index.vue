@@ -131,16 +131,27 @@
                 <el-button type="primary" size="small" @click="handleBatchImportEntity" style="margin-left: 12px">
                   批量导入实体
                 </el-button>
-              </div>
-              <div class="card-actions">
+                <el-button type="primary" size="small" @click="handleBatchExportEntity" style="margin-left: 12px">
+                  导出实体数据
+                </el-button>
                 <el-button
                   type="primary"
                   size="small"
-                  v-if="selectedCategoryId"
+                  v-if="selectedCategoryId || selectedModelId"
                   @click="toggleShowUnbound"
                 >
                   查看全部
                 </el-button>
+              </div>
+              <div class="card-actions">
+                <!-- <el-button
+                  type="primary"
+                  size="small"
+                  v-if="selectedCategoryId || selectedModelId"
+                  @click="toggleShowUnbound"
+                >
+                  查看全部
+                </el-button> -->
                 <div
                   class="model-search-wrapper"
                   :class="{ 'is-expanded': entitySearchExpanded }"
@@ -297,6 +308,7 @@ import BatchImportEntityDialog from './BatchImportEntityDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import fireImg from '@/assets/imgs/fire.png'
 import { treeToString } from '@/utils/tree'
+import download from '@/utils/download'
 
 // 业务类型
 const businessTypeOptions = ref([])
@@ -329,6 +341,7 @@ const modelList = ref([])
 const entityList = ref([])
 const selectedCategoryId = ref(null)
 const selectedCategoryName = ref('')
+const selectedModelId = ref(null) // 当前选中的模型ID
 const entitySearchKeyword = ref('')
 // 实体搜索框展开状态
 const entitySearchExpanded = ref(false)
@@ -528,6 +541,7 @@ const addModelsToCategoryTree = (treeData, models) => {
       categoryModelMap.get(model.categoryId).push({
         ...model,
         id: `model_${model.id}`, // 使用特殊前缀避免与分类ID冲突
+        originalModelId: model.id, // 保存原始模型ID，方便后续使用
         name: model.name,
         isModel: true, // 标记为模型节点
         children: undefined // 模型节点没有子节点
@@ -583,10 +597,14 @@ const loadModelList = async () => {
 }
 
 // 加载实体列表
-const loadEntityList = async () => {
+const loadEntityList = async (modelId = null) => {
   try {
     const params = {
-      businessTypeCode: 3
+      businessTypeCode: 3 // 始终使用 businessTypeCode 为 3 加载实体列表
+    }
+    // 如果传入了modelId，则添加到参数中
+    if (modelId) {
+      params.modelId = modelId
     }
     const res = await BusinessEntityApi.getBusinessEntityList(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
@@ -665,6 +683,7 @@ const handleViewTypeChange = async (type) => {
   // 重置选中状态
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
+  selectedModelId.value = null
   // 重新加载数据
   // 先加载模型列表（如果是按分类视图需要用到），再加载分类树
   await loadModelList()
@@ -757,13 +776,29 @@ const expandAllCategories = () => {
 
 // 分类节点点击
 const handleCategoryNodeClick = (data) => {
-  // 模型节点不处理点击事件
+  // 如果是模型节点，按分类视图时查询该模型下的实体
   if (data.isModel) {
+    // 只在按分类视图时处理模型节点点击
+    if (viewType.value === 'category') {
+      // 使用保存的原始模型ID，如果没有则从节点id中提取
+      const modelId = data.originalModelId || (data.id.toString().startsWith('model_') 
+        ? parseInt(data.id.toString().replace('model_', '')) 
+        : data.id)
+      selectedModelId.value = modelId
+      selectedCategoryId.value = null
+      selectedCategoryName.value = ''
+      // 调用接口查询该模型下的实体
+      loadEntityList(modelId)
+    }
     return
   }
+  // 非模型节点的处理
   if (isLeafNode(data)) {
     selectedCategoryId.value = data.id
     selectedCategoryName.value = data.name
+    selectedModelId.value = null
+    // 重置实体列表，显示全部实体
+    loadEntityList()
   }
 }
 
@@ -821,6 +856,7 @@ const handleEntitySearch = () => {
 const toggleShowUnbound = () => {
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
+  selectedModelId.value = null
   loadEntityList()
 }
 
@@ -840,6 +876,39 @@ const handleEntitySearchBlur = () => {
 const handleBatchImportEntity = () => {
   if (batchImportEntityDialogRef.value) {
     batchImportEntityDialogRef.value.open()
+  }
+}
+
+// 批量导出实体
+const handleBatchExportEntity = async () => {
+  try {
+    // 导出的二次确认
+    await message.exportConfirm()
+    
+    // 构建导出参数（实体列表始终使用 businessTypeCode 为 3）
+    const params = {
+      businessTypeCode: 3
+    }
+    
+    // 如果选中了模型，添加模型ID参数
+    if (selectedModelId.value) {
+      params.modelId = selectedModelId.value
+    }
+    
+    // 如果有搜索关键词，添加关键词参数
+    if (entitySearchKeyword.value) {
+      params.keyword = entitySearchKeyword.value
+    }
+    
+    // 发起导出
+    const data = await BusinessEntityApi.exportBusinessEntity(params)
+    download.excel(data, '业务实体.xls')
+    message.success('导出成功')
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('导出失败', error)
+      message.error('导出失败')
+    }
   }
 }
 
