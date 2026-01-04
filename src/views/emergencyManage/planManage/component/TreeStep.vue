@@ -251,6 +251,24 @@ const emit = defineEmits([
 ])
 const romanLevels = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
+// 辅助函数：将负责人类字段转换为null（如果是数组或无效值）
+const normalizeResponsibleField = (value) => {
+  // 如果是数组（包括空数组），返回null
+  if (Array.isArray(value)) {
+    return null;
+  }
+  // 如果是有效的数字，返回该数字
+  if (typeof value === 'number' && !isNaN(value) && value > 0) {
+    return value;
+  }
+  // 如果是字符串形式的数字，转换为数字
+  if (typeof value === 'string' && value.trim() !== '' && !isNaN(Number(value)) && Number(value) > 0) {
+    return Number(value);
+  }
+  // 其他情况返回null
+  return null;
+};
+
 // 简化的工具栏配置，隐藏一些不需要的工具
 const simpleToolbarConfig = {
   excludeKeys: [
@@ -441,9 +459,9 @@ const handleFormSelect = async (result) => {
       stepTitle: node.stepTitle,
       stepStage: node.stepStage || '',
       stepDescription: node.stepDescription,
-      responsiblePostId: node.responsiblePostId || undefined,
-      responsibleDeptId: node.responsibleDeptId || undefined,
-      responsibleUserId: node.responsibleUserId || undefined,
+      responsiblePostId: normalizeResponsibleField(node.responsiblePostId),
+      responsibleDeptId: normalizeResponsibleField(node.responsibleDeptId),
+      responsibleUserId: normalizeResponsibleField(node.responsibleUserId),
       timeLimit: node.timeLimit !== undefined && node.timeLimit !== null ? Number(node.timeLimit) : undefined,
       configFields: result.form
     };
@@ -813,6 +831,9 @@ const saveStep = async () => {
     const stepData = {
       ...restStepData,
       planLevel: props.planLevel, // 确保包含planLevel
+      responsiblePostId: normalizeResponsibleField(editingStep.value.responsiblePostId),
+      responsibleDeptId: normalizeResponsibleField(editingStep.value.responsibleDeptId),
+      responsibleUserId: normalizeResponsibleField(editingStep.value.responsibleUserId),
       timeLimit: editingStep.value.timeLimit !== undefined && editingStep.value.timeLimit !== null 
         ? Number(editingStep.value.timeLimit) 
         : undefined,
