@@ -51,13 +51,13 @@ const treeRef = ref<InstanceType<typeof ElTree>>()
 const emits = defineEmits(['node-click', 'dept-children-updated'])
 /** 获得部门树 */
 const getTree = async () => {
-  // const res = await DeptApi.getSimpleDeptList()
+  const res = await DeptApi.getSimpleDeptList()
 
   deptList.value = []
-  deptList.value.push(...handleTree(mockDeptApiResponse.data))
+  // deptList.value.push(...handleTree(mockDeptApiResponse.data))
   // console.log("res",res);
 
-  // deptList.value.push(...handleTree(res))
+  deptList.value.push(...handleTree(res))
 
   emits('dept-children-updated', deptList.value)
 }

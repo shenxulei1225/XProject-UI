@@ -186,11 +186,13 @@
             height="100%"
             style="width: 100%;flex: 1;"
             :row-class-name="treeData && treeData.length > 0 ? 'draggable-table-row' : undefined"
+            @selection-change="handleSelectionChange"
           >
             <el-table-column
               v-for="col in displayColumns"
               :key="col.prop"
-              :prop="col.prop"
+              :type="col.type"
+              :prop="col.type ? undefined : col.prop"
               :label="col.label"
               :width="col.width"
               :min-width="col.minWidth"
@@ -325,6 +327,8 @@ export interface ProColumn {
   prop: string
   /** 列标题 */
   label: string
+  /** 列类型（如 selection, index 等） */
+  type?: 'selection' | 'index' | 'expand'
   /** 列宽度 */
   width?: number | string
   /** 列最小宽度 */
@@ -445,6 +449,8 @@ const emit = defineEmits<{
   (e: 'filter', payload: Record<string, any>): void
   /** 表头筛选重置事件 */
   (e: 'filter-reset', prop: string): void
+  /** 表格选择变化事件 */
+  (e: 'selection-change', selection: any[]): void
 }>()
 
 const searchFormRef = ref()
@@ -493,8 +499,8 @@ const initState = () => {
       searchModel[field.prop] = ''
     }
   })
-  // 初始化显示列
-  visibleColumns.value = props.columns?.map((c) => c.prop) || []
+  // 初始化显示列（排除 selection、index、expand 类型）
+  visibleColumns.value = props.columns?.filter((c) => !c.type || (c.type !== 'selection' && c.type !== 'index' && c.type !== 'expand')).map((c) => c.prop) || []
   // 初始化筛选值
   props.columns?.forEach((col) => {
     if (col.filterable) {
@@ -517,7 +523,13 @@ watch(
 )
 
 const displayColumns = computed(() =>
-  (props.columns || []).filter((c) => visibleColumns.value.includes(c.prop))
+  (props.columns || []).filter((c) => {
+    // selection、index、expand 类型的列始终显示
+    if (c.type === 'selection' || c.type === 'index' || c.type === 'expand') {
+      return true
+    }
+    return visibleColumns.value.includes(c.prop)
+  })
 )
 
 const handleSearch = () => {
@@ -579,6 +591,10 @@ const handleSizeChange = (size: number) => {
 const handleCurrentChange = (page: number) => {
   emit('update:pageNo', page)
   emit('page-change', page)
+}
+
+const handleSelectionChange = (selection: any[]) => {
+  emit('selection-change', selection)
 }
 
 watch(

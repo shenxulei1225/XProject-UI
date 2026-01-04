@@ -1,133 +1,82 @@
 <template>
-  <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
+  <div class="proTableContentHeight">
+    <ProTable
+      :data="list"
+      :columns="columns"
+      :loading="loading"
+      :pagination="true"
+      :pageNo="queryParams.pageNo"
+      :pageSize="queryParams.pageSize"
+      :total="total"
+      rowKey="id"
+      @search="handleSearch"
+      @reset="handleReset"
+      @page-change="handlePageChange"
+      @page-size-change="handlePageSizeChange"
+      @add="handleAdd"
+      @filter="handleFilter"
+      @filter-reset="handleFilterReset"
+      @selection-change="handleRowCheckboxChange"
     >
-      <el-form-item label="岗位名称" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          placeholder="请输入岗位名称"
-          clearable
-          class="!w-240px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="岗位编码" prop="code">
-        <el-input
-          v-model="queryParams.code"
-          placeholder="请输入岗位编码"
-          clearable
-          class="!w-240px"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+      <template #status="{ row }">
+        <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
+      </template>
+      <template #createTime="{ row }">
+        {{ formatCreateTime(row.createTime) }}
+      </template>
+      <template #action="{ row }">
+        <div class="action-buttons">
+          <el-button
+            v-hasPermi="['system:post:update']"
+            link
+            type="primary"
+            @click="openForm('update', row.id)"
+          >
+            <Icon icon="ep:edit" class="mr-3px" />编辑
+          </el-button>
+          <el-button
+            v-hasPermi="['system:post:delete']"
+            link
+            type="danger"
+            @click="handleDelete(row.id)"
+          >
+            <Icon icon="ep:delete" class="mr-3px" />删除
+          </el-button>
+        </div>
+      </template>
+      <template #toolbar-left>
         <el-button
-          type="primary"
-          plain
-          @click="openForm('create')"
-          v-hasPermi="['system:post:create']"
-        >
-          <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
-        <el-button
+          v-hasPermi="['system:post:export']"
           type="success"
           plain
           @click="handleExport"
           :loading="exportLoading"
-          v-hasPermi="['system:post:export']"
         >
-          <Icon icon="ep:download" class="mr-5px" /> 导出
+          <Icon icon="ep:download" />导出
         </el-button>
         <el-button
+          v-hasPermi="['system:post:delete']"
           type="danger"
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:post:delete']"
         >
-          <Icon icon="ep:delete" class="mr-5px" /> 批量删除
+          <Icon icon="ep:delete" />批量删除
         </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column label="岗位编号" align="center" prop="id" />
-      <el-table-column label="岗位名称" align="center" prop="name" />
-      <el-table-column label="岗位编码" align="center" prop="code" />
-      <el-table-column label="岗位顺序" align="center" prop="sort" />
-      <el-table-column label="岗位备注" align="center" prop="remark" />
-      <el-table-column label="状态" align="center" prop="status">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="操作" align="center">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:post:update']"
-          >
-            编辑
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:post:delete']"
-          >
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      :total="total"
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
-    />
-  </ContentWrap>
+      </template>
+    </ProTable>
+  </div>
 
   <!-- 表单弹窗：添加/修改 -->
   <PostForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { formatDate } from '@/utils/formatTime'
 import download from '@/utils/download'
 import * as PostApi from '@/api/system/post'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 import PostForm from './PostForm.vue'
 
 defineOptions({ name: 'SystemPost' })
@@ -135,41 +84,178 @@ defineOptions({ name: 'SystemPost' })
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
-const loading = ref(true) // 列表的加载中
+const loading = ref(false) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<PostApi.PostVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   code: '',
   name: '',
-  status: undefined
+  status: undefined as number | undefined
 })
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出的加载中
+
+const statusOptions = ref(getIntDictOptions(DICT_TYPE.COMMON_STATUS))
+
+const columns = ref<ProColumn[]>([
+  {
+    type: 'selection',
+    prop: 'selection',
+    label: '',
+    width: 55,
+    disableToggle: true
+  },
+  {
+    prop: 'id',
+    label: '岗位编号',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'name',
+    label: '岗位名称',
+    minWidth: 120,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入岗位名称',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'code',
+    label: '岗位编码',
+    minWidth: 120,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入岗位编码',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'sort',
+    label: '岗位顺序',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'remark',
+    label: '岗位备注',
+    minWidth: 150,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: statusOptions.value,
+    filterPlaceholder: '请选择状态'
+  },
+  {
+    prop: 'createTime',
+    label: '创建时间',
+    width: 180,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 160,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
+  }
+])
+
+/** 组装查询参数：去掉空值字段 */
+const buildQueryParams = () => {
+  const { pageNo, pageSize, ...rest } = queryParams
+  const filters: Record<string, any> = {}
+  Object.keys(rest).forEach((key) => {
+    const value = (rest as any)[key]
+    if (
+      value !== '' &&
+      value !== undefined &&
+      value !== null &&
+      !(Array.isArray(value) && value.length === 0)
+    ) {
+      filters[key] = value
+    }
+  })
+  return {
+    pageNo,
+    pageSize,
+    ...filters
+  }
+}
 
 /** 查询岗位列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await PostApi.getPostPage(queryParams)
-    list.value = data.list
-    total.value = data.total
+    const data = await PostApi.getPostPage(buildQueryParams())
+    if (Array.isArray(data)) {
+      list.value = data
+      total.value = data.length
+    } else if (data?.list) {
+      list.value = data.list || []
+      total.value = data.total || 0
+    } else {
+      list.value = data?.records || []
+      total.value = data?.total || 0
+    }
   } finally {
     loading.value = false
   }
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索 */
+const handleSearch = (params: Record<string, any>) => {
   queryParams.pageNo = 1
+  Object.assign(queryParams, params)
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
+/** 重置 */
+const handleReset = () => {
+  queryParams.pageNo = 1
+  queryParams.code = ''
+  queryParams.name = ''
+  queryParams.status = undefined
+  getList()
+}
+
+/** 表头筛选 */
+const handleFilter = (filterParams: Record<string, any>) => {
+  queryParams.pageNo = 1
+  if (filterParams.status !== undefined) {
+    queryParams.status = filterParams.status || undefined
+  }
+  getList()
+}
+
+/** 表头筛选重置 */
+const handleFilterReset = (prop: string) => {
+  if (prop === 'status') {
+    queryParams.status = undefined
+  }
+}
+
+/** 分页变更 */
+const handlePageChange = (page: number) => {
+  queryParams.pageNo = page
+  getList()
+}
+
+const handlePageSizeChange = (size: number) => {
+  queryParams.pageNo = 1
+  queryParams.pageSize = size
+  getList()
+}
+
+/** 新增 */
+const handleAdd = () => {
+  openForm('create')
 }
 
 /** 添加/修改操作 */
@@ -194,7 +280,7 @@ const handleDelete = async (id: number) => {
 /** 批量删除按钮操作 */
 const checkedIds = ref<number[]>([])
 const handleRowCheckboxChange = (rows: PostApi.PostVO[]) => {
-  checkedIds.value = rows.map((row) => row.id)
+  checkedIds.value = rows.map((row) => row.id).filter((id): id is number => id !== undefined)
 }
 
 const handleDeleteBatch = async () => {
@@ -211,17 +297,28 @@ const handleDeleteBatch = async () => {
 }
 
 /** 导出按钮操作 */
+const exportLoading = ref(false)
 const handleExport = async () => {
   try {
     // 导出的二次确认
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await PostApi.exportPost(queryParams)
+    const data = await PostApi.exportPost(buildQueryParams())
     download.excel(data, '岗位列表.xls')
   } catch {
   } finally {
     exportLoading.value = false
+  }
+}
+
+/** 时间格式化 */
+const formatCreateTime = (val: any) => {
+  if (!val) return ''
+  try {
+    return formatDate(new Date(val))
+  } catch {
+    return String(val)
   }
 }
 
@@ -230,3 +327,12 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+</style>

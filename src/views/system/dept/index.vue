@@ -1,125 +1,76 @@
 <template>
-  <!-- 搜索工作栏 -->
-  <ContentWrap>
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
+  <div class="proTableContentHeight">
+    <ProTable
+      :data="list"
+      :columns="columns"
+      :loading="loading"
+      :pagination="false"
+      rowKey="id"
+      :tree-props="{ children: 'children' }"
+      :default-expand-all="isExpandAll"
+      @search="handleSearch"
+      @reset="handleReset"
+      @add="handleAdd"
+      @filter="handleFilter"
+      @filter-reset="handleFilterReset"
+      @selection-change="handleRowCheckboxChange"
     >
-      <el-form-item label="部门名称" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          placeholder="请输入部门名称"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="部门状态" prop="status">
-        <el-select
-          v-model="queryParams.status"
-          placeholder="请选择部门状态"
-          clearable
-          class="!w-240px"
-        >
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
-          type="primary"
-          plain
-          @click="openForm('create')"
-          v-hasPermi="['system:dept:create']"
-        >
-          <Icon icon="ep:plus" class="mr-5px" /> 新增
-        </el-button>
+      <template #leader="{ row }">
+        {{ userList.find((user) => user.id === row.leaderUserId)?.nickname || '-' }}
+      </template>
+      <template #status="{ row }">
+        <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
+      </template>
+      <template #createTime="{ row }">
+        {{ formatCreateTime(row.createTime) }}
+      </template>
+      <template #action="{ row }">
+        <div class="action-buttons">
+          <el-button
+            v-hasPermi="['system:dept:update']"
+            link
+            type="primary"
+            @click="openForm('update', row.id)"
+          >
+            <Icon icon="ep:edit" class="mr-3px" />修改
+          </el-button>
+          <el-button
+            v-hasPermi="['system:dept:delete']"
+            link
+            type="danger"
+            @click="handleDelete(row.id)"
+          >
+            <Icon icon="ep:delete" class="mr-3px" />删除
+          </el-button>
+        </div>
+      </template>
+      <template #toolbar-left>
         <el-button type="danger" plain @click="toggleExpandAll">
           <Icon icon="ep:sort" class="mr-5px" /> 展开/折叠
         </el-button>
         <el-button
+          v-hasPermi="['system:dept:delete']"
           type="danger"
           plain
           :disabled="checkedIds.length === 0"
           @click="handleDeleteBatch"
-          v-hasPermi="['system:dept:delete']"
         >
           <Icon icon="ep:delete" class="mr-5px" /> 批量删除
         </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table
-      v-loading="loading"
-      :data="list"
-      row-key="id"
-      :default-expand-all="isExpandAll"
-      v-if="refreshTable"
-      @selection-change="handleRowCheckboxChange"
-    >
-      <el-table-column type="selection" width="55" />
-      <el-table-column prop="name" label="部门名称" />
-      <el-table-column prop="leader" label="负责人">
-        <template #default="scope">
-          {{ userList.find((user) => user.id === scope.row.leaderUserId)?.nickname }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="sort" label="排序" />
-      <el-table-column prop="status" label="状态">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="操作" align="center">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-hasPermi="['system:dept:update']"
-          >
-            修改
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-hasPermi="['system:dept:delete']"
-          >
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-  </ContentWrap>
+      </template>
+    </ProTable>
+  </div>
 
   <!-- 表单弹窗：添加/修改 -->
   <DeptForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { formatDate } from '@/utils/formatTime'
 import { handleTree } from '@/utils/tree'
 import * as DeptApi from '@/api/system/dept'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 import DeptForm from './DeptForm.vue'
 import * as UserApi from '@/api/system/user'
 
@@ -128,24 +79,102 @@ defineOptions({ name: 'SystemDept' })
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
-const loading = ref(true) // 列表的加载中
-const list = ref() // 列表的数据
+const loading = ref(false) // 列表的加载中
+const list = ref<DeptApi.DeptVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 100,
-  name: undefined,
-  status: undefined
+  name: undefined as string | undefined,
+  status: undefined as number | undefined
 })
-const queryFormRef = ref() // 搜索的表单
+
 const isExpandAll = ref(true) // 是否展开，默认全部展开
-const refreshTable = ref(true) // 重新渲染表格状态
 const userList = ref<UserApi.UserVO[]>([]) // 用户列表
+
+const statusOptions = ref(getIntDictOptions(DICT_TYPE.COMMON_STATUS))
+
+const columns = ref<ProColumn[]>([
+  {
+    type: 'selection',
+    prop: 'selection',
+    label: '',
+    width: 55,
+    disableToggle: true
+  },
+  {
+    prop: 'name',
+    label: '部门名称',
+    minWidth: 200,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入部门名称',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'leader',
+    label: '负责人',
+    minWidth: 120,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'sort',
+    label: '排序',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: statusOptions.value,
+    filterPlaceholder: '请选择状态'
+  },
+  {
+    prop: 'createTime',
+    label: '创建时间',
+    width: 180,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 160,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
+  }
+])
+
+/** 组装查询参数：去掉空值字段 */
+const buildQueryParams = () => {
+  const { pageNo, pageSize, ...rest } = queryParams
+  const filters: Record<string, any> = {}
+  Object.keys(rest).forEach((key) => {
+    const value = (rest as any)[key]
+    if (
+      value !== '' &&
+      value !== undefined &&
+      value !== null &&
+      !(Array.isArray(value) && value.length === 0)
+    ) {
+      filters[key] = value
+    }
+  })
+  return {
+    pageNo,
+    pageSize,
+    ...filters
+  }
+}
 
 /** 查询部门列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await DeptApi.getDeptList(queryParams)
+    const data = await DeptApi.getDeptList(buildQueryParams())
     list.value = handleTree(data)
   } finally {
     loading.value = false
@@ -154,23 +183,40 @@ const getList = async () => {
 
 /** 展开/折叠操作 */
 const toggleExpandAll = () => {
-  refreshTable.value = false
   isExpandAll.value = !isExpandAll.value
-  nextTick(() => {
-    refreshTable.value = true
-  })
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索 */
+const handleSearch = (params: Record<string, any>) => {
+  Object.assign(queryParams, params)
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryParams.pageNo = 1
-  queryFormRef.value.resetFields()
-  handleQuery()
+/** 重置 */
+const handleReset = () => {
+  queryParams.name = undefined
+  queryParams.status = undefined
+  getList()
+}
+
+/** 表头筛选 */
+const handleFilter = (filterParams: Record<string, any>) => {
+  if (filterParams.status !== undefined) {
+    queryParams.status = filterParams.status || undefined
+  }
+  getList()
+}
+
+/** 表头筛选重置 */
+const handleFilterReset = (prop: string) => {
+  if (prop === 'status') {
+    queryParams.status = undefined
+  }
+}
+
+/** 新增 */
+const handleAdd = () => {
+  openForm('create')
 }
 
 /** 添加/修改操作 */
@@ -211,6 +257,16 @@ const handleDeleteBatch = async () => {
   } catch {}
 }
 
+/** 时间格式化 */
+const formatCreateTime = (val: any) => {
+  if (!val) return ''
+  try {
+    return formatDate(new Date(val))
+  } catch {
+    return String(val)
+  }
+}
+
 /** 初始化 **/
 onMounted(async () => {
   await getList()
@@ -218,3 +274,12 @@ onMounted(async () => {
   userList.value = await UserApi.getSimpleUserList()
 })
 </script>
+
+<style lang="scss" scoped>
+.action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+</style>

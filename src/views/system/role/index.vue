@@ -2,129 +2,41 @@
   <!-- <doc-alert title="功能权限" url="https://doc.iocoder.cn/resource-permission" />
   <doc-alert title="数据权限" url="https://doc.iocoder.cn/data-permission" /> -->
 
-  <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form
-      ref="queryFormRef"
-      :inline="true"
-      :model="queryParams"
-      class="-mb-15px"
-      label-width="68px"
+  <div class="proTableContentHeight">
+    <ProTable
+      :data="list"
+      :columns="columns"
+      :loading="loading"
+      :pagination="true"
+      :pageNo="queryParams.pageNo"
+      :pageSize="queryParams.pageSize"
+      :total="total"
+      rowKey="id"
+      @search="handleSearch"
+      @reset="handleReset"
+      @page-change="handlePageChange"
+      @page-size-change="handlePageSizeChange"
+      @add="handleAdd"
+      @filter="handleFilter"
+      @filter-reset="handleFilterReset"
+      @selection-change="handleRowCheckboxChange"
     >
-      <el-form-item label="角色名称" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          class="!w-240px"
-          clearable
-          placeholder="请输入角色名称"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="角色标识" prop="code">
-        <el-input
-          v-model="queryParams.code"
-          class="!w-240px"
-          clearable
-          placeholder="请输入角色标识"
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" class="!w-240px" clearable placeholder="请选择状态">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createTime">
-        <el-date-picker
-          v-model="queryParams.createTime"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          class="!w-240px"
-          end-placeholder="结束日期"
-          start-placeholder="开始日期"
-          type="daterange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
-          <Icon class="mr-5px" icon="ep:search" />
-          搜索
-        </el-button>
-        <el-button @click="resetQuery">
-          <Icon class="mr-5px" icon="ep:refresh" />
-          重置
-        </el-button>
-        <el-button
-          v-hasPermi="['system:role:create']"
-          plain
-          type="primary"
-          @click="openForm('create')"
-        >
-          <Icon class="mr-5px" icon="ep:plus" />
-          新增
-        </el-button>
-        <el-button
-          v-hasPermi="['system:role:export']"
-          :loading="exportLoading"
-          plain
-          type="success"
-          @click="handleExport"
-        >
-          <Icon class="mr-5px" icon="ep:download" />
-          导出
-        </el-button>
-        <el-button
-          v-hasPermi="['system:role:delete']"
-          :disabled="checkedIds.length === 0"
-          plain
-          type="danger"
-          @click="handleDeleteBatch"
-        >
-          <Icon class="mr-5px" icon="ep:delete" />
-          批量删除
-        </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column align="center" label="角色编号" prop="id" />
-      <el-table-column align="center" label="角色名称" prop="name" />
-      <el-table-column label="角色类型" align="center" prop="type">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.SYSTEM_ROLE_TYPE" :value="scope.row.type" />
-        </template>
-      </el-table-column>
-      <el-table-column align="center" label="角色标识" prop="code" />
-      <el-table-column align="center" label="显示顺序" prop="sort" />
-      <el-table-column align="center" label="备注" prop="remark" />
-      <el-table-column align="center" label="状态" prop="status">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        :formatter="dateFormatter"
-        align="center"
-        label="创建时间"
-        prop="createTime"
-        width="180"
-      />
-      <el-table-column :width="300" align="center" label="操作">
-        <template #default="scope">
+      <template #type="{ row }">
+        <dict-tag :type="DICT_TYPE.SYSTEM_ROLE_TYPE" :value="row.type" />
+      </template>
+      <template #status="{ row }">
+        <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
+      </template>
+      <template #createTime="{ row }">
+        {{ formatCreateTime(row.createTime) }}
+      </template>
+      <template #action="{ row }">
+        <div class="action-buttons">
           <el-button
             v-hasPermi="['system:role:update']"
             link
             type="primary"
-            @click="openForm('update', scope.row.id)"
+            @click="openForm('update', row.id)"
           >
             编辑
           </el-button>
@@ -134,7 +46,7 @@
             preIcon="ep:basketball"
             title="菜单权限"
             type="primary"
-            @click="openAssignMenuForm(scope.row)"
+            @click="openAssignMenuForm(row)"
           >
             菜单权限
           </el-button>
@@ -144,7 +56,7 @@
             preIcon="ep:coin"
             title="数据权限"
             type="primary"
-            @click="openDataPermissionForm(scope.row)"
+            @click="openDataPermissionForm(row)"
           >
             数据权限
           </el-button>
@@ -152,21 +64,34 @@
             v-hasPermi="['system:role:delete']"
             link
             type="danger"
-            @click="handleDelete(scope.row.id)"
+            @click="handleDelete(row.id)"
           >
             删除
           </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      v-model:limit="queryParams.pageSize"
-      v-model:page="queryParams.pageNo"
-      :total="total"
-      @pagination="getList"
-    />
-  </ContentWrap>
+        </div>
+      </template>
+      <template #toolbar-left>
+        <el-button
+          v-hasPermi="['system:role:export']"
+          type="success"
+          plain
+          @click="handleExport"
+          :loading="exportLoading"
+        >
+          <Icon icon="ep:download" />导出
+        </el-button>
+        <el-button
+          v-hasPermi="['system:role:delete']"
+          type="danger"
+          plain
+          :disabled="checkedIds.length === 0"
+          @click="handleDeleteBatch"
+        >
+          <Icon icon="ep:delete" />批量删除
+        </el-button>
+      </template>
+    </ProTable>
+  </div>
 
   <!-- 表单弹窗：添加/修改 -->
   <RoleForm ref="formRef" @success="getList" />
@@ -177,9 +102,11 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { formatDate } from '@/utils/formatTime'
 import download from '@/utils/download'
 import * as RoleApi from '@/api/system/role'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 import RoleForm from './RoleForm.vue'
 import RoleAssignMenuForm from './RoleAssignMenuForm.vue'
 import RoleDataPermissionForm from './RoleDataPermissionForm.vue'
@@ -189,42 +116,192 @@ defineOptions({ name: 'SystemRole' })
 const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 
-const loading = ref(true) // 列表的加载中
+const loading = ref(false) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<RoleApi.RoleVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   code: '',
   name: '',
-  status: undefined,
-  createTime: []
+  status: undefined as number | undefined,
+  createTime: [] as string[]
 })
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出的加载中
+
+const statusOptions = ref(getIntDictOptions(DICT_TYPE.COMMON_STATUS))
+
+const columns = ref<ProColumn[]>([
+  {
+    type: 'selection',
+    prop: 'selection',
+    label: '',
+    width: 55,
+    disableToggle: true
+  },
+  {
+    prop: 'id',
+    label: '角色编号',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'name',
+    label: '角色名称',
+    minWidth: 120,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入角色名称',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'type',
+    label: '角色类型',
+    width: 120,
+    align: 'center'
+  },
+  {
+    prop: 'code',
+    label: '角色标识',
+    minWidth: 120,
+    search: true,
+    searchType: 'input',
+    placeholder: '请输入角色标识',
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'sort',
+    label: '显示顺序',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'remark',
+    label: '备注',
+    minWidth: 150,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'status',
+    label: '状态',
+    width: 100,
+    align: 'center',
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: statusOptions.value,
+    filterPlaceholder: '请选择状态'
+  },
+  {
+    prop: 'createTime',
+    label: '创建时间',
+    width: 180,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 300,
+    align: 'center',
+    fixed: 'right',
+    disableToggle: true
+  }
+])
+
+/** 组装查询参数：去掉空值字段 */
+const buildQueryParams = () => {
+  const { pageNo, pageSize, ...rest } = queryParams
+  const filters: Record<string, any> = {}
+  Object.keys(rest).forEach((key) => {
+    const value = (rest as any)[key]
+    if (
+      value !== '' &&
+      value !== undefined &&
+      value !== null &&
+      !(Array.isArray(value) && value.length === 0)
+    ) {
+      filters[key] = value
+    }
+  })
+  return {
+    pageNo,
+    pageSize,
+    ...filters
+  }
+}
 
 /** 查询角色列表 */
 const getList = async () => {
   loading.value = true
   try {
-    const data = await RoleApi.getRolePage(queryParams)
-    list.value = data.list
-    total.value = data.total
+    const data = await RoleApi.getRolePage(buildQueryParams())
+    if (Array.isArray(data)) {
+      list.value = data
+      total.value = data.length
+    } else if (data?.list) {
+      list.value = data.list || []
+      total.value = data.total || 0
+    } else {
+      list.value = data?.records || []
+      total.value = data?.total || 0
+    }
   } finally {
     loading.value = false
   }
 }
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
+/** 搜索 */
+const handleSearch = (params: Record<string, any>) => {
   queryParams.pageNo = 1
+  Object.assign(queryParams, params)
+  // 处理创建时间范围
+  if (params.createTime && Array.isArray(params.createTime) && params.createTime.length === 2) {
+    queryParams.createTime = params.createTime
+  } else if (!params.createTime) {
+    queryParams.createTime = []
+  }
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
+/** 重置 */
+const handleReset = () => {
+  queryParams.pageNo = 1
+  queryParams.code = ''
+  queryParams.name = ''
+  queryParams.status = undefined
+  queryParams.createTime = []
+  getList()
+}
+
+/** 表头筛选 */
+const handleFilter = (filterParams: Record<string, any>) => {
+  queryParams.pageNo = 1
+  if (filterParams.status !== undefined) {
+    queryParams.status = filterParams.status || undefined
+  }
+  getList()
+}
+
+/** 表头筛选重置 */
+const handleFilterReset = (prop: string) => {
+  if (prop === 'status') {
+    queryParams.status = undefined
+  }
+}
+
+/** 分页变更 */
+const handlePageChange = (page: number) => {
+  queryParams.pageNo = page
+  getList()
+}
+
+const handlePageSizeChange = (size: number) => {
+  queryParams.pageNo = 1
+  queryParams.pageSize = size
+  getList()
+}
+
+/** 新增 */
+const handleAdd = () => {
+  openForm('create')
 }
 
 /** 添加/修改操作 */
@@ -278,17 +355,28 @@ const handleDeleteBatch = async () => {
 }
 
 /** 导出按钮操作 */
+const exportLoading = ref(false)
 const handleExport = async () => {
   try {
     // 导出的二次确认
     await message.exportConfirm()
     // 发起导出
     exportLoading.value = true
-    const data = await RoleApi.exportRole(queryParams)
+    const data = await RoleApi.exportRole(buildQueryParams())
     download.excel(data, '角色数据.xls')
   } catch {
   } finally {
     exportLoading.value = false
+  }
+}
+
+/** 时间格式化 */
+const formatCreateTime = (val: any) => {
+  if (!val) return ''
+  try {
+    return formatDate(new Date(val))
+  } catch {
+    return String(val)
   }
 }
 
@@ -297,3 +385,12 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+</style>
