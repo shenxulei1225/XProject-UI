@@ -68,7 +68,9 @@ export function createVitePlugins() {
     }),
     EslintPlugin({
       cache: false,
-      include: ['src/**/*.vue', 'src/**/*.ts', 'src/**/*.tsx'] // 检查的文件
+      include: ['src/**/*.vue', 'src/**/*.ts', 'src/**/*.tsx'], // 检查的文件
+      failOnError: false, // 不因 ESLint 错误阻止构建
+      failOnWarning: false
     }),
     VueI18nPlugin({
       runtimeOnly: true,

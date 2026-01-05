@@ -695,6 +695,27 @@ const remainingRouter: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/alarm',
+    component: Layout,
+    name: 'AlarmManage',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: 'component-preview',
+        component: () => import('@/views/alarmManage/componentPreview/index.vue'),
+        name: 'AlarmComponentPreview',
+        meta: {
+          title: '组件预览',
+          noCache: true,
+          hidden: true,
+          canTo: true
+        }
+      }
+    ]
+  },
+  {
     path: '/:pathMatch(.*)*',
     component: () => import('@/views/Error/404.vue'),
     name: '',
