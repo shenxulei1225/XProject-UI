@@ -1,0 +1,165 @@
+import request from '@/config/axios'
+
+// 模板和模型 VO
+export interface TemplateModelVO {
+  id: number // 模型ID
+  code: string // 模型编码
+  name: string // 模型名称
+  businessTypeCode: string // 业务类型编码
+  description: string // 模型描述
+  status: number // 模型状态（1-启用，0-禁用）
+  categoryId?: number // 分类ID
+  parentModelId?: number // 父 Model ID
+  parentModelName?: string // 父 Model 名称
+  isTemplate: boolean // 是否为模板
+  nameFieldCode?: string // 名称字段编码
+  childCount?: number // 子 Model 数量（如果是模板）
+  canCreateEntity?: boolean // 是否可以创建实体
+  canCreateChild?: boolean // 是否可以创建子 Model
+  createTime?: string // 创建时间
+  updateTime?: string // 更新时间
+}
+
+// 创建模型请求 VO
+export interface ModelCreateReqVO {
+  name: string // 模型名称
+  businessTypeCode: string // 业务类型编码
+  description?: string // 模型描述
+  status: number // 模型状态
+  categoryId?: number // 分类ID
+  parentModelId?: number // 父 Model ID
+  isTemplate?: boolean // 是否为模板
+  nameFieldCode?: string // 名称字段编码
+  additionalRelations?: string[] // 额外的关联声明
+}
+
+// 更新模型请求 VO
+export interface ModelUpdateReqVO {
+  id: number // 模型ID
+  name?: string // 模型名称
+  description?: string // 模型描述
+  status?: number // 模型状态
+  categoryId?: number // 分类ID
+  nameFieldCode?: string // 名称字段编码
+}
+
+// 创建子模型请求 VO
+export interface ChildModelCreateReqVO {
+  name: string // Model 名称
+  code?: string // Model 编码（可选）
+  templateId: number // 模板 ID（父 Model ID）
+  additionalRelations?: string[] // 额外的关联声明
+  description?: string // 描述
+  nameFieldCode?: string // 名称字段编码
+  categoryId?: number // 分类 ID
+}
+
+// 分页查询请求 VO
+export interface ModelPageReqVO {
+  businessTypeCode?: string // 业务类型编码
+  keyword?: string // 关键词（模糊匹配模型名称和描述）
+  status?: number // 模型状态（1-启用，0-禁用）
+  pageNo?: number // 页码
+  pageSize?: number // 每页数量
+}
+
+// 模板和模型 API
+export const TemplateModelApi = {
+  // 创建业务模型
+  createModel: async (data: ModelCreateReqVO) => {
+    return await request.post({ url: '/system/business/models/create', data })
+  },
+
+  // 更新业务模型
+  updateModel: async (data: ModelUpdateReqVO) => {
+    return await request.put({ url: '/system/business/models/update', data })
+  },
+
+  // 删除业务模型
+  deleteModel: async (id: number) => {
+    return await request.delete({ url: '/system/business/models/delete', params: { id } })
+  },
+
+  // 获取业务模型详情
+  getModel: async (id: number) => {
+    return await request.get({ url: '/system/business/models/get', params: { id } })
+  },
+
+  // 查询业务模型列表（不分页）
+  listModels: async (params?: { businessTypeCode?: string; categoryId?: number }) => {
+    return await request.get({ url: '/system/business/models/list', params })
+  },
+
+  // 分页查询业务模型
+  pageModel: async (params: ModelPageReqVO) => {
+    return await request.get({ url: '/system/business/models/page', params })
+  },
+
+  // 搜索业务模型
+  searchModels: async (params: { keyword: string; businessTypeCode?: string }) => {
+    return await request.get({ url: '/system/business/models/search', params })
+  },
+
+  // 按业务类型获取模型与模板树
+  getModelTree: async (businessTypeCode: string) => {
+    return await request.get({
+      url: '/system/business/models/tree',
+      params: { businessTypeCode }
+    })
+  },
+
+  // ========== 模板继承相关接口 ==========
+
+  // 创建子 Model（基于模板）
+  createChildModel: async (data: ChildModelCreateReqVO) => {
+    return await request.post({ url: '/system/model/inheritance/create-child', data })
+  },
+
+  // 获取 Model 继承信息
+  getInheritanceInfo: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/info', params: { modelId } })
+  },
+
+  // 获取模板的所有子 Model
+  getChildModels: async (templateId: number) => {
+    return await request.get({ url: '/system/model/inheritance/child-models', params: { templateId } })
+  },
+
+  // 获取 Model 的父模板
+  getParentTemplate: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/parent-template', params: { modelId } })
+  },
+
+  // 检查是否可以创建子 Model
+  canCreateChild: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/can-create-child', params: { modelId } })
+  },
+
+  // 检查是否可以创建实体
+  canCreateEntity: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/can-create-entity', params: { modelId } })
+  },
+
+  // 检查 Model 是否为模板
+  isTemplate: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/is-template', params: { modelId } })
+  },
+
+  // 检查 Model 是否有父 Model
+  hasParent: async (modelId: number) => {
+    return await request.get({ url: '/system/model/inheritance/has-parent', params: { modelId } })
+  },
+
+  // 统计模板的子 Model 数量
+  countChildModels: async (templateId: number) => {
+    return await request.get({ url: '/system/model/inheritance/child-count', params: { templateId } })
+  },
+
+  // ========== 业务类型相关接口 ==========
+
+  // 获取业务类型列表
+  getBusinessTypeList: async () => {
+    return await request.get({ url: '/system/business/types' })
+  }
+}
+

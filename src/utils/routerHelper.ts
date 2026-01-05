@@ -86,6 +86,20 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
       meta.query = qs.parse(query)
     }
 
+    // 特殊逻辑：如果后端配置的 MenuDO.path 包含 ?，则表示需要传递参数
+    // 此时，我们需要解析参数，并且将参数放到 meta.query 中
+    // 如果 component 中已经有 query，则合并 path 中的 query
+    if (route.path.indexOf('?') > -1 && !isUrl(route.path)) {
+      const query = route.path.split('?')[1]
+      const pathQuery = qs.parse(query)
+      if (meta.query) {
+        // 合并 query，path 中的 query 优先级更高
+        meta.query = { ...meta.query, ...pathQuery }
+      } else {
+        meta.query = pathQuery
+      }
+    }
+
     // 2. 生成 data（AppRouteRecordRaw）
     // 路由地址转首字母大写驼峰，作为路由名称，适配keepAlive
     let data: AppRouteRecordRaw = {

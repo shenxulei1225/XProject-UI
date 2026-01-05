@@ -132,41 +132,51 @@
             <!-- 左侧面板顶部自定义区域（例如业务类型字典切换） -->
             <slot name="left-panel-top"></slot>
             <!-- 如果传入了 treeData，则渲染树形结构 -->
-            <el-tree
-              v-if="treeData && treeData.length > 0"
-              :data="treeData"
-              :props="treeNodeProps"
-              :default-expand-all="treeDefaultExpandAll"
-              :highlight-current="treeHighlightCurrent"
-              :node-key="treeNodeKey"
-              @node-click="handleTreeNodeClick"
-            >
-              <template #default="{ node, data }">
-                <span
-                  class="tree-node-content"
-                  :class="{ 
-                    'drag-over': dragOverNodeId === getNodeId(data),
-                    'drag-over-before': dragOverNodeId === getNodeId(data) && dragOverPosition === 'before',
-                    'drag-over-after': dragOverNodeId === getNodeId(data) && dragOverPosition === 'after',
-                    'drag-over-inside': dragOverNodeId === getNodeId(data) && dragOverPosition === 'inside',
-                    'dragging': draggedTreeNodeData && getNodeId(draggedTreeNodeData) === getNodeId(data)
-                  }"
-                  draggable="true"
-                  @dragstart="handleTreeNodeDragStart($event, data, node)"
-                  @dragend="handleTreeNodeDragEnd($event)"
-                  @dragover.prevent="handleTreeDragOver($event, data, node)"
-                  @dragleave="handleTreeDragLeave($event)"
-                  @drop.prevent="handleTreeDrop($event, data, node)"
-                >
-                  <template v-if="$slots['tree-node']">
-                    <slot name="tree-node" :node="node" :data="data"></slot>
-                  </template>
-                  <template v-else>
-                    <span>{{ node.label }}</span>
-                  </template>
-                </span>
-              </template>
-            </el-tree>
+            <template v-if="treeData !== undefined">
+              <el-tree
+                v-if="treeData && treeData.length > 0"
+                ref="treeRef"
+                :data="treeData"
+                :props="treeNodeProps"
+                :default-expand-all="treeDefaultExpandAll"
+                :highlight-current="treeHighlightCurrent"
+                :node-key="treeNodeKey"
+                @node-click="handleTreeNodeClick"
+              >
+                <template #default="{ node, data }">
+                  <span
+                    class="tree-node-content"
+                    :class="{ 
+                      'drag-over': dragOverNodeId === getNodeId(data),
+                      'drag-over-before': dragOverNodeId === getNodeId(data) && dragOverPosition === 'before',
+                      'drag-over-after': dragOverNodeId === getNodeId(data) && dragOverPosition === 'after',
+                      'drag-over-inside': dragOverNodeId === getNodeId(data) && dragOverPosition === 'inside',
+                      'dragging': draggedTreeNodeData && getNodeId(draggedTreeNodeData) === getNodeId(data)
+                    }"
+                    draggable="true"
+                    @dragstart="handleTreeNodeDragStart($event, data, node)"
+                    @dragend="handleTreeNodeDragEnd($event)"
+                    @dragover.prevent="handleTreeDragOver($event, data, node)"
+                    @dragleave="handleTreeDragLeave($event)"
+                    @drop.prevent="handleTreeDrop($event, data, node)"
+                  >
+                    <template v-if="$slots['tree-node']">
+                      <slot name="tree-node" :node="node" :data="data"></slot>
+                    </template>
+                    <template v-else>
+                      <span>{{ node.label }}</span>
+                    </template>
+                  </span>
+                </template>
+              </el-tree>
+              <!-- 树数据为空时显示空状态 -->
+              <el-empty
+                v-else
+                description="暂无模板/模型数据"
+                :image-size="80"
+                style="padding: 20px 0;"
+              />
+            </template>
             <!-- 否则使用插槽（向后兼容） -->
             <slot v-else name="left-panel"></slot>
           </aside>
@@ -454,6 +464,7 @@ const emit = defineEmits<{
 }>()
 
 const searchFormRef = ref()
+const treeRef = ref()
 const searchModel = reactive<Record<string, any>>({})
 const visibleColumns = ref<string[]>([])
 const sidebarCollapsed = ref(false)
@@ -480,7 +491,8 @@ const dragType = ref<'row' | 'tree' | null>(null)
  * 2. 通过 left-panel 插槽自定义内容（向后兼容）
  */
 const hasLeftPanel = computed(() => {
-  return (props.treeData && props.treeData.length > 0) || !!slots['left-panel']
+  // 如果传入了 treeData prop（即使是空数组），也应该显示左侧面板
+  return props.treeData !== undefined || !!slots['left-panel']
 })
 
 const sidebarWidth = computed(() => {
@@ -1082,6 +1094,11 @@ onMounted(() => {
 // 移除全局点击事件监听器
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+})
+
+// 暴露 tree ref 供父组件使用
+defineExpose({
+  treeRef
 })
 </script>
 

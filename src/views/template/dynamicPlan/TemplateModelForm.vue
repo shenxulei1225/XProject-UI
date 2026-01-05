@@ -1,0 +1,1678 @@
+<template>
+  <el-drawer
+    v-model="dialogVisible"
+    :title="dialogTitle"
+    direction="rtl"
+    size="60%"
+    class="template-model-drawer"
+  >
+    <div class="template-model-content">
+      <!-- 上：基础信息表单 -->
+      <div class="template-model-form">
+        <div class="section-title">基础信息</div>
+        <el-form
+          ref="formRef"
+          v-loading="formLoading"
+          :model="formData"
+          :rules="formRules"
+          label-width="120px"
+        >
+          <el-form-item :label="mustBeTemplate ? '模板名称' : '模型名称'" prop="name">
+            <el-input
+              v-model="formData.name"
+              :placeholder="mustBeTemplate ? '请输入模板名称' : '请输入模型名称'"
+            />
+          </el-form-item>
+          <el-form-item label="父模型/模板" v-if="formType === 'createChild'">
+            <el-input :value="parentTemplateName" disabled placeholder="父模型或模板名称" />
+          </el-form-item>
+          <!-- <el-form-item label="业务类型" prop="businessTypeCode" v-if="formType !== 'createChild'">
+            <el-select 
+              v-model="(formData as ModelCreateReqVO).businessTypeCode" 
+              placeholder="请选择业务类型" 
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in businessTypeOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="String(item.value)"
+              />
+            </el-select>
+          </el-form-item> -->
+          <el-form-item label="描述" prop="description">
+            <el-input
+              v-model="formData.description"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入描述"
+            />
+          </el-form-item>
+          <!-- <el-form-item label="状态" prop="status" v-if="formType !== 'createChild'">
+            <el-radio-group v-model="formData.status">
+              <el-radio :label="1">启用</el-radio>
+              <el-radio :label="0">禁用</el-radio>
+            </el-radio-group>
+          </el-form-item> -->
+          <el-form-item
+            label="是否为模板"
+            prop="isTemplate"
+            v-if="formType === 'create' && !mustBeTemplate"
+          >
+            <el-radio-group v-model="(formData as ModelCreateReqVO).isTemplate">
+              <el-radio :label="true">是</el-radio>
+              <el-radio :label="false">否</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <!-- <el-form-item label="分类ID" prop="categoryId" v-if="formType !== 'createChild'">
+            <el-input-number v-model="formData.categoryId" :min="0" placeholder="请输入分类ID" style="width: 100%" />
+          </el-form-item> -->
+          <!-- <el-form-item label="名称字段编码" prop="nameFieldCode">
+            <el-input v-model="formData.nameFieldCode" placeholder="请输入名称字段编码" />
+          </el-form-item> -->
+        </el-form>
+      </div>
+
+      <!-- 下：字段绑定（左绑定区 + 右字段池） -->
+      <div class="field-binding-section">
+        <div class="section-title">字段绑定</div>
+        <div class="field-binding-content">
+          <!-- 左侧：字段绑定区域 -->
+          <div
+            class="field-binding-left"
+            :class="{ 'is-drag-over': isBindingDragOver }"
+            @dragover.prevent="handleBindingDragOver"
+            @dragleave="handleBindingDragLeave"
+            @drop="handleBindingDrop"
+          >
+            <div v-if="boundFields.length === 0" class="field-binding-empty">
+              <el-empty description="将右侧字段拖拽到此处进行绑定" />
+            </div>
+            <div v-else class="bound-fields-form">
+              <h4 class="section-subtitle">已绑定字段
+                <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动调整字段顺序</span>
+              </h4>
+              <el-form
+                :model="boundFieldsFormData"
+                label-width="160px"
+                class="bound-fields-form-content"
+              >
+                <draggable
+                  v-model="boundFields"
+                  :animation="200"
+                  :item-key="getBoundFieldItemKey"
+                  ghost-class="sortable-ghost"
+                  drag-class="sortable-drag"
+                  :disabled="false"
+                  class="draggable-bound-fields"
+                >
+                  <template #item="{ element: fieldItem }">
+                    <el-form-item
+                      :key="fieldItem.id || fieldItem.field?.id"
+                      :label="fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段'"
+                      class="bound-field-item draggable-item"
+                      :class="{ 'is-inherited': fieldItem.isInherited }"
+                    >
+                      <template #label>
+                        <el-checkbox
+                          v-model="fieldItem.required"
+                          :disabled="fieldItem.isInherited"
+                          class="required-checkbox">
+                          是否必填
+                        </el-checkbox>
+                        <span v-if="fieldItem.required" class="required-mark">*</span>
+                        <span class="field-name">{{ fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段' }}</span>
+                      </template>
+
+                      <!-- 字符串类型 -->
+                      <div v-if="getBoundFieldType(fieldItem) === 'STRING'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-input
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          :disabled="fieldItem.isInherited"
+                          clearable
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 整数类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'INTEGER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-input-number
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :min="0"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 浮点数类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'FLOAT'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-input-number
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :precision="2"
+                          :min="0"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 布尔值类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'BOOLEAN'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-switch
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :disabled="fieldItem.isInherited"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 日期类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'DATE'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-date-picker
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          type="date"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                          value-format="YYYY-MM-DD"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 日期时间类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'DATETIME'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-date-picker
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          type="datetime"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                          value-format="YYYY-MM-DD HH:mm:ss"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 文本类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'TEXT'" style="display: flex; align-items: flex-start; width: 100%; gap: 8px;">
+                        <el-input
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          type="textarea"
+                          :rows="3"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag" style="margin-top: 8px;">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          style="margin-top: 8px;"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 枚举类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'ENUM'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-select
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                          style="flex: 1"
+                          clearable
+                        >
+                          <el-option
+                            v-for="option in getBoundEnumOptions(fieldItem)"
+                            :key="option.value"
+                            :label="option.label"
+                            :value="option.value"
+                          />
+                        </el-select>
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 数字类型 -->
+                      <div v-else-if="getBoundFieldType(fieldItem) === 'NUMBER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-input-number
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :min="0"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 默认输入框 -->
+                      <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <el-input
+                          v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                          :disabled="fieldItem.isInherited"
+                          :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                          clearable
+                          style="flex: 1"
+                        />
+                        <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                        <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                        <el-button
+                          v-if="!fieldItem.isInherited"
+                          circle
+                          size="small"
+                          :icon="Close"
+                          class="field-unbind-btn-circle"
+                          @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                          title="解除绑定"
+                        />
+                      </div>
+
+                      <!-- 字段描述 -->
+                      <div v-if="fieldItem.description || fieldItem.field?.description" class="field-description">
+                        {{ fieldItem.description || fieldItem.field?.description }}
+                      </div>
+                    </el-form-item>
+                  </template>
+                </draggable>
+              </el-form>
+            </div>
+          </div>
+
+          <!-- 右侧：字段池 -->
+          <div class="template-model-field-pool">
+            <el-card shadow="never" class="panel-card">
+              <template #header>
+                <div class="card-header">
+                  <div class="card-title">字段池</div>
+                  <div class="card-actions">
+                    <el-button type="primary" size="small" @click="handleCreateField">
+                      创建字段
+                    </el-button>
+                    <div
+                      class="model-search-wrapper"
+                      :class="{ 'is-expanded': fieldSearchExpanded }"
+                    >
+                      <el-input
+                        v-model="fieldSearchKeyword"
+                        placeholder="搜索字段"
+                        clearable
+                        size="small"
+                        class="model-search-input"
+                        @input="handleFieldSearch"
+                        @keyup.enter="handleFieldSearch"
+                        @blur="handleFieldSearchBlur"
+                        style="max-width: 150px"
+                      >
+                        <template #prefix>
+                          <el-icon><Search /></el-icon>
+                        </template>
+                      </el-input>
+                      <el-button
+                        class="model-search-toggle"
+                        circle
+                        size="small"
+                        @click="toggleFieldSearch"
+                      >
+                        <el-icon><Search /></el-icon>
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+
+              <div class="field-pool-container">
+                <div
+                  v-for="field in filteredFields"
+                  :key="field.id"
+                  class="field-item"
+                  :draggable="true"
+                  @dragstart="handleFieldDragStart(field, $event)"
+                  @dragend="handleFieldDragEnd"
+                  @click="handleEditFieldFromPool(field)"
+                >
+                  <el-button
+                    type="danger"
+                    link
+                    size="small"
+                    :icon="Delete"
+                    class="field-delete-btn"
+                    title="删除字段"
+                    @click.stop="handleDeleteFieldFromPool(field)"
+                  >
+                    删除
+                  </el-button>
+                  <div class="field-info">
+                    <div class="field-header">
+                      <div class="field-name">
+                        {{ field.name || field.fieldName }}
+                      </div>
+                      <div class="field-preview">
+                    <!-- 字符串类型 -->
+                    <el-input
+                      v-if="field.type === 'STRING'"
+                      v-model="field.previewValue"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                    <!-- 整数类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'INTEGER'"
+                      v-model="field.previewValue"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 浮点数类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'FLOAT'"
+                      v-model="field.previewValue"
+                      :precision="2"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 布尔值类型 -->
+                    <el-switch
+                      v-else-if="field.type === 'BOOLEAN'"
+                      v-model="field.previewValue"
+                      @click.stop
+                    />
+                    <!-- 日期类型 -->
+                    <el-date-picker
+                      v-else-if="field.type === 'DATE'"
+                      v-model="field.previewValue"
+                      type="date"
+                      placeholder="选择日期"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 日期时间类型 -->
+                    <el-date-picker
+                      v-else-if="field.type === 'DATETIME'"
+                      v-model="field.previewValue"
+                      type="datetime"
+                      placeholder="选择日期时间"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 文本类型 -->
+                    <el-input
+                      v-else-if="field.type === 'TEXT'"
+                      v-model="field.previewValue"
+                      type="textarea"
+                      :rows="2"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                    <!-- 枚举类型 -->
+                    <el-select
+                      v-else-if="field.type === 'ENUM'"
+                      v-model="field.previewValue"
+                      placeholder="请选择"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    >
+                      <el-option
+                        v-for="option in getEnumOptions(field)"
+                        :key="option.value"
+                        :label="option.label"
+                        :value="option.value"
+                      />
+                    </el-select>
+                    <!-- 数字类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'NUMBER'"
+                      v-model="field.previewValue"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 默认输入框 -->
+                    <el-input
+                      v-else
+                      v-model="field.previewValue"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                  </div>
+                  {{ field.unit || '' }}
+                </div>
+                <div class="field-desc" v-if="field.description">
+                  {{ field.description }}
+                </div>
+              </div>
+            </div>
+            <el-empty v-if="filteredFields.length === 0" description="暂无字段数据" />
+          </div>
+        </el-card>
+      </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 字段创建/编辑对话框 -->
+    <FieldDialog ref="fieldDialogRef" @success="handleFieldCreated" />
+
+    <template #footer>
+      <div style="padding: 10px 20px">
+        <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
+        <el-button @click="dialogVisible = false">取 消</el-button>
+      </div>
+    </template>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search, Delete, Close } from '@element-plus/icons-vue'
+import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO } from '@/api/template'
+import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
+import * as FieldApi from '@/api/fields'
+import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
+import FieldDialog from '@/views/equipmentManage/regionManage/FieldDialog.vue'
+import draggable from 'vuedraggable'
+
+defineOptions({ name: 'TemplateModelForm' })
+
+// Props
+const props = defineProps<{
+  currentBusinessType?: string | number
+}>()
+
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref('') // create | update | createChild
+const mustBeTemplate = ref(false) // 是否必须创建模板
+const parentTemplateName = ref('') // 父模板名称
+const formRef = ref()
+
+// 业务类型选项（使用字典）
+const businessTypeOptions = ref<any[]>([])
+
+// 加载业务类型选项
+const loadBusinessTypeOptions = async () => {
+  try {
+    // 先尝试从字典获取
+    const dictOptions = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE)
+    if (dictOptions && dictOptions.length > 0) {
+      businessTypeOptions.value = dictOptions
+    } else {
+      // 如果字典没有数据，尝试从API获取
+      const res = await TemplateModelApi.getBusinessTypeList()
+      if (res && res.data && res.data.length > 0) {
+        businessTypeOptions.value = res.data.map((item: any) => ({
+          label: item.name,
+          value: item.code
+        }))
+      }
+    }
+  } catch (error) {
+    console.error('加载业务类型失败:', error)
+    // 如果都失败了，使用字典作为后备
+    businessTypeOptions.value = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE) || []
+  }
+}
+
+const formData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO>({
+  name: '',
+  businessTypeCode: '',
+  description: '',
+  status: 1,
+  isTemplate: false,
+  categoryId: undefined,
+  nameFieldCode: ''
+})
+
+const formRules = reactive({
+  name: [{ required: true, message: '名称不能为空', trigger: 'blur' }],
+  businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'blur' }],
+  status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
+})
+
+// ==================== 字段池 & 字段绑定相关状态 ====================
+const fieldList = ref<any[]>([])
+const fieldSearchKeyword = ref('')
+const fieldSearchExpanded = ref(false)
+const fieldDialogRef = ref()
+const draggedField = ref<any | null>(null)
+const isDraggingField = ref(false)
+const boundFields = ref<any[]>([])
+const isBindingDragOver = ref(false)
+const boundFieldsFormData = ref<Record<string, any>>({})
+
+// 字段搜索结果
+const filteredFields = computed(() => {
+  let fields = fieldList.value || []
+
+  if (fieldSearchKeyword.value) {
+    const keyword = fieldSearchKeyword.value.toLowerCase()
+    fields = fields.filter((field: any) =>
+      field.name?.toLowerCase().includes(keyword) ||
+      field.fieldName?.toLowerCase().includes(keyword) ||
+      field.description?.toLowerCase().includes(keyword)
+    )
+  }
+
+  // 确保每个字段都有 previewValue
+  return fields.map((field: any) => {
+    if (field.previewValue === undefined) {
+      return initFieldPreviewValue(field)
+    }
+    return field
+  })
+})
+
+// 获取枚举选项（与区域模型管理保持一致）
+const getEnumOptions = (field: any) => {
+  if (field.type !== 'ENUM') return []
+
+  if (field.enumOptions && Array.isArray(field.enumOptions)) {
+    return field.enumOptions
+  }
+
+  if (typeof field.enumOptions === 'string') {
+    try {
+      return JSON.parse(field.enumOptions)
+    } catch (e) {
+      console.error('解析枚举选项失败', e)
+    }
+  }
+
+  return []
+}
+
+// 获取已绑定字段的类型
+const getBoundFieldType = (fieldItem: any) => {
+  return fieldItem.type || fieldItem.field?.type || 'STRING'
+}
+
+// 获取已绑定字段的属性名（用于表单绑定）
+const getBoundFieldProp = (fieldItem: any) => {
+  const fieldId = fieldItem.id || fieldItem.field?.id
+  return `field_${fieldId}`
+}
+
+// 获取已绑定字段的唯一标识（用于拖拽组件的 item-key）
+const getBoundFieldItemKey = (fieldItem: any) => {
+  return fieldItem.id || fieldItem.field?.id || `field_${Math.random()}`
+}
+
+// 获取已绑定字段的枚举选项
+const getBoundEnumOptions = (fieldItem: any) => {
+  const field = fieldItem.field || fieldItem
+  return getEnumOptions(field)
+}
+
+// 获取已绑定字段的单位
+const getBoundFieldUnit = (fieldItem: any) => {
+  const field = fieldItem.field || fieldItem
+  const unit = field?.unit
+  if (!unit) return ''
+  
+  if (typeof unit === 'object') {
+    return unit.label || unit.value || unit.name || ''
+  }
+  
+  return unit
+}
+
+// 初始化字段预览值
+const initFieldPreviewValue = (field: any) => {
+  if (field.previewValue !== undefined) return field
+
+  const fieldType = field.type
+  let defaultValue: any = null
+
+  switch (fieldType) {
+    case 'BOOLEAN':
+      defaultValue = false
+      break
+    case 'INTEGER':
+    case 'FLOAT':
+    case 'NUMBER':
+      defaultValue = null
+      break
+    case 'STRING':
+    case 'TEXT':
+      defaultValue = ''
+      break
+    case 'DATE':
+    case 'DATETIME':
+      defaultValue = null
+      break
+    case 'ENUM': {
+      const enumOptions = getEnumOptions(field)
+      defaultValue = enumOptions.length > 0 ? enumOptions[0].value : ''
+      break
+    }
+    default:
+      defaultValue = ''
+  }
+
+  return {
+    ...field,
+    previewValue: defaultValue
+  }
+}
+
+// 加载字段列表
+const loadFieldList = async () => {
+  try {
+    const params = {
+      pageNo: 1,
+      pageSize: 200,
+      status: 1
+    }
+    const res: any = await FieldApi.getFieldList(params)
+    const list =
+      (Array.isArray(res) && res) ||
+      res?.list ||
+      res?.records ||
+      res?.data ||
+      []
+    fieldList.value = list.map((item: any) => initFieldPreviewValue(item))
+  } catch (error) {
+    console.error('获取字段列表失败', error)
+    fieldList.value = []
+  }
+}
+
+// 字段搜索
+const handleFieldSearch = () => {
+  // 已通过 computed 自动过滤
+}
+
+// 字段搜索框展开 / 收起
+const toggleFieldSearch = () => {
+  fieldSearchExpanded.value = !fieldSearchExpanded.value
+}
+
+// 字段搜索框失焦时，如果没有关键字则自动收起
+const handleFieldSearchBlur = () => {
+  if (!fieldSearchKeyword.value) {
+    fieldSearchExpanded.value = false
+  }
+}
+
+// 创建字段
+const handleCreateField = () => {
+  if (fieldDialogRef.value) {
+    fieldDialogRef.value.open()
+  }
+}
+
+// 字段创建/编辑成功后刷新列表
+const handleFieldCreated = async () => {
+  await loadFieldList()
+}
+
+// 监听 boundFields 变化，更新排序和同步表单数据
+watch(boundFields, () => {
+  boundFields.value.forEach((field, index) => {
+    field.sort = index + 1
+    // 确保表单数据存在
+    const prop = getBoundFieldProp(field)
+    if (!(prop in boundFieldsFormData.value)) {
+      const fieldType = getBoundFieldType(field)
+      switch (fieldType) {
+        case 'BOOLEAN':
+          boundFieldsFormData.value[prop] = false
+          break
+        case 'INTEGER':
+        case 'FLOAT':
+        case 'NUMBER':
+          boundFieldsFormData.value[prop] = null
+          break
+        case 'STRING':
+        case 'TEXT':
+          boundFieldsFormData.value[prop] = ''
+          break
+        case 'DATE':
+        case 'DATETIME':
+          boundFieldsFormData.value[prop] = null
+          break
+        case 'ENUM':
+          const enumOptions = getBoundEnumOptions(field)
+          boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+          break
+        default:
+          boundFieldsFormData.value[prop] = ''
+      }
+    }
+    // 同步表单数据到字段的 defaultValue（继承字段保持原值不变）
+    if (!field.isInherited) {
+      field.defaultValue = boundFieldsFormData.value[prop]
+    }
+  })
+}, { deep: true })
+
+// 监听表单数据变化，同步到字段的 defaultValue（继承字段除外）
+watch(boundFieldsFormData, () => {
+  boundFields.value.forEach((field) => {
+    // 继承字段的默认值不能修改
+    if (field.isInherited) {
+      return
+    }
+    const prop = getBoundFieldProp(field)
+    if (prop in boundFieldsFormData.value) {
+      field.defaultValue = boundFieldsFormData.value[prop]
+    }
+  })
+}, { deep: true })
+
+// 字段绑定区域拖拽
+const handleBindingDragOver = (event: DragEvent) => {
+  if (!draggedField.value) return
+  event.preventDefault()
+  isBindingDragOver.value = true
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'copy'
+  }
+}
+
+const handleBindingDragLeave = () => {
+  isBindingDragOver.value = false
+}
+
+const handleBindingDrop = (event: DragEvent) => {
+  event.preventDefault()
+  isBindingDragOver.value = false
+  if (!draggedField.value) return
+
+  const field = draggedField.value
+  const fieldId = field.id
+
+  // 已存在则不重复添加
+  const exists = boundFields.value.find((f: any) => (f.id || f.field?.id) === fieldId)
+  if (exists) {
+    ElMessage.warning('该字段已绑定')
+    draggedField.value = null
+    return
+  }
+
+  // 创建字段配置对象
+  const fieldConfig = {
+    ...field,
+    required: false,
+    defaultValue: null,
+    sort: boundFields.value.length + 1
+  }
+
+  boundFields.value.push(fieldConfig)
+
+  // 初始化表单数据
+  const prop = getBoundFieldProp(fieldConfig)
+  const fieldType = getBoundFieldType(fieldConfig)
+  
+  // 根据字段类型设置默认值
+  switch (fieldType) {
+    case 'BOOLEAN':
+      boundFieldsFormData.value[prop] = false
+      break
+    case 'INTEGER':
+    case 'FLOAT':
+    case 'NUMBER':
+      boundFieldsFormData.value[prop] = null
+      break
+    case 'STRING':
+    case 'TEXT':
+      boundFieldsFormData.value[prop] = ''
+      break
+    case 'DATE':
+    case 'DATETIME':
+      boundFieldsFormData.value[prop] = null
+      break
+    case 'ENUM':
+      const enumOptions = getBoundEnumOptions(fieldConfig)
+      boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+      break
+    default:
+      boundFieldsFormData.value[prop] = ''
+  }
+
+  // ElMessage.success('字段绑定成功')
+  draggedField.value = null
+}
+
+const handleUnbindField = (fieldId: number | string) => {
+  const fieldItem = boundFields.value.find((f: any) => (f.id || f.field?.id) === fieldId)
+  if (fieldItem) {
+    // 继承字段不能删除
+    if (fieldItem.isInherited) {
+      ElMessage.warning('继承字段不能删除')
+      return
+    }
+    const prop = getBoundFieldProp(fieldItem)
+    delete boundFieldsFormData.value[prop]
+  }
+  boundFields.value = boundFields.value.filter((f: any) => (f.id || f.field?.id) !== fieldId)
+  
+  // 更新排序
+  boundFields.value.forEach((field, index) => {
+    field.sort = index + 1
+  })
+}
+
+// 字段拖拽开始
+const handleFieldDragStart = (field: any, event: DragEvent) => {
+  draggedField.value = field
+  isDraggingField.value = true
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.setData('application/field', JSON.stringify(field))
+  }
+}
+
+// 字段拖拽结束
+const handleFieldDragEnd = () => {
+  // 延迟重置，避免拖拽结束时触发点击事件
+  setTimeout(() => {
+    draggedField.value = null
+    isDraggingField.value = false
+  }, 100)
+}
+
+// 从字段池编辑字段
+const handleEditFieldFromPool = (field: any) => {
+  // 阻止拖拽时触发点击事件
+  if (isDraggingField.value || draggedField.value) {
+    return
+  }
+
+  if (fieldDialogRef.value) {
+    fieldDialogRef.value.openForEdit(field)
+  }
+}
+
+// 从字段池删除字段
+const handleDeleteFieldFromPool = async (field: any) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除字段"${field.name || field.fieldName}"吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    await FieldApi.deleteField(field.id)
+    ElMessage.success('删除成功')
+    await loadFieldList()
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除字段失败', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+// 打开弹窗
+const open = async (type: string, id?: number, defaultBusinessTypeCode?: string, isTemplateRequired?: boolean) => {
+  dialogVisible.value = true
+  formType.value = type
+  mustBeTemplate.value = isTemplateRequired || false
+  
+  // 加载业务类型选项
+  await loadBusinessTypeOptions()
+  
+  // 优先使用传入的 defaultBusinessTypeCode，否则使用 props.currentBusinessType
+  const businessTypeCode = defaultBusinessTypeCode || (props.currentBusinessType ? String(props.currentBusinessType) : '')
+  
+  if (type === 'create') {
+    dialogTitle.value = mustBeTemplate.value ? '新增模板' : '新增模型'
+    resetForm()
+    formData.value = {
+      name: '',
+      businessTypeCode: businessTypeCode,
+      description: '',
+      status: 1,
+      isTemplate: mustBeTemplate.value ? true : false,
+      categoryId: undefined,
+      nameFieldCode: ''
+    }
+  } else if (type === 'createChild') {
+    dialogTitle.value = '创建子模型'
+    resetForm()
+    // 获取父模板信息
+    if (id) {
+      formLoading.value = true
+      try {
+        const res = await TemplateModelApi.getModel(id)
+        console.log(res)
+        if (res) {
+          parentTemplateName.value = res.name || ''
+        }
+        
+        // 获取父模板/模型的已绑定字段，作为继承字段
+        try {
+          const fieldsRes = await getModelFields(id)
+          const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+          
+          if (fieldsList && fieldsList.length > 0) {
+            // 将父模型的字段转换为继承字段，设置 isInherited 为 true
+            boundFields.value = fieldsList.map((item: any, index: number) => {
+              const field = item.field || item
+              const fieldConfig = {
+                ...field,
+                id: field.id,
+                required: item.required || false,
+                defaultValue: item.defaultValue || null,
+                sort: index + 1,
+                isInherited: true // 标记为继承字段
+              }
+              
+              // 初始化表单数据（继承字段使用父模型的默认值）
+              const prop = getBoundFieldProp(fieldConfig)
+              if (item.defaultValue !== undefined && item.defaultValue !== null) {
+                boundFieldsFormData.value[prop] = item.defaultValue
+              } else {
+                // 如果没有默认值，根据字段类型设置初始值
+                const fieldType = getBoundFieldType(fieldConfig)
+                switch (fieldType) {
+                  case 'BOOLEAN':
+                    boundFieldsFormData.value[prop] = false
+                    break
+                  case 'INTEGER':
+                  case 'FLOAT':
+                  case 'NUMBER':
+                    boundFieldsFormData.value[prop] = null
+                    break
+                  case 'STRING':
+                  case 'TEXT':
+                    boundFieldsFormData.value[prop] = ''
+                    break
+                  case 'DATE':
+                  case 'DATETIME':
+                    boundFieldsFormData.value[prop] = null
+                    break
+                  case 'ENUM':
+                    const enumOptions = getBoundEnumOptions(fieldConfig)
+                    boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+                    break
+                  default:
+                    boundFieldsFormData.value[prop] = ''
+                }
+              }
+              
+              return fieldConfig
+            })
+          }
+        } catch (fieldError) {
+          console.error('获取父模型字段失败:', fieldError)
+          // 字段获取失败不影响创建子模型页面打开
+          boundFields.value = []
+        }
+      } catch (error) {
+        console.error('获取父模板信息失败:', error)
+        parentTemplateName.value = ''
+      } finally {
+        formLoading.value = false
+      }
+    }
+    formData.value = {
+      name: '',
+      templateId: id!,
+      description: '',
+      nameFieldCode: '',
+      categoryId: undefined
+    } as ChildModelCreateReqVO
+  } else if (type === 'update' && id) {
+    dialogTitle.value = '编辑模型'
+    // 先重置表单，清空之前的数据
+    resetForm()
+    formLoading.value = true
+    try {
+      const res = await TemplateModelApi.getModel(id)
+      if (res ) {
+        const model = res
+        formData.value = {
+          id: model.id,
+          name: model.name,
+          description: model.description || '',
+          status: model.status,
+          categoryId: model.categoryId,
+          nameFieldCode: model.nameFieldCode || '',
+          businessTypeCode: model.businessTypeCode
+        } as ModelUpdateReqVO
+      }
+      
+      // 获取模型已分配的字段
+      try {
+        const fieldsRes = await getModelFields(id)
+        const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+        
+        if (fieldsList && fieldsList.length > 0) {
+          // 将字段数据转换为 boundFields 格式
+          boundFields.value = fieldsList.map((item: any, index: number) => {
+            const field = item.field || item
+            const fieldConfig = {
+              ...field,
+              id: field.id,
+              required: item.required || false,
+              defaultValue: item.defaultValue || null,
+              sort: index + 1,
+              isInherited: item.isInherited || false // 保留继承字段标识
+            }
+            
+            // 初始化表单数据
+            const prop = getBoundFieldProp(fieldConfig)
+            const fieldType = getBoundFieldType(fieldConfig)
+            
+            // 根据字段类型和接口返回的默认值设置表单数据
+            if (item.defaultValue !== undefined && item.defaultValue !== null) {
+              boundFieldsFormData.value[prop] = item.defaultValue
+            } else {
+              // 如果没有默认值，根据字段类型设置初始值
+              switch (fieldType) {
+                case 'BOOLEAN':
+                  boundFieldsFormData.value[prop] = false
+                  break
+                case 'INTEGER':
+                case 'FLOAT':
+                case 'NUMBER':
+                  boundFieldsFormData.value[prop] = null
+                  break
+                case 'STRING':
+                case 'TEXT':
+                  boundFieldsFormData.value[prop] = ''
+                  break
+                case 'DATE':
+                case 'DATETIME':
+                  boundFieldsFormData.value[prop] = null
+                  break
+                case 'ENUM':
+                  const enumOptions = getBoundEnumOptions(fieldConfig)
+                  boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+                  break
+                default:
+                  boundFieldsFormData.value[prop] = ''
+              }
+            }
+            
+            return fieldConfig
+          })
+        }
+      } catch (fieldError) {
+        console.error('获取模型字段失败:', fieldError)
+        // 字段获取失败不影响编辑页面打开，只是没有已绑定的字段
+        boundFields.value = []
+      }
+    } catch (error) {
+      console.error('获取模型详情失败:', error)
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+// 重置表单
+const resetForm = () => {
+  formRef.value?.resetFields()
+  boundFields.value = []
+  boundFieldsFormData.value = {}
+}
+
+// 提交表单
+const emit = defineEmits(['success'])
+
+// 绑定字段到模型
+const bindFieldsToModel = async (modelId: number) => {
+  if (!boundFields.value || boundFields.value.length === 0) {
+    return
+  }
+
+  try {
+    const fieldAssignments = boundFields.value.map((field) => {
+      const fieldId = field.id || field.field?.id
+      const prop = getBoundFieldProp(field)
+      // 继承字段使用父模型的默认值，不能修改
+      const defaultValue = field.isInherited 
+        ? (field.defaultValue ?? null)
+        : (boundFieldsFormData.value[prop] ?? field.defaultValue ?? null)
+
+      return {
+        fieldId: fieldId,
+        required: field.required || false,
+        defaultValue: defaultValue,
+        sort: field.sort || 0,
+        isInherited: field.isInherited || false // 传递继承字段标识
+      }
+    })
+
+    await assignFieldsToModel({
+      modelId: modelId,
+      fieldAssignments: fieldAssignments
+    })
+    console.log(`成功绑定 ${fieldAssignments.length} 个字段到模型 ${modelId}`)
+  } catch (fieldError: any) {
+    console.error('绑定字段失败', fieldError)
+    throw new Error('字段绑定失败：' + (fieldError?.message || '未知错误'))
+  }
+}
+
+const submitForm = async () => {
+  const valid = await formRef.value?.validate()
+  if (!valid) return
+
+  formLoading.value = true
+  try {
+    let modelId: number | undefined
+
+    if (formType.value === 'create') {
+      const createResult = await TemplateModelApi.createModel(formData.value as ModelCreateReqVO)
+      modelId = createResult?.data || createResult
+      if (!modelId) {
+        throw new Error('创建模型成功，但未获取到模型ID')
+      }
+      message.success('创建成功')
+      
+      // 绑定字段到模型
+      if (boundFields.value && boundFields.value.length > 0) {
+        try {
+          await bindFieldsToModel(modelId)
+        } catch (fieldError: any) {
+          console.error('绑定字段失败', fieldError)
+          message.warning('模型创建成功，但字段绑定失败，请稍后手动添加字段')
+        }
+      }
+    } else if (formType.value === 'createChild') {
+      const createResult = await TemplateModelApi.createChildModel(formData.value as ChildModelCreateReqVO)
+      modelId = createResult?.data || createResult
+      if (!modelId) {
+        throw new Error('创建子模型成功，但未获取到模型ID')
+      }
+      message.success('创建子模型成功')
+      
+      // 绑定字段到模型
+      if (boundFields.value && boundFields.value.length > 0) {
+        try {
+          await bindFieldsToModel(modelId)
+        } catch (fieldError: any) {
+          console.error('绑定字段失败', fieldError)
+          message.warning('子模型创建成功，但字段绑定失败，请稍后手动添加字段')
+        }
+      }
+    } else if (formType.value === 'update') {
+      const updateData = formData.value as ModelUpdateReqVO
+      if (!updateData.id) {
+        throw new Error('更新模型时缺少模型ID')
+      }
+      modelId = updateData.id
+      await TemplateModelApi.updateModel(updateData)
+      message.success('更新成功')
+      
+      // 绑定字段到模型
+      if (boundFields.value && boundFields.value.length > 0) {
+        try {
+          await bindFieldsToModel(modelId)
+        } catch (fieldError: any) {
+          console.error('绑定字段失败', fieldError)
+          message.warning('模型更新成功，但字段绑定失败，请稍后手动添加字段')
+        }
+      }
+    }
+    
+    dialogVisible.value = false
+    emit('success')
+  } catch (error: any) {
+    console.error('提交失败:', error)
+    message.error(error?.message || '操作失败')
+  } finally {
+    formLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadBusinessTypeOptions()
+  await loadFieldList()
+})
+
+defineExpose({ open })
+</script>
+
+<style scoped lang="scss">
+.template-model-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+}
+
+.template-model-form {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: auto;
+  padding-right: 8px;
+}
+
+.field-binding-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.field-binding-content {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  min-height: 260px;
+}
+
+.field-binding-left {
+  flex: 1;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  transition: all 0.2s ease;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.field-binding-left.is-drag-over {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+
+.field-binding-empty {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.bound-fields-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  
+  .section-subtitle {
+    font-size: 16px;
+    font-weight: 500;
+    color: #303133;
+    margin: 0 0 16px 0;
+  }
+  
+  .bound-fields-form-content {
+    :deep(.el-form-item) {
+      margin-bottom: 20px;
+    }
+    
+    :deep(.bound-field-item .el-form-item__label) {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 185px !important;
+      flex-wrap: nowrap;
+      overflow: hidden;
+      
+      &::before {
+        display: none !important;
+      }
+    }
+    
+    .required-checkbox {
+      margin-right: 0;
+      flex-shrink: 0;
+      white-space: nowrap;
+      margin-right: 15px;
+      
+      :deep(.el-checkbox__label) {
+        font-size: 12px;
+        padding-left: 4px;
+      }
+      
+      :deep(.el-checkbox__input) {
+        .el-checkbox__inner {
+          width: 16px;
+          height: 16px;
+          border-radius: 3px;
+        }
+      }
+    }
+    
+    .required-mark {
+      color: var(--el-color-danger);
+      font-size: 14px;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+    
+    .field-name {
+      font-size: 14px;
+      color: #303133;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0; // 允许flex item收缩到内容宽度以下
+    }
+    
+    .inherited-tag {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    
+    .field-unbind-btn-circle {
+      flex-shrink: 0;
+      border: 1px solid #dcdfe6;
+      color: #606266;
+      
+      &:hover {
+        border-color: var(--el-color-danger);
+        color: var(--el-color-danger);
+        background-color: #fef0f0;
+      }
+      
+      :deep(.el-icon) {
+        font-size: 14px;
+      }
+    }
+    
+    .field-description {
+      font-size: 12px;
+      color: #909399;
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+    
+    .unit-text {
+      font-size: 14px;
+      color: #606266;
+      margin-left: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+  }
+  
+  .draggable-bound-fields {
+    .draggable-item {
+      transition: all 0.3s ease;
+      cursor: move;
+      position: relative;
+      padding: 5px;
+      border-radius: 5px;
+      
+      &:hover {
+        background-color: #f5f7fa;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      
+      &.sortable-ghost {
+        opacity: 0.5;
+        background-color: #e4e7ed;
+      }
+      
+      &.sortable-drag {
+        cursor: grabbing;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+      }
+      
+      &.is-inherited {
+        background-color: #f0f9ff;
+        // border-left: 3px solid #409eff;
+        
+        &:hover {
+          background-color: #e6f4ff;
+        }
+        
+        .el-checkbox.is-disabled {
+          opacity: 0.6;
+        }
+        
+        .el-input.is-disabled,
+        .el-input-number.is-disabled,
+        .el-date-editor.is-disabled,
+        .el-textarea.is-disabled,
+        .el-select.is-disabled,
+        .el-switch.is-disabled {
+          opacity: 0.6;
+        }
+      }
+    }
+  }
+}
+
+.template-model-field-pool {
+  width: 340px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+
+  :deep(.el-card__body) {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  .card-title {
+    font-weight: 500;
+    font-size: 16px;
+    color: #303133;
+  }
+
+  .card-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .model-search-wrapper {
+    display: flex;
+    align-items: center;
+
+    .model-search-input {
+      width: 0;
+      overflow: hidden;
+      transition: width 0.25s ease;
+      margin-right: 8px;
+    }
+
+    &.is-expanded {
+      .model-search-input {
+        width: 200px;
+      }
+    }
+  }
+}
+
+.field-pool-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+
+  .field-item {
+    position: relative;
+    background: #fff;
+    //border: 1px solid #e4e7ed;
+    border-radius: 6px;
+    background-color: #f5f7fa;
+    padding: 12px 10px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+
+    &:hover {
+      border-color: #409eff;
+      box-shadow: 0 2px 8px rgba(64, 158, 255, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .field-delete-btn {
+      position: absolute;
+      top: 0;
+      right: 2px;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    &:hover .field-delete-btn {
+      opacity: 1;
+    }
+
+    .field-info {
+      .field-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .field-name {
+        font-weight: 500;
+        font-size: 14px;
+        color: #303133;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .field-preview {
+        flex: 1;
+        min-width: 0;
+
+        :deep(.el-input),
+        :deep(.el-input-number),
+        :deep(.el-date-editor),
+        :deep(.el-textarea) {
+          width: 100%;
+        }
+      }
+
+      .field-desc {
+        font-size: 12px;
+        color: #909399;
+        line-height: 1.4;
+        margin-top: 4px;
+      }
+    }
+  }
+}
+</style>
+
+<style>
+.template-model-drawer {
+  .el-drawer__header {
+    margin-bottom: 0 !important;
+  }
+}
+
+</style>

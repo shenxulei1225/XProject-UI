@@ -1,18 +1,8 @@
 <template>
   <Dialog v-model="dialogVisible" :title="dialogTitle">
-    <el-form
-      ref="formRef"
-      v-loading="formLoading"
-      :model="formData"
-      :rules="formRules"
-      label-width="80px"
-    >
+    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="80px">
       <el-form-item label="字典类型" prop="type">
-        <el-input
-          v-model="formData.dictType"
-          :disabled="typeof formData.id !== 'undefined'"
-          placeholder="请输入参数名称"
-        />
+        <el-input v-model="formData.dictType" :disabled="typeof formData.id !== 'undefined'" placeholder="请输入参数名称" />
       </el-form-item>
       <el-form-item label="数据标签" prop="label">
         <el-input v-model="formData.label" placeholder="请输入数据标签" />
@@ -25,23 +15,15 @@
       </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :value="dict.value"
-          >
+          <el-radio v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)" :key="dict.value" :value="dict.value">
             {{ dict.label }}
           </el-radio>
         </el-radio-group>
       </el-form-item>
       <el-form-item label="颜色类型" prop="colorType">
         <el-select v-model="formData.colorType">
-          <el-option
-            v-for="item in colorTypeOptions"
-            :key="item.value"
-            :label="item.label + '(' + item.value + ')'"
-            :value="item.value"
-          />
+          <el-option v-for="item in colorTypeOptions" :key="item.value" :label="item.label + '(' + item.value + ')'"
+            :value="item.value" />
         </el-select>
       </el-form-item>
       <el-form-item label="CSS Class" prop="cssClass">
@@ -191,6 +173,26 @@ const submitForm = async () => {
     if (formType.value === 'create') {
       await DictDataApi.createDictData(data)
       message.success(t('common.createSuccess'))
+      // 如果是业务，就加个菜单
+      // if (formType.value === 'create' && formData.value.dictType === DICT_TYPE.BUSINESS_TYPE) {
+      //   // 加个菜单
+      //   await MenuApi.createMenu({
+      //    alwaysShow: true,
+      //    component: "/template/dynamicPlan/index",
+      //    componentName: "template",
+      //    icon: "ep:chat-line-round",
+      //    keepAlive: true,
+      //    name: "计划",
+      //    parentId: 5058,
+      //    path: "template8",
+      //    permission: "",
+      //    sort: 8,
+      //    status: 0,
+      //    type: 2,
+      //    visible: true
+      //   })
+
+      // }
     } else {
       await DictDataApi.updateDictData(data)
       message.success(t('common.updateSuccess'))
