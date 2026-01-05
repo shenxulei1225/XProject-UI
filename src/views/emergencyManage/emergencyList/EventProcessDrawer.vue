@@ -62,6 +62,11 @@
         <div v-else class="empty-detail">
           暂无事件详情
         </div>
+        <div style="margin-top: 16px; text-align: center">
+          <el-button type="primary" @click="detailActiveTab = 'supplement'">
+            追加上报
+          </el-button>
+        </div>
       </el-tab-pane>
 
       <!-- 补充上报 -->
@@ -70,8 +75,48 @@
           ref="supplementFormRef"
           :model="supplementForm"
           :rules="supplementRules"
-          label-width="90px"
+          label-width="120px"
         >
+          <el-form-item label="上报分类" prop="reportCategory">
+            <el-select
+              v-model="supplementForm.reportCategory"
+              placeholder="请选择上报分类"
+              style="width: 100%"
+            >
+              <el-option label="内部上报" value="INTERNAL" />
+              <el-option label="外部上报" value="EXTERNAL" />
+            </el-select>
+          </el-form-item>
+          <el-form-item
+            v-if="supplementForm.reportCategory === 'EXTERNAL'"
+            label="上报机构名称"
+            prop="reportOrgName"
+          >
+            <el-input
+              v-model="supplementForm.reportOrgName"
+              placeholder="请输入上报机构名称"
+            />
+          </el-form-item>
+          <el-form-item
+            v-if="supplementForm.reportCategory === 'EXTERNAL'"
+            label="上报人姓名"
+            prop="reporterName"
+          >
+            <el-input
+              v-model="supplementForm.reporterName"
+              placeholder="请输入上报人姓名"
+            />
+          </el-form-item>
+          <el-form-item
+            v-if="supplementForm.reportCategory === 'EXTERNAL'"
+            label="上报人联系方式"
+            prop="reporterContact"
+          >
+            <el-input
+              v-model="supplementForm.reporterContact"
+              placeholder="请输入上报人联系方式"
+            />
+          </el-form-item>
           <el-form-item label="上报内容" prop="content">
             <el-input
               v-model="supplementForm.content"
@@ -146,6 +191,12 @@
           </el-form-item>
         </el-form>
       </el-tab-pane>
+
+      <!-- 时间轴 -->
+      <el-tab-pane label="时间轴" name="timeline">
+        <EventTimeline v-if="props.event?.id" :event-id="props.event.id" :loading="timelineLoading" />
+        <el-empty v-else description="暂无事件数据" />
+      </el-tab-pane>
     </el-tabs>
   </el-drawer>
 </template>
@@ -156,10 +207,11 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import { UploadFile } from '@/components/UploadFile'
 import * as EventApi from '@/api/emergency/event'
+import EventTimeline from '../components/EventTimeline.vue'
 
 defineOptions({ name: 'EventProcessDrawer' })
 
-type TabName = 'detail' | 'supplement' | 'judge'
+type TabName = 'detail' | 'supplement' | 'judge' | 'timeline'
 
 interface EventBase {
   id: number
@@ -205,6 +257,7 @@ const detailDrawerTitle = computed(() => {
 })
 
 const detailActiveTab = ref<TabName>(props.defaultTab || 'detail')
+const timelineLoading = ref(false)
 
 watch(
   () => props.defaultTab,
@@ -274,22 +327,35 @@ const supplementFormRef = ref<FormInstance>()
 const supplementUploadRef = ref<{ hasUploading: () => boolean } | null>(null)
 const supplementForm = reactive<{
   eventId: number | null
+  reportCategory: string
   content: string
   attachments: AttachmentItem[]
+  reportOrgName?: string
+  reporterName?: string
+  reporterContact?: string
 }>({
   eventId: null,
+  reportCategory: 'INTERNAL',
   content: '',
-  attachments: []
+  attachments: [],
+  reportOrgName: '',
+  reporterName: '',
+  reporterContact: ''
 })
 
 const supplementRules = reactive<FormRules>({
+  reportCategory: [{ required: true, message: '上报分类不能为空', trigger: 'change' }],
   content: [{ required: true, message: '上报内容不能为空', trigger: 'blur' }]
 })
 
 const resetSupplementForm = () => {
   supplementForm.eventId = null
+  supplementForm.reportCategory = 'INTERNAL'
   supplementForm.content = ''
   supplementForm.attachments = []
+  supplementForm.reportOrgName = ''
+  supplementForm.reporterName = ''
+  supplementForm.reporterContact = ''
   supplementFormRef.value?.clearValidate()
 }
 
@@ -337,10 +403,24 @@ const submitSupplement = async () => {
   }
 
   try {
-    await EventApi.appendEventReportById(supplementForm.eventId, {
+    const payload: any = {
+      reportCategory: supplementForm.reportCategory,
       content: supplementForm.content,
       attachments: supplementForm.attachments
-    })
+    }
+    // 外部上报时添加额外字段
+    if (supplementForm.reportCategory === 'EXTERNAL') {
+      if (supplementForm.reportOrgName) {
+        payload.reportOrgName = supplementForm.reportOrgName
+      }
+      if (supplementForm.reporterName) {
+        payload.reporterName = supplementForm.reporterName
+      }
+      if (supplementForm.reporterContact) {
+        payload.reporterContact = supplementForm.reporterContact
+      }
+    }
+    await EventApi.appendEventReportById(supplementForm.eventId, payload)
     ElMessage.success('补充上报成功')
     visible.value = false
     resetSupplementForm()

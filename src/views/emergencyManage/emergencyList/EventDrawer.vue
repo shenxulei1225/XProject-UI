@@ -6,10 +6,17 @@
         <el-input v-model="formData.eventCode" placeholder="系统按时间自动生成" disabled />
       </el-form-item>
 
-      <el-form-item label="事件类型" prop="eventType" required>
-        <el-select v-model="formData.eventType" placeholder="请选择事件类型" style="width: 100%">
-          <el-option v-for="item in props.eventTypeOptions" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
+      <el-form-item label="事件类型" prop="eventType" >
+        <el-tree-select
+          v-model="formData.eventType"
+          :data="eventTypeTreeOptions"
+          :props="{ label: 'name', value: 'id', children: 'children' }"
+          placeholder="请选择事件类型"
+          style="width: 100%"
+          clearable
+          default-expand-all
+          check-strictly
+        />
       </el-form-item>
 
       <!-- 细分类型暂不使用，先隐藏
@@ -43,8 +50,25 @@
         <el-input v-model="formData.description" type="textarea" :rows="3" placeholder="请描述事件经过、当前状况等" />
       </el-form-item>
 
-      <el-form-item label="影响概述" prop="impactSummary">
-        <el-input v-model="formData.impactSummary" type="textarea" :rows="3" placeholder="人员/财产/环境/秩序等影响情况" />
+      <el-form-item label="影响概述" style="margin-bottom: 0">
+        <div style="width: 100%">
+          <div >
+            <div style=" font-size: 14px; color: #606266">人员影响</div>
+            <el-input v-model="formData.impactSummary.personnel" type="textarea" :rows="2" placeholder="请输入" />
+          </div>
+          <div >
+            <div style=" font-size: 14px; color: #606266">财产影响</div>
+            <el-input v-model="formData.impactSummary.property" type="textarea" :rows="2" placeholder="请输入" />
+          </div>
+          <div >
+            <div style=" font-size: 14px; color: #606266">环境影响</div>
+            <el-input v-model="formData.impactSummary.environment" type="textarea" :rows="2" placeholder="请输入" />
+          </div>
+          <div style="margin-bottom: 16px">
+            <div style=" font-size: 14px; color: #606266">秩序影响</div>
+            <el-input v-model="formData.impactSummary.order" type="textarea" :rows="2" placeholder="请输入" />
+          </div>
+        </div>
       </el-form-item>
 
       <!-- <el-form-item label="经纬度" >
@@ -130,6 +154,13 @@ interface EventLocation {
   room?: string
 }
 
+interface ImpactSummary {
+  personnel?: string
+  property?: string
+  environment?: string
+  order?: string
+}
+
 interface EventFormData {
   id?: number
   eventCode?: string
@@ -140,7 +171,7 @@ interface EventFormData {
   discoveredAt?: string
   location: EventLocation
   description: string
-  impactSummary?: string
+  impactSummary: ImpactSummary
   reportedBy?: string
   commandOrg?: string
   // 附件信息：文件 / 照片 / 视频等，使用上传组件返回的对象数组，格式为 { name: string, url: string }[]
@@ -164,7 +195,12 @@ const formData = ref<EventFormData>({
   eventSubType: '',
   eventCode: '',
   description: '',
-  impactSummary: '',
+  impactSummary: {
+    personnel: '',
+    property: '',
+    environment: '',
+    order: ''
+  },
   reportedBy: '',
   commandOrg: '',
   location: { ...defaultLocation },
@@ -172,7 +208,7 @@ const formData = ref<EventFormData>({
 })
 
 const formRules = reactive<FormRules>({
-  eventType: [{ required: true, message: '事件类型不能为空', trigger: 'change' }],
+  // eventType: [{ required: true, message: '事件类型不能为空', trigger: 'change' }],
   eventLevel: [{ required: true, message: '事件级别不能为空', trigger: 'change' }],
   occurredAt: [{ required: true, message: '发生时间不能为空', trigger: 'change' }],
   // description: [{ required: true, message: '事件描述不能为空', trigger: 'blur' }],
@@ -191,6 +227,24 @@ const emit = defineEmits<{
 
 // 附件上传组件 ref，用于在提交前判断是否仍有文件在上传中
 const attachmentsUploadRef = ref<{ hasUploading: () => boolean } | null>(null)
+
+/** 过滤树，只允许选择叶子节点（父节点禁用） */
+const filterLeafNodesOnly = (nodes: any[]): any[] => {
+  if (!nodes || nodes.length === 0) return []
+  return nodes.map((node) => {
+    const hasChildren = node.children && node.children.length > 0
+    return {
+      ...node,
+      children: hasChildren ? filterLeafNodesOnly(node.children) : undefined,
+      disabled: hasChildren // 有子节点的节点禁用，保证只能选叶子
+    }
+  })
+}
+
+// 事件类型树选项（处理为只允许选择叶子节点）
+const eventTypeTreeOptions = computed(() => {
+  return filterLeafNodesOnly(props.eventTypeOptions || [])
+})
 
 /** 生成基于时间的唯一事件编号 */
 const generateEventCode = () => {
@@ -240,6 +294,32 @@ const open = async (type: 'create' | 'update', id?: number) => {
             .map((url: string) => ({ name: url.substring(url.lastIndexOf('/') + 1), url }))
         }
         
+        // 处理影响概述数据：如果是对象则直接使用，如果是字符串则尝试解析或设为空对象
+        let impactSummary: ImpactSummary = {
+          personnel: '',
+          property: '',
+          environment: '',
+          order: ''
+        }
+        if (detail.impactSummary) {
+          if (typeof detail.impactSummary === 'object' && detail.impactSummary !== null) {
+            impactSummary = {
+              personnel: detail.impactSummary.personnel || '',
+              property: detail.impactSummary.property || '',
+              environment: detail.impactSummary.environment || '',
+              order: detail.impactSummary.order || ''
+            }
+          } else if (typeof detail.impactSummary === 'string') {
+            // 兼容旧数据：如果是字符串，可以留空或尝试解析
+            impactSummary = {
+              personnel: '',
+              property: '',
+              environment: '',
+              order: ''
+            }
+          }
+        }
+        
         formData.value = {
           id: detail.id,
           eventCode: detail.eventCode,
@@ -249,7 +329,7 @@ const open = async (type: 'create' | 'update', id?: number) => {
           occurredAt: detail.occurredAt,
           discoveredAt: detail.discoveredAt,
           description: detail.description,
-          impactSummary: detail.impactSummary,
+          impactSummary,
           reportedBy: detail.reportedBy,
           commandOrg: detail.commandOrg,
           location: {
@@ -328,8 +408,14 @@ const submitForm = async () => {
     const payload = cleanObject(rawPayload)
 
     if (formType.value === 'update' && formData.value.id) {
-      // 没有专门的更新接口，这里按“追加事件报告”处理
-      await EventApi.appendEventReportById(formData.value.id, payload)
+      // 没有专门的更新接口，这里按"追加事件报告"处理
+      // 注意：appendEventReportById 接口需要 reportCategory 和 content 字段
+      const reportPayload = {
+        reportCategory: 'INTERNAL', // 内部上报
+        content: formData.value.description || '事件信息更新', // 使用事件描述作为上报内容
+        attachments: formData.value.attachments || []
+      }
+      await EventApi.appendEventReportById(formData.value.id, reportPayload)
     } else {
       await EventApi.createEvent(payload)
     }
@@ -351,7 +437,12 @@ const resetForm = () => {
     discoveredAt: '',
     eventSubType: '',
     description: '',
-    impactSummary: '',
+    impactSummary: {
+      personnel: '',
+      property: '',
+      environment: '',
+      order: ''
+    },
     reportedBy: '',
     commandOrg: '',
     location: { ...defaultLocation },

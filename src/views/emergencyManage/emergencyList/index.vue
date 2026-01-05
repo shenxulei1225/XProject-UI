@@ -36,9 +36,9 @@
           link
           type="primary"
           size="small"
-          @click="handleEdit(row)"
+          @click="openDetailDrawer(row)"
         >
-          编辑
+          详情
         </el-button>
         <el-button
           link
