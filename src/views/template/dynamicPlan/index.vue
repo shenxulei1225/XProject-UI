@@ -39,9 +39,9 @@
           <!-- 左侧树面板插槽 -->
           <template #left-panel>
             <div class="header-title">
-              <el-button type="primary" plain @click="handleAddTemplate" size="small" style="align-items: right;margin-bottom: 10px;">
+              <el-button type="primary" plain @click="handleAddCategory" size="small" style="align-items: right;margin-bottom: 10px;">
                 <el-icon class="mr-4px"><Plus /></el-icon>
-                新增模板
+                新增分类
               </el-button>
             </div>
             <el-tree
@@ -57,14 +57,6 @@
               <template #default="{ node, data }">
                 <div class="tree-node-content">
                   <span class="tree-node-main">
-                    <!-- 类型标签：模板 / 模型 -->
-                    <el-tag
-                      size="small"
-                      :type="data.isTemplate ? 'warning' : 'primary'"
-                      style="margin-right: 6px"
-                    >
-                      {{ data.isTemplate ? '模板' : '模型' }}
-                    </el-tag>
                     <span class="node-label">
                       {{ node.label }}
                     </span>
@@ -74,8 +66,8 @@
                       type="primary"
                       link
                       size="small"
-                      @click.stop="handleTemplateTreeAdd(data)"
-                      title="新增"
+                      @click.stop="handleAddChildCategory(data)"
+                      title="新增子分类"
                     >
                       <el-icon><Plus /></el-icon>
                     </el-button>
@@ -83,7 +75,7 @@
                       type="primary"
                       link
                       size="small"
-                      @click.stop="handleTemplateTreeEdit(data)"
+                      @click.stop="handleEditCategory(data)"
                       title="编辑"
                     >
                       <el-icon><Edit /></el-icon>
@@ -92,7 +84,7 @@
                       type="danger"
                       link
                       size="small"
-                      @click.stop="handleTemplateTreeDelete(data)"
+                      @click.stop="handleDeleteCategory(data)"
                       title="删除"
                     >
                       <el-icon><Delete /></el-icon>
@@ -104,7 +96,7 @@
             <!-- 树数据为空时显示空状态 -->
             <el-empty
               v-else
-              description="暂无模板/模型数据"
+              description="暂无分类数据"
               :image-size="80"
               style="padding: 20px 0;"
             />
@@ -115,6 +107,9 @@
             </el-button>
             <el-button type="primary" @click="handleBatchExportEntity">
               导出实体数据
+            </el-button>
+            <el-button type="primary" @click="handleOpenModelManage">
+              模型管理
             </el-button>
           </template>
           <template #status="{ row }">
@@ -194,12 +189,12 @@
       @success="handleEntitySaveSuccess"
     />
 
-    <!-- 模板/模型表单弹窗（复用模板管理逻辑） -->
-    <TemplateModelForm 
-      ref="templateFormRef" 
+    <!-- 模型管理抽屉 -->
+    <ModelManageDrawer
+      ref="modelManageDrawerRef"
       :current-business-type="currentBusinessType"
-      @success="loadCategoryTree" 
     />
+
   </div>
 </template>
 
@@ -218,10 +213,10 @@ import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from '@/views/equipmentManage/regionEquipment/BusinessEntityDetailDrawer.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import BatchImportEntityDialog from '@/views/equipmentManage/regionEquipment/BatchImportEntityDialog.vue'
+import ModelManageDrawer from './ModelManageDrawer.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import { treeToString } from '@/utils/tree'
 import download from '@/utils/download'
-import TemplateModelForm from '@/views/template/templateList/TemplateModelForm.vue'
 import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
@@ -239,16 +234,16 @@ const dictStore = useDictStoreWithOut()
 // 字典数据表单
 const dictDataFormRef = ref<any>(null)
 
-// 分类树
+// 分类树（用于左侧显示）
 const categoryTree = ref<any[]>([])
 const categoryTreeExpanded = ref(true)
 const categoryTreeRef = ref<any>(null) // 左侧树引用
 
+// 模板模型树（保留用于新增实体时选择模型）
+const templateModelTree = ref<any[]>([])
+
 // 分类抽屉引用
 const categoryDrawerRef = ref<any>(null)
-
-// 模板/模型表单引用（复用 TemplateModelForm 逻辑）
-const templateFormRef = ref<any>(null)
 
 // 消息提示
 const message = useMessage()
@@ -288,6 +283,8 @@ const businessEntityDrawerRef = ref<any>(null)
 const businessEntityDetailDrawerRef = ref<any>(null)
 // 批量导入实体弹窗引用
 const batchImportEntityDialogRef = ref<any>(null)
+// 模型管理抽屉引用
+const modelManageDrawerRef = ref<any>(null)
 
 // ProTable 列配置
 const entityColumns = ref<ProColumn[]>([
@@ -555,33 +552,53 @@ const normalizeTreeData = (nodes) => {
   })
 }
 
-// 加载模板/模型树（替换原分类树）
+// 加载分类树（用于左侧显示）
 const loadCategoryTree = async () => {
   try {
     // 检查业务类型是否有值
     if (!currentBusinessType.value) {
-      console.warn('业务类型未设置，无法加载模板/模型树')
+      console.warn('业务类型未设置，无法加载分类树')
       categoryTree.value = []
       return
     }
     
-    const businessCode = String(currentBusinessType.value)
-    console.log('加载模板/模型树，业务类型:', businessCode)
-    const res = await TemplateModelApi.getModelTree(businessCode)
+    const params = {
+      businessTypeCode: currentBusinessType.value
+    }
+    const res = await CategoryApi.getCategoryTree(params)
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    console.log('获取到的树数据:', treeData)
     // 规范化数据，确保 children 不会是 null
     categoryTree.value = normalizeTreeData(treeData)
-    console.log('规范化后的树数据:', categoryTree.value)
     
     // 如果数据为空，给出提示
     if (categoryTree.value.length === 0) {
-      console.warn('模板/模型树数据为空，请检查是否有模板或模型数据')
+      console.warn('分类树数据为空')
     }
   } catch (error) {
-    console.error('获取模板/模型树失败', error)
-    ElMessage.error('加载模板/模型树失败，请检查网络连接或联系管理员')
+    console.error('获取分类树失败', error)
+    ElMessage.error('加载分类树失败，请检查网络连接或联系管理员')
     categoryTree.value = []
+  }
+}
+
+// 加载模板模型树（保留用于新增实体时选择模型）
+const loadTemplateModelTree = async () => {
+  try {
+    // 检查业务类型是否有值
+    if (!currentBusinessType.value) {
+      console.warn('业务类型未设置，无法加载模板模型树')
+      templateModelTree.value = []
+      return
+    }
+    
+    const businessCode = String(currentBusinessType.value)
+    const res = await TemplateModelApi.getModelTree(businessCode)
+    const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    // 规范化数据，确保 children 不会是 null
+    templateModelTree.value = normalizeTreeData(treeData)
+  } catch (error) {
+    console.error('获取模板模型树失败', error)
+    templateModelTree.value = []
   }
 }
 
@@ -779,16 +796,12 @@ const handleCategoryRefresh = async () => {
 
 // 分类节点点击
 const handleCategoryNodeClick = (data: any, node?: any) => {
-  // 如果是模板节点，不处理点击
-  if (data.isTemplate) {
-    return
-  }
-  // 如果是模型节点（非模板），查询该模型下的实体
-  selectedModelId.value = data.id
-  selectedCategoryId.value = null
-  selectedCategoryName.value = ''
-  // 调用接口查询该模型下的实体
-  loadEntityList(data.id)
+  // 分类节点点击，暂不处理实体查询（实体查询需要通过模型）
+  selectedCategoryId.value = data.id
+  selectedCategoryName.value = data.name
+  selectedModelId.value = null
+  // 清空实体列表，因为分类节点不直接关联实体
+  entityList.value = []
 }
 
 // 创建实体
@@ -926,6 +939,13 @@ const handleBatchExportEntity = async () => {
   }
 }
 
+// 打开模型管理抽屉
+const handleOpenModelManage = () => {
+  if (modelManageDrawerRef.value) {
+    modelManageDrawerRef.value.open(currentBusinessType.value)
+  }
+}
+
 
 // 从树数据中查找节点
 const findNodeById = (nodes, id) => {
@@ -941,74 +961,6 @@ const findNodeById = (nodes, id) => {
   return null
 }
 
-// 递归查找第一个模型节点（isTemplate === false）
-const findFirstModelNode = (nodes: any[]): any => {
-  for (const node of nodes) {
-    // 如果是模型节点（非模板），直接返回
-    if (!node.isTemplate) {
-      return node
-    }
-    // 如果有子节点，递归查找
-    if (node.children && Array.isArray(node.children) && node.children.length > 0) {
-      const found = findFirstModelNode(node.children)
-      if (found) return found
-    }
-  }
-  return null
-}
-
-// ================= 模板/模型树节点操作（复用 TemplateModelForm 逻辑） =================
-
-// 新增模板（顶部按钮）
-const handleAddTemplate = () => {
-  if (!templateFormRef.value) return
-  const businessTypeCode = String(currentBusinessType.value)
-  templateFormRef.value.open('create', undefined, businessTypeCode, true)
-}
-
-// 新增：如果是模板节点，则创建子模型；否则创建一个新的模型（当前业务类型）
-const handleTemplateTreeAdd = (data) => {
-  if (!templateFormRef.value || !data) return
-
-  if (data.isTemplate) {
-    // 基于模板创建子模型
-    templateFormRef.value.open('createChild', data.id)
-  } else {
-    // 创建普通模型，业务类型用当前固定业务类型
-    const businessTypeCode = String(currentBusinessType.value)
-    templateFormRef.value.open('create', undefined, businessTypeCode, false)
-  }
-}
-
-// 编辑模板/模型
-const handleTemplateTreeEdit = (data) => {
-  if (!templateFormRef.value || !data?.id) return
-  templateFormRef.value.open('update', data.id)
-}
-
-// 删除模板/模型
-const handleTemplateTreeDelete = async (data) => {
-  if (!data?.id) return
-  try {
-    await ElMessageBox.confirm(
-      `确定要删除${data.isTemplate ? '模板' : '模型'} "${data.name}" 吗？`,
-      '提示',
-      {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }
-    )
-    await TemplateModelApi.deleteModel(data.id)
-    ElMessage.success('删除成功')
-    await loadCategoryTree()
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('删除失败:', error)
-      ElMessage.error('删除失败')
-    }
-  }
-}
 
 
 // 初始化
@@ -1022,25 +974,12 @@ onMounted(async () => {
   
   console.log('初始化，业务类型:', currentBusinessType.value)
   
-  // 先加载模型列表（如果是按分类视图需要用到），再加载分类树
-  await loadModelList()
-  await loadCategoryTree()
-  
-  // 自动选中第一个模型节点
-  await nextTick()
-  const firstModelNode = findFirstModelNode(categoryTree.value)
-  if (firstModelNode) {
-    handleCategoryNodeClick(firstModelNode)
-    // 设置树节点的选中状态
-    await nextTick()
-    if (categoryTreeRef.value) {
-      categoryTreeRef.value.setCurrentKey(firstModelNode.id)
-    }
-  } else {
-    console.warn('未找到模型节点，树可能为空')
-  }
-  
-  // 事件监听器已直接在模板中绑定，无需通过 DOM 查询
+  // 同时加载分类树和模板模型树（模板模型树保留用于新增实体时选择模型）
+  await Promise.all([
+    loadModelList(),
+    loadCategoryTree(),
+    loadTemplateModelTree()
+  ])
 })
 
 // 新增业务类型
@@ -1056,9 +995,9 @@ const handleBusinessTypeCreated = async () => {
   await dictStore.resetDict()
   // 重新加载业务类型下拉数据
   await loadBusinessTypes()
-  // 根据当前选中的业务类型刷新分类树、模型列表和实体列表
+  // 根据当前选中的业务类型刷新分类树、模板模型树、模型列表和实体列表
   if (currentBusinessType.value) {
-    await Promise.all([loadCategoryTree(), loadModelList(), loadEntityList()])
+    await Promise.all([loadCategoryTree(), loadTemplateModelTree(), loadModelList(), loadEntityList()])
   }
 }
 
