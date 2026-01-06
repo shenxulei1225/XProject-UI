@@ -11,9 +11,9 @@
       <div class="model-tree-section">
         <div class="section-header">
           <h3 class="section-title">模板模型树</h3>
-          <el-button type="primary" size="small" @click="handleRefreshTree">
-            <el-icon><Refresh /></el-icon>
-            刷新
+          <el-button type="primary" size="small" @click="handleCreateTemplate">
+            <el-icon><Plus /></el-icon>
+            新增模板
           </el-button>
         </div>
         <div class="tree-container">
@@ -24,6 +24,7 @@
             :props="{ children: 'children', label: 'name' }"
             :default-expand-all="true"
             :highlight-current="true"
+            :expand-on-click-node="false"
             node-key="id"
             @node-click="handleTreeNodeClick"
           >
@@ -87,7 +88,7 @@
           <div class="template-model-content">
             <!-- 上：基础信息表单 -->
             <div class="template-model-form">
-              <div class="section-title">基础信息</div>
+              <div class="section-title">{{ formSectionTitle }}</div>
               <el-form
                 ref="formRef"
                
@@ -618,11 +619,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Document, Box, Plus, Edit, Delete, Search, Close } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Close } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
 import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
-import FieldDialog from '@/views/equipmentManage/regionManage/FieldDialog.vue'
+import FieldDialog from './FieldDialog.vue'
 import draggable from 'vuedraggable'
 import { useMessage } from '@/hooks/web/useMessage'
 
@@ -672,14 +673,17 @@ const isBindingDragOver = ref(false)
 const boundFieldsFormData = ref<Record<string, any>>({})
 
 // 表单标题
-const formTitle = computed(() => {
-  if (formType.value === 'createChild') {
-    return '创建子模型'
-  } else if (formType.value === 'update') {
-    return '编辑模型/模板'
-  } else {
-    return '新增模板/模型'
+const formSectionTitle = computed(() => {
+  const isEdit = formType.value === 'update'
+  const isCreate = formType.value === 'create' || formType.value === 'createChild'
+  const isTemplate = mustBeTemplate.value || (formData.value as any)?.isTemplate === true
+  
+  if (isEdit) {
+    return isTemplate ? '编辑模板信息' : '编辑模型信息'
+  } else if (isCreate) {
+    return isTemplate ? '新增模板信息' : '新增模型信息'
   }
+  return '基础信息'
 })
 
 // 字段搜索结果
@@ -707,13 +711,13 @@ const filteredFields = computed(() => {
 const getEnumOptions = (field: any) => {
   if (field.type !== 'ENUM') return []
 
-  if (field.enumOptions && Array.isArray(field.enumOptions)) {
-    return field.enumOptions
+  if (field.options && Array.isArray(field.options)) {
+    return field.options
   }
 
-  if (typeof field.enumOptions === 'string') {
+  if (typeof field.options === 'string') {
     try {
-      return JSON.parse(field.enumOptions)
+      return JSON.parse(field.options)
     } catch (e) {
       console.error('解析枚举选项失败', e)
     }
@@ -1072,10 +1076,14 @@ const loadModelTree = async () => {
   }
 }
 
-// 刷新树
-const handleRefreshTree = async () => {
-  await loadModelTree()
-  message.success('刷新成功')
+// 新增模板
+const handleCreateTemplate = () => {
+  handleResetForm()
+  mustBeTemplate.value = true
+  formData.value = {
+    ...formData.value,
+    isTemplate: true
+  } as ModelCreateReqVO
 }
 
 // 树节点点击
@@ -1083,7 +1091,7 @@ const handleTreeNodeClick = async (data: any) => {
   selectedNode.value = data
   formLoading.value = true
   // 添加1秒loading效果
-  await new Promise(resolve => setTimeout(resolve, 1000))
+  await new Promise(resolve => setTimeout(resolve, 700))
   await loadModelForEdit(data.id)
 }
 
@@ -1102,8 +1110,9 @@ const loadModelForEdit = async (id: number) => {
         status: model.status,
         categoryId: model.categoryId,
         nameFieldCode: model.nameFieldCode || '',
-        businessTypeCode: model.businessTypeCode
-      } as ModelUpdateReqVO
+        businessTypeCode: model.businessTypeCode,
+        isTemplate: model.isTemplate || selectedNode.value?.isTemplate || false
+      } as ModelUpdateReqVO & { isTemplate?: boolean }
     }
     
     try {
@@ -1289,12 +1298,13 @@ const handleResetForm = () => {
   formType.value = 'create'
   selectedNode.value = null
   parentTemplateName.value = ''
+  mustBeTemplate.value = true
   formData.value = {
     name: '',
     businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : '',
     description: '',
     status: 1,
-    isTemplate: false,
+    isTemplate: true,
     categoryId: undefined,
     nameFieldCode: ''
   }
@@ -1314,13 +1324,24 @@ const bindFieldsToModel = async (modelId: number) => {
         ? (field.defaultValue ?? null)
         : (boundFieldsFormData.value[prop] ?? field.defaultValue ?? null)
 
-      return {
+      const fieldType = getBoundFieldType(field)
+      const assignment: any = {
         fieldId: fieldId,
         required: field.required || false,
         defaultValue: defaultValue,
         sort: field.sort || 0,
         isInherited: field.isInherited || false
       }
+
+      // 如果是枚举类型，将枚举选项添加到options参数中（需要序列化为JSON字符串）
+      if (fieldType === 'ENUM') {
+        const enumOptions = getBoundEnumOptions(field)
+        if (enumOptions && enumOptions.length > 0) {
+          assignment.options = JSON.stringify(enumOptions)
+        }
+      }
+
+      return assignment
     })
 
     await assignFieldsToModel({
@@ -1503,7 +1524,7 @@ defineExpose({ open })
       display: flex;
       align-items: center;
       gap: 4px;
-      opacity: 0;
+      opacity: 1;
       transition: opacity 0.2s ease;
       flex-shrink: 0;
       margin-left: 8px;
@@ -1512,10 +1533,6 @@ defineExpose({ open })
         padding: 4px;
       }
     }
-  }
-  
-  &:hover .tree-node-content .tree-node-actions {
-    opacity: 1;
   }
 }
 
@@ -1571,13 +1588,15 @@ defineExpose({ open })
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .field-binding-content {
   flex: 1;
   display: flex;
   gap: 16px;
-  min-height: 260px;
+  min-height: 0;
   min-width: 0;
   overflow: hidden;
 }
@@ -1592,7 +1611,7 @@ defineExpose({ open })
   padding: 12px;
   transition: all 0.2s ease;
   overflow-y: auto;
-  max-height: 60vh;
+  min-height: 0;
 }
 
 .field-binding-left.is-drag-over {
@@ -1778,7 +1797,8 @@ defineExpose({ open })
 
   :deep(.el-card__body) {
     flex: 1;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -1823,8 +1843,7 @@ defineExpose({ open })
 
 .field-pool-container {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
   padding: 4px;
   min-height: 0;
 
