@@ -722,12 +722,14 @@ export interface AlarmTrendRespVO {
 
 // ======================= 告警分布查询请求 VO =======================
 export interface AlarmDistributionReqVO {
-  /** 统计维度：TYPE/LEVEL/LOCATION/STATUS */
-  dimension: string
+  /** 分布类型：TYPE/LEVEL/LOCATION/STATUS */
+  distributionType: string
   /** 开始日期 */
   startDate?: string
   /** 结束日期 */
   endDate?: string
+  /** 告警分类ID */
+  alarmCategoryId?: number
 }
 
 // ======================= 告警分布响应 VO =======================
@@ -784,4 +786,20 @@ export interface TodayAlarmStatisticsVO {
   todayNewCount: number
   /** 今日处理数量 */
   todayHandledCount: number
+}
+
+// ======================= 监测字段响应 VO =======================
+export interface MonitorFieldRespVO {
+  /** 字段编码 */
+  fieldCode: string
+  /** 字段名称 */
+  fieldName: string
+  /** 单位符号 */
+  unit?: string
+  /** 单位名称 */
+  unitName?: string
+  /** 数据类型 */
+  dataType?: string
+  /** 字段分组 */
+  groupName?: string
 }

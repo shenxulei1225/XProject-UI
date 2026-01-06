@@ -6,7 +6,28 @@
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="监测字段">
-              <el-input v-model="thresholdForm.field" placeholder="如：waterLevel" :disabled="disabled" />
+              <el-select
+                v-model="thresholdForm.field"
+                placeholder="请选择监测字段"
+                style="width: 100%"
+                :disabled="disabled"
+                :loading="fieldsLoading"
+                filterable
+                @change="handleFieldChange"
+              >
+                <el-option-group
+                  v-for="group in groupedFields"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <el-option
+                    v-for="field in group.options"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-option-group>
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
@@ -36,12 +57,12 @@
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="单位">
-              <el-input v-model="thresholdForm.unit" placeholder="如：cm、℃" :disabled="disabled" />
+              <el-input v-model="thresholdForm.unit" placeholder="自动填充" :disabled="true" />
             </el-form-item>
           </el-col>
           <el-col :span="16">
             <el-form-item label="描述">
-              <el-input v-model="thresholdForm.description" placeholder="条件描述" :disabled="disabled" />
+              <el-input v-model="thresholdForm.description" placeholder="条件描述（可选）" :disabled="disabled" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -54,18 +75,39 @@
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="监测字段">
-              <el-input v-model="rateForm.field" placeholder="如：temperature" :disabled="disabled" />
+              <el-select
+                v-model="rateForm.field"
+                placeholder="请选择监测字段"
+                style="width: 100%"
+                :disabled="disabled"
+                :loading="fieldsLoading"
+                filterable
+                @change="handleRateFieldChange"
+              >
+                <el-option-group
+                  v-for="group in groupedFields"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <el-option
+                    v-for="field in group.options"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-option-group>
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item label="时间窗口">
-              <el-input-number
-                v-model="rateForm.timeWindow"
-                :min="1"
-                placeholder="秒"
-                style="width: 100%"
-                :disabled="disabled"
-              />
+              <el-select v-model="rateForm.timeWindow" placeholder="请选择" style="width: 100%" :disabled="disabled">
+                <el-option label="1分钟" :value="60" />
+                <el-option label="5分钟" :value="300" />
+                <el-option label="10分钟" :value="600" />
+                <el-option label="30分钟" :value="1800" />
+                <el-option label="1小时" :value="3600" />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
@@ -92,7 +134,7 @@
           </el-col>
           <el-col :span="8">
             <el-form-item label="单位">
-              <el-input v-model="rateForm.unit" placeholder="如：%/s" :disabled="disabled" />
+              <el-input v-model="rateForm.unit" placeholder="自动填充" :disabled="true" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -105,46 +147,83 @@
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="监测字段">
-              <el-input v-model="patternForm.field" placeholder="如：status" :disabled="disabled" />
+              <el-select
+                v-model="patternForm.field"
+                placeholder="请选择监测字段"
+                style="width: 100%"
+                :disabled="disabled"
+                :loading="fieldsLoading"
+                filterable
+              >
+                <el-option-group
+                  v-for="group in groupedFields"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <el-option
+                    v-for="field in group.options"
+                    :key="field.fieldCode"
+                    :label="`${field.fieldName} (${field.fieldCode})`"
+                    :value="field.fieldCode"
+                  />
+                </el-option-group>
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item label="模式类型">
-              <el-select v-model="patternForm.patternType" placeholder="请选择" style="width: 100%" :disabled="disabled">
-                <el-option label="连续相同值" value="CONSECUTIVE_SAME" />
-                <el-option label="周期性波动" value="PERIODIC_FLUCTUATION" />
-                <el-option label="突变检测" value="SUDDEN_CHANGE" />
-                <el-option label="趋势检测" value="TREND" />
+              <el-select v-model="patternForm.patternType" placeholder="请选择检测算法" style="width: 100%" :disabled="disabled">
+                <el-option label="连续相同值（传感器故障检测）" value="CONSECUTIVE_SAME">
+                  <div class="pattern-option">
+                    <span class="pattern-name">连续相同值</span>
+                    <span class="pattern-desc">检测传感器卡死或故障</span>
+                  </div>
+                </el-option>
+                <el-option label="突变检测（3σ原则）" value="SUDDEN_CHANGE">
+                  <div class="pattern-option">
+                    <span class="pattern-name">突变检测</span>
+                    <span class="pattern-desc">基于3σ原则检测异常突变</span>
+                  </div>
+                </el-option>
+                <el-option label="趋势检测（线性回归）" value="TREND">
+                  <div class="pattern-option">
+                    <span class="pattern-name">趋势检测</span>
+                    <span class="pattern-desc">基于线性回归检测上升/下降趋势</span>
+                  </div>
+                </el-option>
+                <el-option label="周期性波动（FFT分析）" value="PERIODIC_FLUCTUATION">
+                  <div class="pattern-option">
+                    <span class="pattern-name">周期性波动</span>
+                    <span class="pattern-desc">检测数据的周期性异常波动</span>
+                  </div>
+                </el-option>
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item label="检测次数">
-              <el-input-number
-                v-model="patternForm.count"
-                :min="1"
-                placeholder="次数"
-                style="width: 100%"
-                :disabled="disabled"
-              />
+              <el-select v-model="patternForm.count" placeholder="请选择" style="width: 100%" :disabled="disabled">
+                <el-option label="3次" :value="3" />
+                <el-option label="5次" :value="5" />
+                <el-option label="10次" :value="10" />
+              </el-select>
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="时间窗口">
-              <el-input-number
-                v-model="patternForm.timeWindow"
-                :min="1"
-                placeholder="秒"
-                style="width: 100%"
-                :disabled="disabled"
-              />
+              <el-select v-model="patternForm.timeWindow" placeholder="请选择" style="width: 100%" :disabled="disabled">
+                <el-option label="5分钟" :value="300" />
+                <el-option label="10分钟" :value="600" />
+                <el-option label="30分钟" :value="1800" />
+                <el-option label="1小时" :value="3600" />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="16">
             <el-form-item label="描述">
-              <el-input v-model="patternForm.description" placeholder="模式描述" :disabled="disabled" />
+              <el-input v-model="patternForm.description" placeholder="模式描述（可选）" :disabled="disabled" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -172,7 +251,21 @@
         >
           <el-form :model="condition" label-width="70px" size="small" inline>
             <el-form-item label="字段">
-              <el-input v-model="condition.field" placeholder="字段名" style="width: 120px" :disabled="disabled" />
+              <el-select
+                v-model="condition.field"
+                placeholder="选择字段"
+                style="width: 140px"
+                :disabled="disabled"
+                :loading="fieldsLoading"
+                filterable
+              >
+                <el-option
+                  v-for="field in monitorFields"
+                  :key="field.fieldCode"
+                  :label="field.fieldName"
+                  :value="field.fieldCode"
+                />
+              </el-select>
             </el-form-item>
             <el-form-item label="运算符">
               <el-select v-model="condition.operator" placeholder="选择" style="width: 100px" :disabled="disabled">
@@ -200,36 +293,14 @@
         </div>
       </div>
     </div>
-
-    <!-- JSON 预览 -->
-    <div class="json-preview">
-      <div class="preview-header">
-        <span>JSON 表达式预览</span>
-        <el-button link type="primary" size="small" @click="toggleJsonEdit">
-          {{ jsonEditMode ? '切换到可视化编辑' : '切换到 JSON 编辑' }}
-        </el-button>
-      </div>
-      <div v-if="jsonEditMode" class="json-edit">
-        <el-input
-          v-model="jsonValue"
-          type="textarea"
-          :rows="4"
-          placeholder="请输入 JSON 格式的条件表达式"
-          :disabled="disabled"
-          @blur="handleJsonBlur"
-        />
-      </div>
-      <div v-else class="json-display">
-        <pre>{{ formattedJson }}</pre>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { getMonitorFieldList } from '@/api/alarm/rule'
+import type { MonitorFieldRespVO } from '@/api/alarm/types'
 
 defineOptions({ name: 'ConditionExpressionEditor' })
 
@@ -237,14 +308,51 @@ const props = defineProps<{
   modelValue: string
   ruleType: string
   disabled?: boolean
+  deviceType?: string
 }>()
 
 const emit = defineEmits(['update:modelValue'])
 
 // ======================= 状态定义 =======================
 
-const jsonEditMode = ref(false)
-const jsonValue = ref('')
+// 监测字段数据
+const monitorFields = ref<MonitorFieldRespVO[]>([])
+const fieldsLoading = ref(false)
+
+// 字段单位映射（从 API 数据构建）
+const fieldUnitMap = computed(() => {
+  const map: Record<string, string> = {}
+  monitorFields.value.forEach(field => {
+    if (field.unit) {
+      map[field.fieldCode] = field.unit
+    }
+  })
+  return map
+})
+
+// 变化率单位映射
+const rateUnitMap = computed(() => {
+  const map: Record<string, string> = {}
+  monitorFields.value.forEach(field => {
+    if (field.unit) {
+      map[field.fieldCode] = `${field.unit}/min`
+    }
+  })
+  return map
+})
+
+// 按分组组织字段
+const groupedFields = computed(() => {
+  const groups: Record<string, MonitorFieldRespVO[]> = {}
+  monitorFields.value.forEach(field => {
+    const groupName = field.groupName || '其他'
+    if (!groups[groupName]) {
+      groups[groupName] = []
+    }
+    groups[groupName].push(field)
+  })
+  return Object.entries(groups).map(([label, options]) => ({ label, options }))
+})
 
 // 阈值告警表单
 const thresholdForm = reactive({
@@ -283,16 +391,47 @@ const combinationForm = reactive({
 
 // ======================= 计算属性 =======================
 
-const formattedJson = computed(() => {
-  try {
-    const json = generateJson()
-    return JSON.stringify(json, null, 2)
-  } catch {
-    return '{}'
-  }
-})
+// （已移除 JSON 相关计算属性）
 
 // ======================= 方法定义 =======================
+
+/** 加载监测字段列表 */
+const loadMonitorFields = async () => {
+  fieldsLoading.value = true
+  try {
+    const res = await getMonitorFieldList()
+    // 如果 API 返回空数组或 null，使用默认字段
+    if (res && res.length > 0) {
+      monitorFields.value = res
+    } else {
+      console.warn('API 返回空数据，使用默认监测字段')
+      monitorFields.value = getDefaultFields()
+    }
+  } catch (error) {
+    console.error('加载监测字段失败，使用默认字段:', error)
+    // 加载失败时使用默认字段
+    monitorFields.value = getDefaultFields()
+  } finally {
+    fieldsLoading.value = false
+  }
+}
+
+/** 获取默认字段（API 不可用时的备选） */
+const getDefaultFields = (): MonitorFieldRespVO[] => {
+  return [
+    { fieldCode: 'waterLevel', fieldName: '水位', unit: 'cm', unitName: '厘米', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'temperature', fieldName: '温度', unit: '℃', unitName: '摄氏度', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'humidity', fieldName: '湿度', unit: '%', unitName: '百分比', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'pressure', fieldName: '压力', unit: 'kPa', unitName: '千帕', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'flowRate', fieldName: '流量', unit: 'm³/h', unitName: '立方米/小时', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'voltage', fieldName: '电压', unit: 'V', unitName: '伏特', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'current', fieldName: '电流', unit: 'A', unitName: '安培', dataType: 'double', groupName: '常用字段' },
+    { fieldCode: 'pm25', fieldName: 'PM2.5', unit: 'μg/m³', unitName: '微克/立方米', dataType: 'double', groupName: '环境监测' },
+    { fieldCode: 'coLevel', fieldName: 'CO浓度', unit: 'ppm', unitName: '百万分之一', dataType: 'double', groupName: '环境监测' },
+    { fieldCode: 'smokeLevel', fieldName: '烟雾浓度', unit: '%', unitName: '百分比', dataType: 'double', groupName: '环境监测' },
+    { fieldCode: 'visibility', fieldName: '能见度', unit: 'm', unitName: '米', dataType: 'double', groupName: '环境监测' }
+  ]
+}
 
 /** 生成 JSON */
 const generateJson = () => {
@@ -390,25 +529,6 @@ const updateModelValue = () => {
   emit('update:modelValue', JSON.stringify(json))
 }
 
-/** 切换 JSON 编辑模式 */
-const toggleJsonEdit = () => {
-  if (!jsonEditMode.value) {
-    jsonValue.value = formattedJson.value
-  }
-  jsonEditMode.value = !jsonEditMode.value
-}
-
-/** 处理 JSON 编辑框失焦 */
-const handleJsonBlur = () => {
-  try {
-    const json = JSON.parse(jsonValue.value)
-    parseJson(jsonValue.value)
-    emit('update:modelValue', JSON.stringify(json))
-  } catch (error) {
-    ElMessage.error('JSON 格式不正确')
-  }
-}
-
 /** 添加组合条件 */
 const addCondition = () => {
   combinationForm.conditions.push({ field: '', operator: '>', value: 0 })
@@ -418,6 +538,26 @@ const addCondition = () => {
 const removeCondition = (index: number) => {
   combinationForm.conditions.splice(index, 1)
 }
+
+/** 处理阈值告警字段变化，自动填充单位 */
+const handleFieldChange = (field: string) => {
+  if (fieldUnitMap.value[field]) {
+    thresholdForm.unit = fieldUnitMap.value[field]
+  }
+}
+
+/** 处理变化率告警字段变化，自动填充单位 */
+const handleRateFieldChange = (field: string) => {
+  if (rateUnitMap.value[field]) {
+    rateForm.unit = rateUnitMap.value[field]
+  }
+}
+
+// ======================= 生命周期 =======================
+
+onMounted(() => {
+  loadMonitorFields()
+})
 
 // ======================= 监听器 =======================
 
@@ -436,9 +576,7 @@ watch(
 watch(
   [thresholdForm, rateForm, patternForm, combinationForm],
   () => {
-    if (!jsonEditMode.value) {
-      updateModelValue()
-    }
+    updateModelValue()
   },
   { deep: true }
 )
@@ -449,6 +587,14 @@ watch(
   () => {
     // 规则类型变化时，重新生成 JSON
     updateModelValue()
+  }
+)
+
+// 监听设备类型变化，重新加载字段
+watch(
+  () => props.deviceType,
+  () => {
+    loadMonitorFields()
   }
 )
 </script>
@@ -462,6 +608,21 @@ watch(
 .rate-editor,
 .pattern-editor {
   margin-bottom: 16px;
+}
+
+.pattern-option {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+  
+  .pattern-name {
+    font-weight: 500;
+  }
+  
+  .pattern-desc {
+    font-size: 12px;
+    color: #909399;
+  }
 }
 
 .combination-editor {
@@ -493,42 +654,6 @@ watch(
       :deep(.el-form-item) {
         margin-bottom: 0;
       }
-    }
-  }
-}
-
-.json-preview {
-  border-top: 1px dashed #dcdfe6;
-  padding-top: 12px;
-  
-  .preview-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-    font-size: 13px;
-    color: #909399;
-  }
-  
-  .json-display {
-    background-color: #f5f7fa;
-    border-radius: 4px;
-    padding: 12px;
-    
-    pre {
-      margin: 0;
-      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-      font-size: 12px;
-      color: #606266;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-  }
-  
-  .json-edit {
-    :deep(.el-textarea__inner) {
-      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-      font-size: 12px;
     }
   }
 }

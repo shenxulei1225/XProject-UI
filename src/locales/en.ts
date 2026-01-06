@@ -458,5 +458,12 @@ export default {
     btn_zoom_in: 'Zoom in',
     btn_zoom_out: 'Zoom out',
     preview: 'Preivew'
-  }
+  },
+  // GitHub links (avoid intlify warnings)
+  'github.com/YunaiV/ruoyi-vue-pro': 'github.com/YunaiV/ruoyi-vue-pro',
+  'github.com/yudaocode/yudao-ui-admin-vue3': 'github.com/yudaocode/yudao-ui-admin-vue3',
+  'github.com/yudaocode/yudao-ui-mall-uniapp': 'github.com/yudaocode/yudao-ui-mall-uniapp',
+  'github.com/YunaiV/yudao-cloud': 'github.com/YunaiV/yudao-cloud',
+  'github.com/yudaocode/yudao-ui-admin-vben': 'github.com/yudaocode/yudao-ui-admin-vben',
+  'github.com/yudaocode/yudao-ui-admin-uniapp': 'github.com/yudaocode/yudao-ui-admin-uniapp'
 }

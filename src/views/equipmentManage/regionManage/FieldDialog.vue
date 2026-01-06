@@ -95,15 +95,15 @@
         </el-select>
         
       </el-form-item>
-      <!-- 枚举值配置 -->
+      <!-- 选项配置（枚举类型等） -->
       <el-form-item
         v-if="formData.type === 'ENUM'"
-        label="枚举选项"
-        prop="enumOptions"
+        label="选项列表"
+        prop="options"
       >
         <div class="enum-options-container">
           <div
-            v-for="(option, index) in formData.enumOptions"
+            v-for="(option, index) in formData.options"
             :key="index"
             class="enum-option-item"
           >
@@ -248,7 +248,7 @@ const formData = ref({
   type: '',
   description: '',
   unit: '',
-  enumOptions: [] // 枚举选项列表
+  options: [] // 选项列表（枚举类型等使用）
 })
 
 // 预览值
@@ -322,23 +322,23 @@ const formRules = reactive({
   //   { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '字段编码必须以字母开头，只能包含字母、数字和下划线', trigger: 'blur' }
   // ],
   type: [{ required: true, message: '字段类型不能为空', trigger: 'change' }],
-  enumOptions: [
+  options: [
     {
       validator: (rule, value, callback) => {
         if (formData.value.type === 'ENUM') {
           if (!value || value.length === 0) {
-            callback(new Error('枚举类型至少需要一个选项'))
+            callback(new Error('至少需要一个选项'))
           } else {
             // 检查是否有空值
             const hasEmpty = value.some(opt => !opt.label || !opt.value)
             if (hasEmpty) {
-              callback(new Error('枚举选项的标签和值不能为空'))
+              callback(new Error('选项的标签和值不能为空'))
             } else {
               // 检查值是否重复
               const values = value.map(opt => opt.value)
               const uniqueValues = new Set(values)
               if (values.length !== uniqueValues.size) {
-                callback(new Error('枚举选项的值不能重复'))
+                callback(new Error('选项的值不能重复'))
               } else {
                 callback()
               }
@@ -353,42 +353,42 @@ const formRules = reactive({
   ]
 })
 
-// 预览用的枚举选项（从 formData.enumOptions 转换）
+// 预览用的选项（从 formData.options 转换）
 const previewEnumOptions = computed(() => {
-  if (!formData.value.enumOptions || formData.value.enumOptions.length === 0) {
+  if (!formData.value.options || formData.value.options.length === 0) {
     return [
       { label: '选项1', value: 'option1' },
       { label: '选项2', value: 'option2' }
     ]
   }
-  return formData.value.enumOptions
+  return formData.value.options
 })
 
-// 添加枚举选项
+// 添加选项
 const addEnumOption = () => {
-  if (!formData.value.enumOptions) {
-    formData.value.enumOptions = []
+  if (!formData.value.options) {
+    formData.value.options = []
   }
-  formData.value.enumOptions.push({
+  formData.value.options.push({
     label: '',
     value: ''
   })
 }
 
-// 删除枚举选项
+// 删除选项
 const removeEnumOption = (index) => {
-  if (formData.value.enumOptions && formData.value.enumOptions.length > 1) {
-    formData.value.enumOptions.splice(index, 1)
+  if (formData.value.options && formData.value.options.length > 1) {
+    formData.value.options.splice(index, 1)
   } else {
-    ElMessage.warning('至少需要保留一个枚举选项')
+    ElMessage.warning('至少需要保留一个选项')
   }
 }
 
 // 监听字段类型变化，如果是枚举类型且没有选项，则添加一个默认选项
 watch(() => formData.value.type, (newType) => {
   if (newType === 'ENUM') {
-    if (!formData.value.enumOptions || formData.value.enumOptions.length === 0) {
-      formData.value.enumOptions = [
+    if (!formData.value.options || formData.value.options.length === 0) {
+      formData.value.options = [
         { label: '', value: '' }
       ]
     }
@@ -635,15 +635,15 @@ const openForEdit = async (field) => {
     
     formData.value = {
       ...fieldData,
-      enumOptions: fieldData.enumOptions || (fieldData.type === 'ENUM' ? [{ label: '', value: '' }] : [])
+      options: fieldData.options || (fieldData.type === 'ENUM' ? [{ label: '', value: '' }] : [])
     }
     
-    // 如果枚举选项是字符串格式（JSON），需要解析
-    if (formData.value.type === 'ENUM' && typeof formData.value.enumOptions === 'string') {
+    // 如果选项是字符串格式（JSON），需要解析
+    if (formData.value.type === 'ENUM' && typeof formData.value.options === 'string') {
       try {
-        formData.value.enumOptions = JSON.parse(formData.value.enumOptions)
+        formData.value.options = JSON.parse(formData.value.options)
       } catch (e) {
-        formData.value.enumOptions = [{ label: '', value: '' }]
+        formData.value.options = [{ label: '', value: '' }]
       }
     }
     
@@ -665,7 +665,7 @@ const resetForm = () => {
     type: '',
     description: '',
     unit: '',
-    enumOptions: []
+    options: []
   }
 }
 
@@ -690,18 +690,18 @@ const handleSubmit = async () => {
   try {
     const submitData = {...formData.value}
     
-    // 如果不是枚举类型，清除枚举选项
+    // 如果不是枚举类型，清除选项
     if (submitData.type !== 'ENUM') {
-      delete submitData.enumOptions
+      delete submitData.options
     } else {
-      // 如果是枚举类型，确保枚举选项格式正确
-      if (!submitData.enumOptions || submitData.enumOptions.length === 0) {
-        ElMessage.error('枚举类型至少需要一个选项')
+      // 如果是枚举类型，确保选项格式正确
+      if (!submitData.options || submitData.options.length === 0) {
+        ElMessage.error('至少需要一个选项')
         submitLoading.value = false
         return
       }
-      // 可以将枚举选项序列化为JSON字符串存储（根据后端API要求调整）
-      // submitData.enumOptions = JSON.stringify(submitData.enumOptions)
+      // 将选项序列化为 JSON 字符串存储（后端期望 JSON 字符串格式）
+      submitData.options = JSON.stringify(submitData.options)
     }
     
     if (editingFieldId.value) {

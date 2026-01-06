@@ -249,6 +249,12 @@ export const getEntitiesByModel = (modelId: number) => {
 // 导出类型定义
 export * from './types'
 
+// 导出告警规则 API
+export * from './rule'
+
+// 导出联动规则和执行记录 API
+export * from './linkage'
+
 // 分页结果类型（框架通用类型）
 interface PageResult<T> {
   list: T[]
