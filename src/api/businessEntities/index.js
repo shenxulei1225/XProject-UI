@@ -83,8 +83,7 @@ export const exportBusinessEntity = (params) => {
 }
 
 // 获取实体树形结构
-// modelId 模型ID（必填）
 // 返回：树形结构的实体列表，包含 children 字段
-export const getBusinessEntityTree = (modelId) => {
-  return request.get({ url: '/system/architecture/entity/tree', params: { modelId } })
+export const getBusinessEntityTree = (params) => {
+  return request.get({ url: '/system/architecture/entity/tree', params })
 }

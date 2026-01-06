@@ -166,12 +166,12 @@
     </div>
 
     <!-- 业务实体创建/编辑抽屉 -->
-    <!-- <BusinessEntityDrawer
+    <BusinessEntityDrawer
       ref="businessEntityDrawerRef"
       :default-business-type-code="currentBusinessType"
       :model-list="modelList"
       @success="handleEntitySaveSuccess"
-    /> -->
+    />
 
     <!-- 业务实体详情抽屉 -->
     <!-- <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" /> -->
@@ -197,6 +197,14 @@
     <ModelManageDrawer
       ref="modelManageDrawerRef"
       :current-business-type="currentBusinessType"
+      @close="handleModelManageDrawerClose"
+    />
+
+    <!-- 选择设备类型弹窗 -->
+    <DeviceTypeSelectDialog
+      ref="deviceTypeSelectDialogRef"
+      :business-type-code="currentBusinessType"
+      @select="handleDeviceTypeSelect"
     />
 
   </div>
@@ -218,6 +226,8 @@ import { useDictStoreWithOut } from '@/store/modules/dict'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 // import BatchImportEntityDialog from '@/views/equipmentManage/regionEquipment/BatchImportEntityDialog.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
+import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
+import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import { treeToString } from '@/utils/tree'
 import download from '@/utils/download'
@@ -289,6 +299,8 @@ const businessEntityDetailDrawerRef = ref<any>(null)
 const batchImportEntityDialogRef = ref<any>(null)
 // 模型管理抽屉引用
 const modelManageDrawerRef = ref<any>(null)
+// 选择设备类型弹窗引用
+const deviceTypeSelectDialogRef = ref<any>(null)
 
 // ProTable 列配置
 const entityColumns = ref<ProColumn[]>([
@@ -621,76 +633,66 @@ const loadModelList = async () => {
   }
 }
 
-// 递归处理树形数据，为每个节点加载模型信息和字段配置
-const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
-  const processNode = async (node: any): Promise<any> => {
-    let modelName = ''
-    let fieldMap = {} // 字段ID到字段名称的映射
-    
-    if (node.modelId) {
-      try {
-        const modelRes = await BusinessModelApi.getBusinessModel(node.modelId)
-        const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
-        modelName = model.name || ''
-        
-        // 加载字段配置
-        try {
-          const fieldsRes = await BusinessModelApi.getModelFields(node.modelId)
-          const fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
-          // 创建字段ID到字段信息的映射（包含名称和单位）
-          fields.forEach((fieldConfig) => {
-            if (fieldConfig.field && fieldConfig.field.id) {
-              fieldMap[fieldConfig.field.id] = {
-                name: fieldConfig.field.name || '',
-                unit: fieldConfig.field.unit || ''
-              }
-            }
-          })
-        } catch (error) {
-          console.error(`加载实体 ${node.id} 的字段配置失败`, error)
-        }
-      } catch (error) {
-        console.error(`加载实体 ${node.id} 的模型信息失败`, error)
-      }
-    }
-    
-    // 处理当前节点
-    const enrichedNode = { ...node, modelName, fieldMap }
-    
-    // 递归处理子节点
-    if (node.children && Array.isArray(node.children) && node.children.length > 0) {
-      enrichedNode.children = await Promise.all(node.children.map(processNode))
-    }
-    
-    return enrichedNode
-  }
-  
-  return await Promise.all(tree.map(processNode))
-}
-
-// 加载实体列表（使用树形接口，保持树形结构）
+// 加载实体列表（不强制依赖 modelId，不传 modelId 也能加载数据）
 const loadEntityList = async (modelId: string | number | null = null) => {
   entityLoading.value = true
-  console.log('modelId:', modelId)
   try {
-    // 如果没有传入 modelId，无法使用树形接口，返回空列表
-    if (!modelId) {
-      entityList.value = []
-      return
+    const params: any = {
+      // 按当前业务类型加载实体列表
+      businessTypeCode: currentBusinessType.value
     }
-    
-    // 调用实体树形接口
-    const res = await BusinessEntityApi.getBusinessEntityTree(modelId)
-    const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    console.log('treeData:', treeData)
-    
-    // 递归处理树形数据，为每个节点加载模型信息和字段配置
-    const enrichedTree = await enrichEntityTree(treeData)
-    
-    // 保持树形结构，直接赋值
-    entityList.value = enrichedTree
+
+    // 传了 modelId 就作为筛选条件；不传也可以正常加载
+    if (modelId) {
+      params.modelId = modelId
+    }
+
+    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+
+    // 为每个实体补充模型名称和字段配置（与设备管理里的实现保持一致）
+    const entitiesWithModel = await Promise.all(
+      list.map(async (entity) => {
+        let modelName = ''
+        let fieldMap = {} as Record<string, { name: string; unit: string }>
+
+        if (entity.modelId) {
+          try {
+            const modelRes = await BusinessModelApi.getBusinessModel(entity.modelId)
+            const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
+            modelName = model.name || ''
+
+            try {
+              const fieldsRes = await BusinessModelApi.getModelFields(entity.modelId)
+              const fields =
+                (Array.isArray(fieldsRes) && fieldsRes) ||
+                fieldsRes?.list ||
+                fieldsRes?.records ||
+                fieldsRes?.data ||
+                []
+              fields.forEach((fieldConfig) => {
+                if (fieldConfig.field && fieldConfig.field.id) {
+                  fieldMap[fieldConfig.field.id] = {
+                    name: fieldConfig.field.name || '',
+                    unit: fieldConfig.field.unit || ''
+                  }
+                }
+              })
+            } catch (error) {
+              console.error(`加载实体 ${entity.id} 的字段配置失败`, error)
+            }
+          } catch (error) {
+            console.error(`加载实体 ${entity.id} 的模型信息失败`, error)
+          }
+        }
+
+        return { ...entity, modelName, fieldMap }
+      })
+    )
+
+    entityList.value = entitiesWithModel
   } catch (error) {
-    console.error('获取实体树失败', error)
+    console.error('获取实体列表失败', error)
     entityList.value = []
   } finally {
     entityLoading.value = false
@@ -810,8 +812,38 @@ const handleCategoryNodeClick = (data: any, node?: any) => {
 
 // 创建实体
 const handleCreateEntity = () => {
+  console.log('点击添加实体按钮')
+  if (deviceTypeSelectDialogRef.value) {
+    console.log('打开设备类型选择弹窗')
+    deviceTypeSelectDialogRef.value.open()
+  } else {
+    console.error('deviceTypeSelectDialogRef 未找到')
+  }
+}
+
+// 选择模板
+const handleDeviceTypeSelect = (type: string) => {
+  console.log('选择的设备类型:', type)
+  // 新建模型时直接打开模型管理抽屉
+  if (type === 'custom' && modelManageDrawerRef.value) {
+    modelManageDrawerRef.value.open(currentBusinessType.value)
+    return
+  }
+  // 选择已有模型时，关闭选择弹窗并打开实体抽屉加载模型字段
+  if (deviceTypeSelectDialogRef.value?.close) {
+    deviceTypeSelectDialogRef.value.close()
+  }
+  selectedModelId.value = type
   if (businessEntityDrawerRef.value) {
-    businessEntityDrawerRef.value.open(currentBusinessType.value)
+    businessEntityDrawerRef.value.open(currentBusinessType.value, undefined, type)
+  }
+}
+
+// 处理模型管理抽屉关闭事件，刷新设备类型选择弹窗的数据
+const handleModelManageDrawerClose = () => {
+  // 刷新设备类型选择弹窗的数据
+  if (deviceTypeSelectDialogRef.value && typeof deviceTypeSelectDialogRef.value.refresh === 'function') {
+    deviceTypeSelectDialogRef.value.refresh()
   }
 }
 
@@ -984,6 +1016,9 @@ onMounted(async () => {
     loadCategoryTree(),
     loadTemplateModelTree()
   ])
+
+  // 首次进入页面默认拉取实体列表（不传 modelId 也能加载）
+  await loadEntityList()
 })
 
 // 新增业务类型

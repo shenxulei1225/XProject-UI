@@ -748,19 +748,16 @@ const loadModelList = async () => {
   }
 }
 
-// 获取枚举选项
+// 获取枚举选项（后端通过 options 字段返回）
 const getEnumOptions = (field) => {
   if (field.type !== 'ENUM') return []
   
-  // 优先使用 options 字段（新字段名），兼容 enumOptions（旧字段名）
-  const optionsData = field.options || field.enumOptions
+  const optionsData = field.options
   
-  // 如果字段有选项，直接使用
-  if (optionsData && Array.isArray(optionsData)) {
+  if (Array.isArray(optionsData)) {
     return optionsData
   }
   
-  // 如果选项是字符串（JSON格式），尝试解析
   if (typeof optionsData === 'string') {
     try {
       return JSON.parse(optionsData)
@@ -769,7 +766,6 @@ const getEnumOptions = (field) => {
     }
   }
   
-  // 默认返回空数组
   return []
 }
 

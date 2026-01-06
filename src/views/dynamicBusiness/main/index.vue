@@ -228,7 +228,7 @@ const handleNext = async () => {
     await MenuApi.createMenu({
       alwaysShow: true,
       // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
-      component: "dynamicBusiness/business/index",
+      component: `dynamicBusiness/business/${formData.needClassification === 'yes' ? 'classIndex' : 'easyIndex'}`,
       componentName: `dynamicBusiness${dictValue}`,
       icon: "ep:chat-line-round",
       keepAlive: true,

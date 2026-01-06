@@ -10,7 +10,7 @@
       <!-- 左侧：模板和模型树 -->
       <div class="model-tree-section">
         <!-- 上：模板树 -->
-        <div class="template-tree-section">
+        <!-- <div class="template-tree-section">
           <div class="section-header">
             <h3 class="section-title">模板
               <span style="font-size: 12px; color: #909399; margin-left: 10px;">常用基础字段集</span>
@@ -70,7 +70,7 @@
             </el-tree>
             <el-empty v-else description="暂无模板数据" :image-size="80" />
           </div>
-        </div>
+        </div> -->
 
         <!-- 下：模型树 -->
         <div class="model-tree-section-bottom">
@@ -96,39 +96,145 @@
               @node-click="handleModelNodeClick"
             >
               <template #default="{ node, data }">
-                <div 
-                  class="tree-node-content"
-                  :draggable="true"
-                  @dragstart="handleModelDragStart(data, $event)"
-                  @dragend="handleModelDragEnd"
+                <el-popover
+                  placement="right-start"
+                  :width="420"
+                  trigger="hover"
+                  :show-after="200"
+                  :hide-after="120"
+                  :offset="8"
+                  :teleported="true"
+                  popper-class="model-preview-popper"
+                  @show="handleModelPreviewShow(data)"
+                  @hide="handleModelPreviewHide"
                 >
-                  <span class="tree-node-main">
-                    <el-tag type="info" size="small" class="model-tag">
-                      模型
-                    </el-tag>
-                    <span class="node-label">{{ node.label }}</span>
-                  </span>
-                  <div class="tree-node-actions" @click.stop>
-                    <el-button
-                      type="primary"
-                      link
-                      size="small"
-                      @click.stop="handleEditModel(data)"
-                      title="编辑"
+                  <template #reference>
+                    <div 
+                      class="tree-node-content"
+                      :draggable="true"
+                      @dragstart="handleModelDragStart(data, $event)"
+                      @dragend="handleModelDragEnd"
                     >
-                      <el-icon><Edit /></el-icon>
-                    </el-button>
-                    <el-button
-                      type="danger"
-                      link
-                      size="small"
-                      @click.stop="handleDeleteModel(data)"
-                      title="删除"
-                    >
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
+                      <span class="tree-node-main">
+                        <el-tag type="info" size="small" class="model-tag">
+                          模型
+                        </el-tag>
+                        <span class="node-label">{{ node.label }}</span>
+                      </span>
+                      <div class="tree-node-actions" @click.stop>
+                        <el-button
+                          type="primary"
+                          link
+                          size="small"
+                          @click.stop="handleEditModel(data)"
+                          title="编辑"
+                        >
+                          <el-icon><Edit /></el-icon>
+                        </el-button>
+                        <el-button
+                          type="danger"
+                          link
+                          size="small"
+                          @click.stop="handleDeleteModel(data)"
+                          title="删除"
+                        >
+                          <el-icon><Delete /></el-icon>
+                        </el-button>
+                      </div>
+                    </div>
+                  </template>
+
+                  <div
+                    class="model-preview-popover"
+                    v-if="hoverPreview.nodeId === data.id"
+                    v-loading="hoverPreview.loading"
+                    element-loading-text="加载字段中..."
+                  >
+                    <div class="preview-header">
+                      <div class="preview-title">
+                        <!-- <el-tag size="small" type="info">模型</el-tag> -->
+                         模型名-
+                        <span class="preview-name">{{ node.label }}</span>
+                      </div>
+                    </div>
+                    <el-divider />
+                    <div class="preview-body">
+                      <el-form
+                        v-if="hoverPreview.fields.length"
+                        label-width="110px"
+                        size="small"
+                        class="preview-form"
+                      >
+                        <el-form-item
+                          v-for="field in hoverPreview.fields"
+                          :key="getBoundFieldItemKey(field)"
+                          :label="field.name || field.fieldName || field.field?.name || '未命名字段'"
+                          class="preview-form-item"
+                        >
+                          <div class="preview-field-control">
+                            <el-switch
+                              v-if="getBoundFieldType(field) === 'BOOLEAN'"
+                              :model-value="field.previewValue ?? false"
+                              
+                            />
+                            <el-input-number
+                              v-else-if="['INTEGER', 'FLOAT', 'NUMBER'].includes(getBoundFieldType(field))"
+                              :model-value="field.previewValue ?? null"
+                              :controls="false"
+                              
+                              style="width: 100%;"
+                            />
+                            <el-date-picker
+                              v-else-if="getBoundFieldType(field) === 'DATE'"
+                              type="date"
+                              :model-value="field.previewValue || null"
+                              placeholder="日期"
+                              
+                              style="width: 100%;"
+                            />
+                            <el-date-picker
+                              v-else-if="getBoundFieldType(field) === 'DATETIME'"
+                              type="datetime"
+                              :model-value="field.previewValue || null"
+                              placeholder="日期时间"
+                              
+                              style="width: 100%;"
+                            />
+                            <el-select
+                              v-else-if="getBoundFieldType(field) === 'ENUM'"
+                              :model-value="field.previewValue"
+                              
+                              style="width: 100%;"
+                            >
+                              <el-option
+                                v-for="option in getBoundEnumOptions(field)"
+                                :key="option.value"
+                                :label="option.label"
+                                :value="option.value"
+                              />
+                            </el-select>
+                            <el-input
+                              v-else
+                              :model-value="field.previewValue ?? ''"
+                              
+                            />
+                            <span class="field-unit" v-if="getBoundFieldUnit(field)">
+                              {{ getBoundFieldUnit(field) }}
+                            </span>
+                          </div>
+                          <div class="field-desc" v-if="field.description">
+                            {{ field.description }}
+                          </div>
+                        </el-form-item>
+                      </el-form>
+                      <el-empty
+                        v-else
+                        description="暂无绑定字段"
+                        :image-size="80"
+                      />
+                    </div>
                   </div>
-                </div>
+                </el-popover>
               </template>
             </el-tree>
             <el-empty v-else description="暂无模型数据" :image-size="80" />
@@ -220,12 +326,12 @@
                             :key="fieldItem.id || fieldItem.field?.id"
                             :label="fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段'"
                             class="bound-field-item draggable-item"
-                            :class="{ 'is-inherited': fieldItem.isInherited }"
+                            
                           >
                             <template #label>
                               <el-checkbox
                                 v-model="fieldItem.required"
-                                :disabled="fieldItem.isInherited"
+                                
                                 class="required-checkbox">
                                 是否必填
                               </el-checkbox>
@@ -238,14 +344,14 @@
                               <el-input
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                                :disabled="fieldItem.isInherited"
+                                
                                 clearable
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -260,14 +366,14 @@
                               <el-input-number
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 :min="0"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -283,14 +389,14 @@
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 :precision="2"
                                 :min="0"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -304,12 +410,12 @@
                             <div v-else-if="getBoundFieldType(fieldItem) === 'BOOLEAN'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
                               <el-switch
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                                :disabled="fieldItem.isInherited"
+                                
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -324,15 +430,15 @@
                               <el-date-picker
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 type="date"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
                                 value-format="YYYY-MM-DD"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -347,15 +453,15 @@
                               <el-date-picker
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 type="datetime"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
                                 value-format="YYYY-MM-DD HH:mm:ss"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -371,14 +477,14 @@
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 type="textarea"
                                 :rows="3"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
                               <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag" style="margin-top: 8px;">继承字段</el-tag>
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -393,7 +499,7 @@
                             <div v-else-if="getBoundFieldType(fieldItem) === 'ENUM'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
                               <el-select
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
                                 style="flex: 1"
                                 clearable
@@ -406,9 +512,9 @@
                                 />
                               </el-select>
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -423,14 +529,14 @@
                               <el-input-number
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                                 :min="0"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -444,15 +550,15 @@
                             <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">
                               <el-input
                                 v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                                :disabled="fieldItem.isInherited"
+                                
                                 :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
                                 clearable
                                 style="flex: 1"
                               />
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag">继承字段</el-tag>
+                              
                               <el-button
-                                v-if="!fieldItem.isInherited"
+                                
                                 circle
                                 size="small"
                                 :icon="Close"
@@ -660,6 +766,7 @@
         <!-- 底部固定按钮 -->
         <div class="form-footer">
           <div class="form-actions">
+            <el-button @click="closeDrawer">关闭</el-button>
             <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
             <el-button @click="handleResetForm">重 置</el-button>
           </div>
@@ -687,6 +794,10 @@ defineOptions({ name: 'ModelManageDrawer' })
 
 const props = defineProps<{
   currentBusinessType?: string | number
+}>()
+
+const emit = defineEmits<{
+  close: []
 }>()
 
 const message = useMessage()
@@ -736,6 +847,15 @@ const boundFields = ref<any[]>([])
 const isBindingDragOver = ref(false)
 const boundFieldsFormData = ref<Record<string, any>>({})
 
+// 树节点悬浮预览
+const hoverPreview = reactive({
+  nodeId: null as number | null,
+  visible: false,
+  loading: false,
+  fields: [] as any[]
+})
+const previewFieldsCache = reactive<Record<number, any[]>>({})
+
 // 表单标题
 const formSectionTitle = computed(() => {
   const isEdit = formType.value === 'update' || formType.value === 'updateTemplate'
@@ -749,6 +869,10 @@ const formSectionTitle = computed(() => {
   }
   return '基础信息'
 })
+const closeDrawer = () => {
+  dialogVisible.value = false
+  emit('close')
+}
 
 // 字段搜索结果
 const filteredFields = computed(() => {
@@ -823,6 +947,53 @@ const getBoundFieldUnit = (fieldItem: any) => {
   }
   
   return unit
+}
+
+// 预览时的默认值
+const getPreviewFieldValue = (fieldItem: any) => {
+  const fieldType = getBoundFieldType(fieldItem)
+
+  if (fieldItem.defaultValue !== undefined && fieldItem.defaultValue !== null) {
+    return fieldItem.defaultValue
+  }
+
+  switch (fieldType) {
+    case 'BOOLEAN':
+      return false
+    case 'INTEGER':
+    case 'FLOAT':
+    case 'NUMBER':
+      return null
+    case 'DATE':
+    case 'DATETIME':
+      return null
+    case 'ENUM': {
+      const enumOptions = getBoundEnumOptions(fieldItem)
+      return enumOptions.length > 0 ? enumOptions[0].value : ''
+    }
+    default:
+      return ''
+  }
+}
+
+// 构建悬浮预览字段
+const normalizePreviewField = (item: any, index: number) => {
+  const field = item.field || item
+  const fieldConfig: any = {
+    ...field,
+    field,
+    id: field.id,
+    name: field.name || field.fieldName,
+    fieldName: field.fieldName || field.name,
+    type: field.type,
+    required: item.required || false,
+    defaultValue: item.defaultValue ?? null,
+    isInherited: item.isInherited || false,
+    sort: index + 1
+  }
+
+  fieldConfig.previewValue = getPreviewFieldValue(fieldConfig)
+  return fieldConfig
 }
 
 // 初始化字段预览值
@@ -947,18 +1118,13 @@ watch(boundFields, () => {
           boundFieldsFormData.value[prop] = ''
       }
     }
-    if (!field.isInherited) {
-      field.defaultValue = boundFieldsFormData.value[prop]
-    }
+    field.defaultValue = boundFieldsFormData.value[prop]
   })
 }, { deep: true })
 
 // 监听表单数据变化
 watch(boundFieldsFormData, () => {
   boundFields.value.forEach((field) => {
-    if (field.isInherited) {
-      return
-    }
     const prop = getBoundFieldProp(field)
     if (prop in boundFieldsFormData.value) {
       field.defaultValue = boundFieldsFormData.value[prop]
@@ -1220,10 +1386,6 @@ const handleBindingDrop = async (event: DragEvent) => {
 const handleUnbindField = (fieldId: number | string) => {
   const fieldItem = boundFields.value.find((f: any) => (f.id || f.field?.id) === fieldId)
   if (fieldItem) {
-    if (fieldItem.isInherited) {
-      ElMessage.warning('继承字段不能删除')
-      return
-    }
     const prop = getBoundFieldProp(fieldItem)
     delete boundFieldsFormData.value[prop]
   }
@@ -1452,6 +1614,39 @@ const handleModelNodeClick = async (data: any) => {
   formLoading.value = true
   await new Promise(resolve => setTimeout(resolve, 700))
   await loadModelForEdit(data.id)
+}
+
+// 模型节点悬浮预览
+const handleModelPreviewShow = async (data: any) => {
+  if (!data?.id) return
+
+  hoverPreview.nodeId = data.id
+  hoverPreview.visible = true
+
+  const cachedFields = previewFieldsCache[data.id]
+  if (cachedFields) {
+    hoverPreview.fields = cachedFields
+    hoverPreview.loading = false
+    return
+  }
+
+  hoverPreview.loading = true
+  try {
+    const fieldsRes = await getModelFields(data.id)
+    const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+    hoverPreview.fields = (fieldsList || []).map((item: any, index: number) => normalizePreviewField(item, index))
+    previewFieldsCache[data.id] = hoverPreview.fields
+  } catch (error) {
+    console.error('获取模型字段预览失败', error)
+    hoverPreview.fields = []
+    message.error('加载模型字段预览失败')
+  } finally {
+    hoverPreview.loading = false
+  }
+}
+
+const handleModelPreviewHide = () => {
+  hoverPreview.visible = false
 }
 
 // 加载模板数据用于编辑
@@ -2326,7 +2521,7 @@ defineExpose({ open })
       }
       
       &.is-inherited {
-        background-color: #f0f9ff;
+        // background-color: #f0f9ff;
         
         &:hover {
           background-color: #e6f4ff;
@@ -2481,6 +2676,41 @@ defineExpose({ open })
         margin-top: 4px;
       }
     }
+  }
+}
+
+.model-preview-popover {
+  .preview-field-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .field-unit {
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: #606266;
+  }
+}
+
+.preview-field-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  :deep(.el-input),
+  :deep(.el-input-number),
+  :deep(.el-date-editor),
+  :deep(.el-select),
+  :deep(.el-switch) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .field-unit {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 </style>
