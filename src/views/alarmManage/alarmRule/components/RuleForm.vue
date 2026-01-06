@@ -15,23 +15,14 @@
       class="rule-form"
     >
       <el-row :gutter="20">
-        <el-col :span="12">
+        <el-col :span="24">
           <el-form-item label="规则名称" prop="ruleName">
             <el-input
               v-model="formData.ruleName"
               placeholder="请输入规则名称"
               maxlength="128"
               show-word-limit
-            />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="规则编码" prop="ruleCode">
-            <el-input
-              v-model="formData.ruleCode"
-              placeholder="请输入规则编码"
-              maxlength="64"
-              :disabled="isEditMode"
+              @blur="generateRuleCode"
             />
           </el-form-item>
         </el-col>
@@ -60,8 +51,8 @@
               </el-option>
               <el-option label="异常模式" value="PATTERN">
                 <div class="option-with-desc">
-                  <span>异常模式</span>
-                  <span class="option-desc">数据符合预设的异常模式时触发</span>
+                  <span>异常模式（预警算法）</span>
+                  <span class="option-desc">使用智能算法检测数据异常模式</span>
                 </div>
               </el-option>
               <el-option label="组合条件" value="COMBINATION">
@@ -99,16 +90,20 @@
 
       <el-row :gutter="20">
         <el-col :span="24">
-          <el-form-item label="告警类型" prop="alarmTypeId">
+          <el-form-item label="告警归类" prop="alarmTypeId">
             <el-cascader
               v-model="alarmTypeIds"
               :options="alarmTypeTree"
-              :props="{ value: 'id', label: 'name', children: 'children' }"
-              placeholder="请选择告警类型"
+              :props="{ value: 'id', label: 'name', children: 'children', checkStrictly: true }"
+              placeholder="请选择告警归类（可选，用于统计分析）"
               clearable
               style="width: 100%"
               @change="handleAlarmTypeChange"
             />
+            <div class="form-tip" style="margin-top: 4px;">
+              <el-icon><InfoFilled /></el-icon>
+              告警归类用于对告警进行分类统计和查询筛选，可不选择。
+            </div>
           </el-form-item>
         </el-col>
       </el-row>
@@ -124,13 +119,28 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="优先级" prop="priority">
-            <el-input-number
+            <el-select
               v-model="formData.priority"
-              :min="0"
-              :max="100"
-              placeholder="数值越大优先级越高"
+              placeholder="请选择优先级"
               style="width: 100%"
-            />
+            >
+              <el-option label="紧急" :value="100">
+                <el-tag type="danger" size="small">紧急</el-tag>
+                <span style="margin-left: 8px; color: #909399;">最高优先处理</span>
+              </el-option>
+              <el-option label="高" :value="75">
+                <el-tag type="warning" size="small">高</el-tag>
+                <span style="margin-left: 8px; color: #909399;">优先处理</span>
+              </el-option>
+              <el-option label="中" :value="50">
+                <el-tag type="primary" size="small">中</el-tag>
+                <span style="margin-left: 8px; color: #909399;">正常处理</span>
+              </el-option>
+              <el-option label="低" :value="25">
+                <el-tag type="info" size="small">低</el-tag>
+                <span style="margin-left: 8px; color: #909399;">延后处理</span>
+              </el-option>
+            </el-select>
           </el-form-item>
         </el-col>
       </el-row>
@@ -146,15 +156,63 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="告警内容模板" prop="alarmContentTemplate">
-        <el-input
-          v-model="formData.alarmContentTemplate"
-          type="textarea"
-          :rows="3"
-          placeholder="请输入告警内容模板，支持变量：${value}（当前值）、${threshold}（阈值）、${deviceName}（设备名称）"
-        />
-        <div class="form-tip">
-          支持变量：<code>${value}</code>（当前值）、<code>${threshold}</code>（阈值）、<code>${deviceName}</code>（设备名称）、<code>${locationName}</code>（位置名称）
+      <!-- 告警内容配置 - 用户友好的方式 -->
+      <el-form-item label="告警内容" class="alarm-content-item">
+        <!-- 告警内容预览卡片 -->
+        <div class="alarm-content-preview-card">
+          <div class="preview-header">
+            <el-icon><View /></el-icon>
+            <span>告警内容预览</span>
+          </div>
+          <div class="preview-body">
+            <div class="preview-line">
+              <span class="preview-label-inline">设备：</span>
+              <el-tag size="small" type="info">设备名称</el-tag>
+            </div>
+            <div class="preview-line">
+              <span class="preview-label-inline">位置：</span>
+              <el-tag size="small" type="info">设备位置</el-tag>
+            </div>
+            <div class="preview-line" v-if="formData.ruleType === 'THRESHOLD'">
+              <span class="preview-label-inline">触发条件：</span>
+              <span class="preview-text">{{ thresholdPreviewText }}</span>
+            </div>
+            <div class="preview-line" v-else-if="formData.ruleType === 'RATE'">
+              <span class="preview-label-inline">触发条件：</span>
+              <span class="preview-text">{{ ratePreviewText }}</span>
+            </div>
+            <div class="preview-line" v-else-if="formData.ruleType === 'PATTERN'">
+              <span class="preview-label-inline">触发条件：</span>
+              <span class="preview-text">{{ patternPreviewText }}</span>
+            </div>
+            <div class="preview-line" v-else>
+              <span class="preview-label-inline">触发条件：</span>
+              <span class="preview-text">满足组合条件</span>
+            </div>
+            <div class="preview-line" v-if="customMessage">
+              <span class="preview-label-inline">补充说明：</span>
+              <span class="preview-text custom-message">{{ customMessage }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 用户补充说明输入 -->
+        <div class="custom-message-section">
+          <div class="section-label">
+            <span>补充说明</span>
+            <span class="optional-tag">（可选）</span>
+          </div>
+          <el-input
+            v-model="customMessage"
+            placeholder="例如：请立即检查设备、需要现场确认、联系维护人员等"
+            maxlength="100"
+            show-word-limit
+            :disabled="isViewMode"
+          />
+          <div class="form-tip">
+            <el-icon><InfoFilled /></el-icon>
+            系统会自动生成包含设备名称、位置、触发值等信息的告警内容。您只需添加额外的处理建议或说明。
+          </div>
         </div>
       </el-form-item>
 
@@ -196,6 +254,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { View, InfoFilled } from '@element-plus/icons-vue'
 import * as AlarmApi from '@/api/alarm'
 import type { AlarmRuleRespVO, AlarmRuleCreateReqVO } from '@/api/alarm/types'
 import ConditionExpressionEditor from './ConditionExpressionEditor.vue'
@@ -211,6 +270,7 @@ const submitLoading = ref(false)
 const mode = ref<'create' | 'edit' | 'view'>('create')
 const alarmTypeTree = ref<any[]>([])
 const alarmTypeIds = ref<number[]>([])
+const customMessage = ref('') // 用户补充说明
 
 // 表单数据
 const formData = reactive<AlarmRuleCreateReqVO & { id?: number }>({
@@ -235,17 +295,10 @@ const formRules = {
     { required: true, message: '请输入规则名称', trigger: 'blur' },
     { max: 128, message: '规则名称长度不能超过128个字符', trigger: 'blur' }
   ],
-  ruleCode: [
-    { required: true, message: '请输入规则编码', trigger: 'blur' },
-    { max: 64, message: '规则编码长度不能超过64个字符', trigger: 'blur' },
-    { pattern: /^[A-Z0-9_-]+$/, message: '规则编码只能包含大写字母、数字、下划线和横线', trigger: 'blur' }
-  ],
   ruleType: [
     { required: true, message: '请选择规则类型', trigger: 'change' }
   ],
-  alarmTypeId: [
-    { required: true, message: '请选择告警类型', trigger: 'change' }
-  ],
+  // alarmTypeId 改为可选，用于统计分析
   alarmLevel: [
     { required: true, message: '请选择告警级别', trigger: 'change' }
   ],
@@ -271,7 +324,133 @@ const dialogTitle = computed(() => {
 const isViewMode = computed(() => mode.value === 'view')
 const isEditMode = computed(() => mode.value === 'edit')
 
+// 解析条件表达式获取预览文本
+const parsedCondition = computed(() => {
+  try {
+    if (!formData.conditionExpression) return null
+    return JSON.parse(formData.conditionExpression)
+  } catch {
+    return null
+  }
+})
+
+// 阈值告警预览文本
+const thresholdPreviewText = computed(() => {
+  const condition = parsedCondition.value
+  if (!condition) return '当前值超过阈值'
+  
+  const field = condition.field || '监测值'
+  const operator = condition.operator || '>'
+  const value = condition.value ?? '阈值'
+  
+  const operatorMap: Record<string, string> = {
+    '>': '大于',
+    '>=': '大于等于',
+    '<': '小于',
+    '<=': '小于等于',
+    '==': '等于',
+    '!=': '不等于'
+  }
+  
+  return `${field} ${operatorMap[operator] || operator} ${value}`
+})
+
+// 变化率告警预览文本
+const ratePreviewText = computed(() => {
+  const condition = parsedCondition.value
+  if (!condition) return '数据变化率异常'
+  
+  const field = condition.field || '监测值'
+  const threshold = condition.rateThreshold ?? condition.value ?? '阈值'
+  const window = condition.timeWindow || 60
+  
+  return `${field} 在 ${window} 秒内变化率超过 ${threshold}%`
+})
+
+// 异常模式预览文本
+const patternPreviewText = computed(() => {
+  const condition = parsedCondition.value
+  if (!condition) return '检测到异常模式'
+  
+  const patternType = condition.patternType || 'CONSECUTIVE_SAME'
+  const patternMap: Record<string, string> = {
+    'CONSECUTIVE_SAME': '连续相同值（传感器故障）',
+    'SUDDEN_CHANGE': '数据突变',
+    'TREND': '持续上升/下降趋势',
+    'PERIODIC_FLUCTUATION': '周期性波动异常'
+  }
+  
+  return patternMap[patternType] || '检测到异常模式'
+})
+
+// ======================= 监听器 =======================
+
+// 监听 customMessage 变化，自动生成模板
+watch(customMessage, (newVal) => {
+  generateAlarmContentTemplate()
+})
+
+// 监听规则类型变化，重新生成模板
+watch(() => formData.ruleType, () => {
+  generateAlarmContentTemplate()
+})
+
+// 监听条件表达式变化，重新生成模板
+watch(() => formData.conditionExpression, () => {
+  generateAlarmContentTemplate()
+})
+
 // ======================= 方法定义 =======================
+
+/** 生成告警内容模板 */
+const generateAlarmContentTemplate = () => {
+  // 基础模板（系统自动生成部分）
+  let template = '【${alarmLevel}】${deviceName}（${locationName}）'
+  
+  // 根据规则类型添加触发条件描述
+  switch (formData.ruleType) {
+    case 'THRESHOLD':
+      template += '：${fieldName}当前值 ${triggerValue}，${operator} 阈值 ${thresholdValue}'
+      break
+    case 'RATE':
+      template += '：${fieldName}变化率异常，当前变化率 ${rateValue}%'
+      break
+    case 'PATTERN':
+      template += '：检测到${patternDescription}'
+      break
+    case 'COMBINATION':
+      template += '：满足组合告警条件'
+      break
+    default:
+      template += '：触发告警条件'
+  }
+  
+  // 添加用户补充说明
+  if (customMessage.value && customMessage.value.trim()) {
+    template += `。${customMessage.value.trim()}`
+  }
+  
+  formData.alarmContentTemplate = template
+}
+
+/** 从模板中提取用户补充说明 */
+const extractCustomMessage = (template: string): string => {
+  if (!template) return ''
+  
+  // 查找最后一个句号后的内容作为用户补充说明
+  // 模板格式：【级别】设备（位置）：条件描述。用户补充说明
+  const lastDotIndex = template.lastIndexOf('。')
+  if (lastDotIndex > 0 && lastDotIndex < template.length - 1) {
+    // 检查句号前的内容是否是系统生成的部分
+    const beforeDot = template.substring(0, lastDotIndex)
+    if (beforeDot.includes('${') || beforeDot.includes('当前值') || 
+        beforeDot.includes('变化率') || beforeDot.includes('检测到') ||
+        beforeDot.includes('组合告警')) {
+      return template.substring(lastDotIndex + 1).trim()
+    }
+  }
+  return ''
+}
 
 /** 打开对话框 */
 const open = async (openMode: 'create' | 'edit' | 'view', row?: AlarmRuleRespVO) => {
@@ -299,8 +478,14 @@ const open = async (openMode: 'create' | 'edit' | 'view', row?: AlarmRuleRespVO)
       priority: row.priority || 0,
       description: row.description || ''
     })
-    // 设置告警类型级联选择器的值
-    alarmTypeIds.value = [row.alarmCategoryId, row.alarmModelId, row.alarmTypeId]
+    // 设置告警类型级联选择器的值（支持部分层级）
+    const typeIds: number[] = []
+    if (row.alarmCategoryId) typeIds.push(row.alarmCategoryId)
+    if (row.alarmModelId) typeIds.push(row.alarmModelId)
+    if (row.alarmTypeId) typeIds.push(row.alarmTypeId)
+    alarmTypeIds.value = typeIds
+    // 提取用户补充说明
+    customMessage.value = extractCustomMessage(row.alarmContentTemplate || '')
   } else {
     // 新增模式，重置表单
     resetForm()
@@ -334,6 +519,7 @@ const resetForm = () => {
   formData.priority = 0
   formData.description = ''
   alarmTypeIds.value = []
+  customMessage.value = ''
   formRef.value?.resetFields()
 }
 
@@ -343,13 +529,26 @@ const handleRuleTypeChange = () => {
   formData.conditionExpression = ''
 }
 
-/** 处理告警类型变化 */
+/** 自动生成规则编码 */
+const generateRuleCode = () => {
+  // 仅在新增模式且规则编码为空时自动生成
+  if (mode.value === 'create' && !formData.ruleCode && formData.ruleName) {
+    // 将规则名称转换为拼音首字母或使用时间戳
+    const timestamp = Date.now().toString(36).toUpperCase()
+    const prefix = formData.ruleType || 'RULE'
+    formData.ruleCode = `${prefix}_${timestamp}`
+  }
+}
+
+/** 处理告警类型变化 - 支持选择任意层级 */
 const handleAlarmTypeChange = (value: number[]) => {
-  if (value && value.length >= 3) {
-    formData.alarmCategoryId = value[0]
-    formData.alarmModelId = value[1]
-    formData.alarmTypeId = value[2]
+  if (value && value.length > 0) {
+    // 支持选择任意层级：分类、模型、或具体类型
+    formData.alarmCategoryId = value[0] || 0
+    formData.alarmModelId = value.length >= 2 ? value[1] : 0
+    formData.alarmTypeId = value.length >= 3 ? value[2] : 0
   } else {
+    // 清空选择
     formData.alarmCategoryId = 0
     formData.alarmModelId = 0
     formData.alarmTypeId = 0
@@ -367,6 +566,9 @@ const handleSubmit = async () => {
   try {
     // 表单验证
     await formRef.value?.validate()
+    
+    // 确保模板已生成
+    generateAlarmContentTemplate()
     
     submitLoading.value = true
     
@@ -424,10 +626,97 @@ defineExpose({ open })
   background-color: #fafafa;
 }
 
+// 告警内容预览卡片样式
+.alarm-content-preview-card {
+  width: 100%;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #ffffff 100%);
+  margin-bottom: 16px;
+  overflow: hidden;
+  
+  .preview-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    background-color: #f0f2f5;
+    border-bottom: 1px solid #e4e7ed;
+    font-size: 13px;
+    font-weight: 500;
+    color: #606266;
+    
+    .el-icon {
+      color: #409eff;
+    }
+  }
+  
+  .preview-body {
+    padding: 14px;
+    
+    .preview-line {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+      
+      &:last-child {
+        margin-bottom: 0;
+      }
+      
+      .preview-label-inline {
+        color: #909399;
+        min-width: 70px;
+        flex-shrink: 0;
+      }
+      
+      .preview-text {
+        color: #303133;
+        
+        &.custom-message {
+          color: #e6a23c;
+          font-weight: 500;
+        }
+      }
+      
+      .el-tag {
+        font-size: 12px;
+      }
+    }
+  }
+}
+
+// 用户补充说明区域
+.custom-message-section {
+  .section-label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #606266;
+    
+    .optional-tag {
+      color: #909399;
+      font-size: 12px;
+      margin-left: 4px;
+    }
+  }
+}
+
 .form-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 12px;
   color: #909399;
-  margin-top: 4px;
+  margin-top: 8px;
+  line-height: 1.5;
+  
+  .el-icon {
+    margin-top: 2px;
+    flex-shrink: 0;
+    color: #409eff;
+  }
   
   code {
     background-color: #f5f7fa;

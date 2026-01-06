@@ -57,7 +57,8 @@ interface ModelField {
     id: number
     name: string
     type: string
-    enumOptions?: any
+    options?: any  // 选项列表（枚举类型等使用）
+    enumOptions?: any  // 兼容旧字段名
     unit?: string | { label?: string; value?: string; name?: string }
   }
   required?: boolean
@@ -99,13 +100,16 @@ const getFieldUnit = (field: any) => {
 const getEnumOptions = (field: any) => {
   if (field.type !== 'ENUM') return []
   
-  if (field.enumOptions && Array.isArray(field.enumOptions)) {
-    return field.enumOptions
+  // 优先使用 options 字段（新字段名），兼容 enumOptions（旧字段名）
+  const optionsData = field.options || field.enumOptions
+  
+  if (optionsData && Array.isArray(optionsData)) {
+    return optionsData
   }
   
-  if (typeof field.enumOptions === 'string') {
+  if (typeof optionsData === 'string') {
     try {
-      return JSON.parse(field.enumOptions)
+      return JSON.parse(optionsData)
     } catch (e) {
       console.error('解析枚举选项失败', e)
     }

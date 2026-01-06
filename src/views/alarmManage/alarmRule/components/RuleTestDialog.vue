@@ -25,9 +25,9 @@
 
       <!-- 条件表达式 -->
       <div class="condition-section">
-        <div class="section-title">条件表达式</div>
+        <div class="section-title">触发条件</div>
         <div class="condition-display">
-          <pre>{{ formattedCondition }}</pre>
+          <div class="condition-readable">{{ readableCondition }}</div>
         </div>
       </div>
 
@@ -122,14 +122,143 @@ const testResult = ref<AlarmRuleTestRespVO | null>(null)
 
 // ======================= 计算属性 =======================
 
-const formattedCondition = computed(() => {
-  if (!ruleData.value?.conditionExpression) return '{}'
+/** 将条件表达式转换为人类可读的描述 */
+const readableCondition = computed(() => {
+  if (!ruleData.value?.conditionExpression) return '未配置条件'
+  
   try {
-    return JSON.stringify(JSON.parse(ruleData.value.conditionExpression), null, 2)
+    const condition = JSON.parse(ruleData.value.conditionExpression)
+    const ruleType = condition.type || ruleData.value.ruleType
+    
+    switch (ruleType) {
+      case 'THRESHOLD':
+        return formatThresholdCondition(condition)
+      case 'RATE':
+        return formatRateCondition(condition)
+      case 'PATTERN':
+        return formatPatternCondition(condition)
+      case 'COMBINATION':
+        return formatCombinationCondition(condition)
+      default:
+        return '未知条件类型'
+    }
   } catch {
-    return ruleData.value.conditionExpression
+    return '条件格式错误'
   }
 })
+
+/** 格式化阈值条件 */
+const formatThresholdCondition = (condition: any) => {
+  const field = getFieldLabel(condition.field)
+  const operator = getOperatorLabel(condition.operator)
+  const value = condition.value
+  const unit = condition.unit || ''
+  const description = condition.description ? `（${condition.description}）` : ''
+  
+  return `当 ${field} ${operator} ${value}${unit} 时触发告警${description}`
+}
+
+/** 格式化变化率条件 */
+const formatRateCondition = (condition: any) => {
+  const field = getFieldLabel(condition.field)
+  const timeWindow = formatTimeWindow(condition.timeWindow)
+  const rateThreshold = condition.rateThreshold
+  const direction = getDirectionLabel(condition.direction)
+  const unit = condition.unit || ''
+  
+  return `当 ${field} 在 ${timeWindow} 内${direction}变化超过 ${rateThreshold}${unit} 时触发告警`
+}
+
+/** 格式化模式条件 */
+const formatPatternCondition = (condition: any) => {
+  const field = getFieldLabel(condition.field)
+  const patternType = getPatternTypeLabel(condition.patternType)
+  const count = condition.count
+  const timeWindow = formatTimeWindow(condition.timeWindow)
+  const description = condition.description ? `（${condition.description}）` : ''
+  
+  return `当 ${field} 在 ${timeWindow} 内出现 ${patternType}（${count}次）时触发告警${description}`
+}
+
+/** 格式化组合条件 */
+const formatCombinationCondition = (condition: any) => {
+  const logic = condition.logic === 'AND' ? '同时满足' : '满足任一'
+  const conditions = condition.conditions || []
+  
+  if (conditions.length === 0) return '未配置组合条件'
+  
+  const conditionTexts = conditions.map((c: any) => {
+    const field = getFieldLabel(c.field)
+    const operator = getOperatorLabel(c.operator)
+    const value = c.value
+    return `${field} ${operator} ${value}`
+  })
+  
+  return `${logic}以下条件时触发告警：\n• ${conditionTexts.join('\n• ')}`
+}
+
+/** 获取字段显示名称 */
+const getFieldLabel = (fieldCode: string) => {
+  const fieldMap: Record<string, string> = {
+    waterLevel: '水位',
+    temperature: '温度',
+    humidity: '湿度',
+    pressure: '压力',
+    flowRate: '流量',
+    voltage: '电压',
+    current: '电流',
+    pm25: 'PM2.5',
+    coLevel: 'CO浓度',
+    smokeLevel: '烟雾浓度',
+    visibility: '能见度'
+  }
+  return fieldMap[fieldCode] || fieldCode
+}
+
+/** 获取运算符显示名称 */
+const getOperatorLabel = (operator: string) => {
+  const operatorMap: Record<string, string> = {
+    '>': '大于',
+    '>=': '大于等于',
+    '<': '小于',
+    '<=': '小于等于',
+    '==': '等于',
+    '!=': '不等于'
+  }
+  return operatorMap[operator] || operator
+}
+
+/** 获取变化方向显示名称 */
+const getDirectionLabel = (direction: string) => {
+  const directionMap: Record<string, string> = {
+    UP: '上升',
+    DOWN: '下降',
+    ANY: ''
+  }
+  return directionMap[direction] || ''
+}
+
+/** 获取模式类型显示名称 */
+const getPatternTypeLabel = (patternType: string) => {
+  const patternMap: Record<string, string> = {
+    CONSECUTIVE_SAME: '连续相同值',
+    PERIODIC_FLUCTUATION: '周期性波动',
+    SUDDEN_CHANGE: '突变',
+    TREND: '趋势变化'
+  }
+  return patternMap[patternType] || patternType
+}
+
+/** 格式化时间窗口 */
+const formatTimeWindow = (seconds: number) => {
+  if (seconds >= 3600) {
+    return `${seconds / 3600}小时`
+  } else if (seconds >= 60) {
+    return `${seconds / 60}分钟`
+  } else {
+    return `${seconds}秒`
+  }
+}
 
 // ======================= 方法定义 =======================
 
@@ -292,13 +421,11 @@ defineExpose({ open })
       border-radius: 4px;
       padding: 12px;
       
-      pre {
-        margin: 0;
-        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-        font-size: 12px;
-        color: #606266;
+      .condition-readable {
+        font-size: 14px;
+        color: #303133;
+        line-height: 1.8;
         white-space: pre-wrap;
-        word-break: break-all;
       }
     }
   }

@@ -454,5 +454,12 @@ export default {
     btn_zoom_out: '缩小',
     preview: '预览'
   },
-  'OAuth 2.0': 'OAuth 2.0' // 避免菜单名是 OAuth 2.0 时，一直 warn 报错
+  'OAuth 2.0': 'OAuth 2.0', // 避免菜单名是 OAuth 2.0 时，一直 warn 报错
+  // GitHub 链接翻译（避免 intlify 警告）
+  'github.com/YunaiV/ruoyi-vue-pro': 'github.com/YunaiV/ruoyi-vue-pro',
+  'github.com/yudaocode/yudao-ui-admin-vue3': 'github.com/yudaocode/yudao-ui-admin-vue3',
+  'github.com/yudaocode/yudao-ui-mall-uniapp': 'github.com/yudaocode/yudao-ui-mall-uniapp',
+  'github.com/YunaiV/yudao-cloud': 'github.com/YunaiV/yudao-cloud',
+  'github.com/yudaocode/yudao-ui-admin-vben': 'github.com/yudaocode/yudao-ui-admin-vben',
+  'github.com/yudaocode/yudao-ui-admin-uniapp': 'github.com/yudaocode/yudao-ui-admin-uniapp'
 }

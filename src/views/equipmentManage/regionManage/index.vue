@@ -752,21 +752,24 @@ const loadModelList = async () => {
 const getEnumOptions = (field) => {
   if (field.type !== 'ENUM') return []
   
-  // 如果字段有枚举选项，直接使用
-  if (field.enumOptions && Array.isArray(field.enumOptions)) {
-    return field.enumOptions
+  // 优先使用 options 字段（新字段名），兼容 enumOptions（旧字段名）
+  const optionsData = field.options || field.enumOptions
+  
+  // 如果字段有选项，直接使用
+  if (optionsData && Array.isArray(optionsData)) {
+    return optionsData
   }
   
-  // 如果枚举选项是字符串（JSON格式），尝试解析
-  if (typeof field.enumOptions === 'string') {
+  // 如果选项是字符串（JSON格式），尝试解析
+  if (typeof optionsData === 'string') {
     try {
-      return JSON.parse(field.enumOptions)
+      return JSON.parse(optionsData)
     } catch (e) {
       console.error('解析枚举选项失败', e)
     }
   }
   
-  // 默认返回空数组或示例选项
+  // 默认返回空数组
   return []
 }
 

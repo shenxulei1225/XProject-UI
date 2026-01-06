@@ -12,7 +12,8 @@ import type {
   AlarmRuleUpdateReqVO, 
   AlarmRulePageReqVO,
   AlarmRuleTestReqVO,
-  AlarmRuleTestRespVO
+  AlarmRuleTestRespVO,
+  MonitorFieldRespVO
 } from './types'
 
 // ======================= 告警规则 CRUD 接口 =======================
@@ -124,6 +125,28 @@ export const getAlarmRuleListByAlarmType = (alarmTypeId: number) => {
  */
 export const testAlarmRule = (data: AlarmRuleTestReqVO) => {
   return request.post<AlarmRuleTestRespVO>({ url: '/alarm/rules/test', data })
+}
+
+// ======================= 监测字段接口 =======================
+
+/**
+ * 获取监测字段列表
+ * 获取可用于告警规则配置的监测字段列表
+ */
+export const getMonitorFieldList = () => {
+  return request.get<MonitorFieldRespVO[]>({ url: '/alarm/rules/monitor-fields' })
+}
+
+/**
+ * 根据设备类型获取监测字段列表
+ * 获取指定设备类型的监测字段列表
+ * @param deviceType 设备类型
+ */
+export const getMonitorFieldListByDeviceType = (deviceType?: string) => {
+  return request.get<MonitorFieldRespVO[]>({ 
+    url: '/alarm/rules/monitor-fields/by-device-type', 
+    params: { deviceType } 
+  })
 }
 
 // 分页结果类型（框架通用类型）
