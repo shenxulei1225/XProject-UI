@@ -716,6 +716,27 @@ const remainingRouter: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/system/dynamic-table-test',
+    component: Layout,
+    name: 'DynamicTableTestLayout',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/system/dynamicTableTest/index.vue'),
+        name: 'DynamicTableTest',
+        meta: {
+          title: '动态业务创建测试',
+          noCache: true,
+          hidden: true,
+          canTo: true
+        }
+      }
+    ]
+  },
+  {
     path: '/:pathMatch(.*)*',
     component: () => import('@/views/Error/404.vue'),
     name: '',
