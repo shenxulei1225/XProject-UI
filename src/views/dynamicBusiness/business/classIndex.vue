@@ -51,6 +51,7 @@
               :props="{ children: 'children', label: 'name' }"
               :default-expand-all="categoryTreeExpanded"
               :highlight-current="true"
+              :expand-on-click-node="false"
               node-key="id"
               @node-click="handleCategoryNodeClick"
             >
@@ -634,7 +635,7 @@ const loadModelList = async () => {
 }
 
 // 加载实体列表（不强制依赖 modelId，不传 modelId 也能加载数据）
-const loadEntityList = async (modelId: string | number | null = null) => {
+const loadEntityList = async (modelId: string | number | null = null, categoryId: string | number | null = null) => {
   entityLoading.value = true
   try {
     const params: any = {
@@ -645,6 +646,11 @@ const loadEntityList = async (modelId: string | number | null = null) => {
     // 传了 modelId 就作为筛选条件；不传也可以正常加载
     if (modelId) {
       params.modelId = modelId
+    }
+
+    // 传了 categoryId 就作为筛选条件
+    if (categoryId) {
+      params.categoryId = categoryId
     }
 
     const res = await BusinessEntityApi.getBusinessEntityTree(params)
@@ -801,13 +807,15 @@ const handleCategoryRefresh = async () => {
 
 
 // 分类节点点击
-const handleCategoryNodeClick = (data: any, node?: any) => {
-  // 分类节点点击，暂不处理实体查询（实体查询需要通过模型）
+const handleCategoryNodeClick = async (data: any, node?: any) => {
+  // 设置选中的分类信息
   selectedCategoryId.value = data.id
   selectedCategoryName.value = data.name
   selectedModelId.value = null
-  // 清空实体列表，因为分类节点不直接关联实体
-  entityList.value = []
+  // 重置分页
+  entityQueryParams.pageNo = 1
+  // 根据分类ID加载实体列表
+  await loadEntityList(null, data.id)
 }
 
 // 创建实体
@@ -885,7 +893,7 @@ const handleDeleteEntity = async (entity) => {
     })
     await BusinessEntityApi.deleteBusinessEntity(entity.id)
     ElMessage.success('删除成功')
-    await loadEntityList(selectedModelId.value)
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   } catch (error) {
     if (error !== 'cancel') {
       console.error('删除实体失败', error)
@@ -896,7 +904,7 @@ const handleDeleteEntity = async (entity) => {
 
 // 实体保存成功回调
 const handleEntitySaveSuccess = async () => {
-  await loadEntityList(selectedModelId.value)
+  await loadEntityList(selectedModelId.value, selectedCategoryId.value)
 }
 
 // 实体搜索

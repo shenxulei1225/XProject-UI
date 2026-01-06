@@ -144,11 +144,11 @@
         position: relative;
         overflow: visible;
         
-        // 为文字内容添加过渡动画，非激活状态默认右移
+        // 为文字内容添加过渡动画，取消左缩进效果
         .#{$prefix-cls}__title {
-          transition: transform 0.3s ease, color 0.3s ease !important;
+          transition: color 0.3s ease !important;
           display: inline-block;
-          transform: translateX(8px); // 默认右移，激活时会过渡到0
+          transform: translateX(0); // 取消左缩进，保持正常位置
         }
       }
   
@@ -208,66 +208,56 @@
         }
       }
   
-      // 设置选中时的高亮背景和高亮颜色
+      // 设置选中时的文字高亮样式（去掉背景色，只保留文字变化）
       .#{$elNamespace}-menu-item.is-active {
-        color: #fff !important;
-        // 选中背景使用主题里配置的菜单激活背景色（默认跟随主色）
-        background-color: var(--left-menu-bg-active-color) !important;
-        // background-color: #000 !important;
-        // border-radius: 10px 0 0 10px;
-        // border-top-left-radius: 30px !important;
-        // border-bottom-left-radius: 30px !important;
-        // padding-left: 12px;
-        // border-radius: 16px;
-        border-radius: var(--border-radius-base);
-        padding: 12px 12px;
-        margin: 0 7px 0 6px;
-        box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.3);
-        // margin-left: 6px;
+        // 文字和图标使用主题主色
+        color: var(--el-color-primary) !important;
+        // 去掉背景色和投影，只保留轻微的字体样式变化
+        background-color: transparent !important;
+        border-radius: 0;
+        box-shadow: none;
+        // padding: 12px 16px;
+        margin: 0;
 
-
-        // 文字位置正常（从左边移入的效果通过transition实现）
+        // 文字位置正常，取消左缩进
         .#{$prefix-cls}__title {
           transform: translateX(0);
+          font-weight: 600;
+          letter-spacing: 0.5px;
         }
 
-        // 确保图标、文字和所有子元素都是白色
+        // 确保图标、文字和所有子元素使用主题主色
         .#{$elNamespace}-icon,
         svg,
         i,
         span,
         .#{$prefix-cls}__title {
-          color: #fff !important;
+          color: var(--el-color-primary) !important;
         }
 
-        // 确保SVG图标填充色也是白色
+        // 确保SVG图标填充色也是主题主色
         svg {
-          fill: #fff !important;
+          fill: var(--el-color-primary) !important;
         }
 
         &:hover {
           // 选中项悬停时保持与选中状态一致
-          background-color: var(--left-menu-bg-active-color) !important;
-          color: #fff !important;
-          // border-radius: 10px 0 0 10px;
-          // border-top-left-radius: 30px !important;
-          // border-bottom-left-radius: 30px !important;
-          // padding-left: 12px;
-          // margin-left: 6px;
-          border-radius: var(--border-radius-base);
-        padding: 12px 12px;
-        margin: 0 7px 0 6px;
+          background-color: transparent !important;
+          color: var(--el-color-primary) !important;
+          border-radius: 0;
+          // padding: 12px 16px;
+          margin: 0;
           
           .#{$elNamespace}-icon,
           svg,
           i,
           span,
           .#{$prefix-cls}__title {
-            color: #fff !important;
+            color: var(--el-color-primary) !important;
           }
 
           svg {
-            fill: #fff !important;
+            fill: var(--el-color-primary) !important;
           }
         }
       }
@@ -465,8 +455,8 @@
         // 添加左侧边框指示，表示这是父级菜单
         border-left: 3px solid var(--el-color-primary) !important;
         border-radius: var(--border-radius-base);
-        padding-left: 9px !important; // 减去边框宽度，保持对齐
-        margin-left: 6px;
+        // padding-left: 9px !important; // 减去边框宽度，保持对齐
+        // margin-left: 6px;
         font-weight: 500;
         position: relative;
         
@@ -510,45 +500,45 @@
       }
     }
   
-    // 设置选中时的高亮背景（使用主题菜单激活背景色）
+    // 设置选中时的文字高亮样式（弹出子菜单里，同样去掉背景）
     .el-menu-item.is-active {
       position: relative;
-      background-color: var(--left-menu-bg-active-color) !important;
-      color: #fff !important;
-      border-radius: 10px 0 0 10px;
-      padding-left: 12px;
-      margin-left: 6px;
+      background-color: transparent !important;
+      color: var(--el-color-primary) !important;
+      border-radius: 0;
+      padding-left: 16px;
+      margin-left: 0;
   
-      // 确保图标、文字和所有子元素都是白色
+      // 确保图标、文字和所有子元素都是主题主色
       .el-icon,
       svg,
       i,
       span {
-        color: #fff !important;
+        color: var(--el-color-primary) !important;
       }
   
-      // 确保SVG图标填充色也是白色
+      // 确保SVG图标填充色也是主题主色
       svg {
-        fill: #fff !important;
+        fill: var(--el-color-primary) !important;
       }
   
       &:hover {
         // 选中项悬停时保持与选中状态一致
-        background-color: var(--left-menu-bg-active-color) !important;
-        color: #fff !important;
-        border-radius: 10px 0 0 10px;
-        padding-left: 12px;
-        margin-left: 6px;
+        background-color: transparent !important;
+        color: var(--el-color-primary) !important;
+        border-radius: 0;
+        padding-left: 16px;
+        margin-left: 0;
         
         .el-icon,
         svg,
         i,
         span {
-          color: #fff !important;
+          color: var(--el-color-primary) !important;
         }
   
         svg {
-          fill: #fff !important;
+          fill: var(--el-color-primary) !important;
         }
       }
     }

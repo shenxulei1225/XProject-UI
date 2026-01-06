@@ -87,6 +87,7 @@ import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { useUserStoreWithOut } from '@/store/modules/user'
 import * as DictDataApi from '@/api/system/dict/dict.data'
 import * as MenuApi from '@/api/system/menu'
+import * as DynamicTableApi from '@/api/system/dynamicTable'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
 import { DICT_TYPE } from '@/utils/dict'
 
@@ -243,7 +244,27 @@ const handleNext = async () => {
     } as unknown as MenuApi.MenuVO)
     message.success('菜单创建成功')
 
-    // 3. 刷新菜单并跳转
+    // 3. 创建业务类型配置
+    try {
+      // 生成专用表名，格式：biz_{code}_{timestamp}
+      // const tableName = `biz_${dictValue}_${Date.now()}`
+      
+      await DynamicTableApi.createBusinessTypeConfig({
+        businessTypeCode: dictValue,
+        name: formData.businessName.trim(),
+        storageType: 'GENERIC',
+        // dedicatedTableName: tableName,
+        description: formData.businessName.trim() + ' - 动态业务',
+        status: 1
+      })
+      message.success('业务类型配置创建成功')
+    } catch (error: any) {
+      console.error('创建业务类型配置失败:', error)
+      message.warning('业务类型配置创建失败: ' + (error?.msg || error?.message || '未知错误'))
+      // 不阻止后续流程，继续执行
+    }
+
+    // 4. 刷新菜单并跳转
     message.success('菜单创建成功，正在刷新菜单...')
     
     // 删除菜单缓存

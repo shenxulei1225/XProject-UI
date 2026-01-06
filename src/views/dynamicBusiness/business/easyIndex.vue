@@ -26,6 +26,7 @@
           :props="{ children: 'children', label: 'name' }"
           :default-expand-all="entityTreeExpanded"
           :highlight-current="true"
+          :expand-on-click-node="false"
           node-key="id"
           @node-click="handleEntityNodeClick"
         >
