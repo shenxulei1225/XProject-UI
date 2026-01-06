@@ -27,3 +27,7 @@ export const getEventPage = (data) => {
 export const getEventById = (params) => {
   return request.get({ url: `/emergency/events/get`, params})
 }
+// 获取事件时间轴
+export const getEventTimeline = (id, params) => {
+  return request.get({ url: `/emergency/events/${id}/timeline`, params })
+}

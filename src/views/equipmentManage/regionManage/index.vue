@@ -13,10 +13,10 @@
       
     </el-card> -->
 
-    <!-- 三栏布局：分类树 | 模型列表 | 字段池 -->
-    <div class="main-content">
+    <!-- 三栏布局：模板/模型树 | 模型列表 | 字段池 -->
+    <div class="main-content" :class="{ 'swap-widths': isRegionLayoutSwapped }">
       <!-- 左侧：分类树 -->
-      <div class="left-panel">
+      <div class="left-panel" @click="toggleRegionLayoutSwap">
         <el-card shadow="never" class="panel-card">
           <template #header>
             <div class="card-header">
@@ -51,9 +51,20 @@
                 @dragleave="handleCategoryTreeDragLeave($event)"
                 @drop.prevent="handleCategoryTreeDrop($event, data)"
               >
-                <span class="node-label">{{ node.label }}
-                  <!-- <span class="node-label-count" v-if="data.children && data.children.length > 0">({{ data.children.length }})</span> -->
+                <!-- 类型标签：模板 / 模型 -->
+                <el-tag
+                  size="small"
+                  :type="data.isTemplate ? 'warning' : 'primary'"
+                  style="margin-right: 6px"
+                >
+                  {{ data.isTemplate ? '模板' : '模型' }}
+                </el-tag>
+
+                <span class="node-label">
+                  {{ node.label }}
                 </span>
+
+                <!-- 节点操作按钮 -->
                 <div class="tree-node-actions" @click.stop>
                   <el-button
                     type="primary"
@@ -62,7 +73,7 @@
                     :icon="Plus"
                     class="tree-action-btn"
                     title="新增子节点"
-                    @click="handleAddChildCategory(data)"
+                    @click="handleTemplateTreeAdd(data)"
                   />
                   <el-button
                     type="primary"
@@ -71,7 +82,7 @@
                     :icon="Edit"
                     class="tree-action-btn"
                     title="编辑"
-                    @click="handleEditCategory(data)"
+                    @click="handleTemplateTreeEdit(data)"
                   />
                   <el-button
                     type="danger"
@@ -80,18 +91,8 @@
                     :icon="Delete"
                     class="tree-action-btn"
                     title="删除"
-                    @click="handleDeleteCategory(data)"
+                    @click="handleTemplateTreeDelete(data)"
                   />
-                  <!-- <el-button
-                    v-if="isLeafNode(data)"
-                    type="primary"
-                    link
-                    size="small"
-                    class="add-model-btn"
-                    @click="handleAddModelToCategory(data)"
-                  >
-                    新增模型
-                  </el-button> -->
                 </div>
               </div>
             </template>
@@ -477,6 +478,9 @@
       @success="handleFieldAssignSuccess"
     />
 
+    <!-- 模板/模型表单弹窗（复用模板管理逻辑） -->
+    <TemplateModelForm ref="templateFormRef" @success="loadCategoryTree" />
+
    
   </div>
 </template>
@@ -500,10 +504,12 @@ import ModelPreviewDialog from './ModelPreviewDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import fireImg from '@/assets/imgs/fire.png'
 import { treeToString } from '@/utils/tree'
+import TemplateModelForm from '@/views/template/templateList/TemplateModelForm.vue'
+import { TemplateModelApi } from '@/api/template'
 
 // 业务类型
 const businessTypeOptions = ref([])
-const currentBusinessType = ref(4) // 固定为4
+const currentBusinessType = ref(6) // 固定为4
 
 // 字典缓存
 const dictStore = useDictStoreWithOut()
@@ -522,6 +528,9 @@ const categoryDrawerRef = ref(null)
 // 预览弹窗引用
 const modelPreviewDialogRef = ref(null)
 const previewModel = ref(null)
+
+// 模板/模型表单引用（复用 TemplateModelForm 逻辑）
+const templateFormRef = ref(null)
 
 // 消息提示
 const message = useMessage()
@@ -623,6 +632,14 @@ const getFieldTypeLabel = (fieldType) => {
   return typeMap[fieldType] || fieldType || '未知'
 }
 
+// 是否已经对调“区域配置”和“区域模型”的宽度
+const isRegionLayoutSwapped = ref(false)
+
+// 切换“区域配置”和“区域模型”的宽度布局
+const toggleRegionLayoutSwap = () => {
+  isRegionLayoutSwapped.value = !isRegionLayoutSwapped.value
+}
+
 // 加载业务类型
 const loadBusinessTypes = async () => {
   try {
@@ -664,18 +681,16 @@ const normalizeTreeData = (nodes) => {
   })
 }
 
-// 加载分类树
+// 加载模板/模型树（替换原分类树）
 const loadCategoryTree = async () => {
   try {
-    const params = {
-      businessTypeCode: currentBusinessType.value 
-    }
-    const res = await CategoryApi.getCategoryTree(params)
-    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    const businessCode = String(currentBusinessType.value || 4)
+    const res = await TemplateModelApi.getModelTree(businessCode)
+    const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
-    categoryTree.value = normalizeTreeData(list)
+    categoryTree.value = normalizeTreeData(treeData)
   } catch (error) {
-    console.error('获取分类树失败', error)
+    console.error('获取模板/模型树失败', error)
     categoryTree.value = []
   }
 }
@@ -1240,6 +1255,52 @@ const handleCategoryTreeDragOver = (event, nodeData) => {
   }
 }
 
+// ================= 模板/模型树节点操作（复用 TemplateModelForm 逻辑） =================
+
+// 新增：如果是模板节点，则创建子模型；否则创建一个新的模型（当前业务类型）
+const handleTemplateTreeAdd = (data) => {
+  if (!templateFormRef.value || !data) return
+
+  if (data.isTemplate) {
+    // 基于模板创建子模型
+    templateFormRef.value.open('createChild', data.id)
+  } else {
+    // 创建普通模型，业务类型用当前固定业务类型
+    const businessTypeCode = String(currentBusinessType.value || 6)
+    templateFormRef.value.open('create', undefined, businessTypeCode, false)
+  }
+}
+
+// 编辑模板/模型
+const handleTemplateTreeEdit = (data) => {
+  if (!templateFormRef.value || !data?.id) return
+  templateFormRef.value.open('update', data.id)
+}
+
+// 删除模板/模型
+const handleTemplateTreeDelete = async (data) => {
+  if (!data?.id) return
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除${data.isTemplate ? '模板' : '模型'} "${data.name}" 吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    await TemplateModelApi.deleteModel(data.id)
+    ElMessage.success('删除成功')
+    await loadCategoryTree()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
 // 分类树节点拖拽离开
 const handleCategoryTreeDragLeave = (event) => {
   const treeNode = event.currentTarget.closest('.el-tree-node')
@@ -1362,6 +1423,21 @@ onUnmounted(() => {
     gap: 16px;
     overflow: hidden;
     min-height: 0;
+    transition: all 0.25s ease;
+
+    &.swap-widths {
+      .left-panel {
+        width: auto;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .center-panel {
+        width: 280px;
+        flex: 0 0 280px;
+        min-width: 0;
+      }
+    }
 
     .left-panel,
     .center-panel,
@@ -1369,6 +1445,7 @@ onUnmounted(() => {
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: width 0.25s ease, flex 0.25s ease;
     }
 
     .left-panel {
@@ -1462,12 +1539,12 @@ onUnmounted(() => {
       gap: 4px;
       opacity: 0;
       visibility: hidden;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.1s ease;
     }
 
     .tree-action-btn {
-      padding: 4px;
-      font-size: 14px;
+      // padding: 4px;
+      font-size: 12px;
     }
 
     .add-model-btn {

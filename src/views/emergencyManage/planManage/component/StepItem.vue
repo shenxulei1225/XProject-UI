@@ -160,6 +160,24 @@ import draggable from 'vuedraggable'
 import * as UserApi from '@/api/system/user'
 import * as DeptApi from '@/api/system/dept'
 
+// 辅助函数：将负责人类字段转换为null（如果是数组或无效值）
+const normalizeResponsibleField = (value) => {
+  // 如果是数组（包括空数组），返回null
+  if (Array.isArray(value)) {
+    return null;
+  }
+  // 如果是有效的数字，返回该数字
+  if (typeof value === 'number' && !isNaN(value) && value > 0) {
+    return value;
+  }
+  // 如果是字符串形式的数字，转换为数字
+  if (typeof value === 'string' && value.trim() !== '' && !isNaN(Number(value)) && Number(value) > 0) {
+    return Number(value);
+  }
+  // 其他情况返回null
+  return null;
+};
+
 // 定义组件属性
 const props = defineProps({
     // 步骤数据数组
@@ -650,9 +668,9 @@ const handleDragEnd = async (evt) => {
                 stepTitle: item.stepTitle,
                 stepStage: item.stepStage || '',
                 stepDescription: item.stepDescription || '',
-                responsiblePostId: item.responsiblePostId || undefined,
-                responsibleDeptId: item.responsibleDeptId || undefined,
-                responsibleUserId: item.responsibleUserId || undefined,
+                responsiblePostId: normalizeResponsibleField(item.responsiblePostId),
+                responsibleDeptId: normalizeResponsibleField(item.responsibleDeptId),
+                responsibleUserId: normalizeResponsibleField(item.responsibleUserId),
                 timeLimit: item.timeLimit !== undefined && item.timeLimit !== null ? Number(item.timeLimit) : undefined,
                 commandIdList: item.commands && Array.isArray(item.commands)
                     ? item.commands.map(cmd => cmd.id).filter(id => id !== undefined && id !== null).map(id => String(id))
@@ -715,9 +733,9 @@ const handleCommandConfirm = async (commands) => {
             stepTitle: step.stepTitle,
             stepStage: step.stepStage || '',
             stepDescription: step.stepDescription || '',
-            responsiblePostId: step.responsiblePostId || undefined,
-            responsibleDeptId: step.responsibleDeptId || undefined,
-            responsibleUserId: step.responsibleUserId || undefined,
+            responsiblePostId: normalizeResponsibleField(step.responsiblePostId),
+            responsibleDeptId: normalizeResponsibleField(step.responsibleDeptId),
+            responsibleUserId: normalizeResponsibleField(step.responsibleUserId),
             timeLimit: step.timeLimit !== undefined && step.timeLimit !== null ? Number(step.timeLimit) : undefined,
             commandIdList: commandIdList.map(id => String(id))
         }
