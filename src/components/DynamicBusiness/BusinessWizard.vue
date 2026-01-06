@@ -413,6 +413,31 @@ const addLog = (message: string, success: boolean) => {
   })
 }
 
+// 确保动态表存在（创建模型后调用）
+const ensureDynamicTableExists = async (modelId: number, modelName: string) => {
+  try {
+    // 检查是否已存在动态表
+    const hasDynamicTable = await DynamicTableApi.hasDynamicTable(modelId)
+    if (hasDynamicTable) {
+      addLog(`模型 "${modelName}" 已有动态表`, true)
+      return
+    }
+    
+    // 创建动态表
+    const dynamicTableId = await DynamicTableApi.createDynamicTable(modelId)
+    addLog(`动态表创建成功 (ID: ${dynamicTableId})`, true)
+  } catch (error: any) {
+    // 如果是"已创建动态表"的错误，忽略
+    if (error.message?.includes('已创建动态表')) {
+      addLog(`模型 "${modelName}" 已有动态表`, true)
+      return
+    }
+    addLog(`创建动态表失败: ${error.message || error}`, false)
+    // 不抛出错误，允许继续使用模型（动态表可以稍后创建）
+    console.error('创建动态表失败:', error)
+  }
+}
+
 // 中文转拼音简码
 const chineseToCode = (chinese: string): string => {
   const map: Record<string, string> = {
@@ -750,6 +775,10 @@ const selectTemplate = async (templateType: string) => {
       currentModel.value = { id: modelId, name: modelName }
       existingModels.value.push(currentModel.value)
       addLog(`创建模型 "${modelName}" 成功`, true)
+      
+      // 创建动态表
+      await ensureDynamicTableExists(modelId, modelName)
+      
       ElMessage.success('模型创建成功')
     }
     
@@ -784,6 +813,9 @@ const createCustomModel = async () => {
         }))
       })
     }
+    
+    // 创建动态表
+    await ensureDynamicTableExists(modelId, modelForm.name)
     
     currentModel.value = { id: modelId, name: modelForm.name }
     existingModels.value.push(currentModel.value)
