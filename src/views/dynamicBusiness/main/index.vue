@@ -35,7 +35,7 @@
               <span class="radio-text">需要 (推荐)</span>
             </el-radio>
             <div class="example-text">
-              示例:设备按"消防设备 > 灭火器"分层管理
+              示例:设备按"消防设备 > 灭火器"进行分类管理
             </div>
             <!-- 预留位置用于代码块或图片 -->
             <div class="code-image-slot">
@@ -59,7 +59,7 @@
               <span class="radio-text">不需要</span>
             </el-radio>
             <div class="example-text">
-              示例:简单的任务列表,无需分层
+              示例:简单的任务列表,无需分类
             </div>
             <!-- 预留位置用于代码块或图片 -->
             <div class="code-image-slot">

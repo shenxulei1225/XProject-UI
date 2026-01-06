@@ -174,7 +174,7 @@
     />
 
     <!-- 业务实体详情抽屉 -->
-    <!-- <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" /> -->
+    <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" />
 
     <!-- 业务类型字典数据表单 -->
     <!-- <DictDataForm ref="dictDataFormRef" @success="handleBusinessTypeCreated" /> -->
@@ -222,7 +222,7 @@ import { DICT_TYPE } from '@/utils/dict'
 import { useDictStoreWithOut } from '@/store/modules/dict'
 // import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 // import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
-// import BusinessEntityDetailDrawer from '@/views/equipmentManage/regionEquipment/BusinessEntityDetailDrawer.vue'
+import BusinessEntityDetailDrawer from './BusinessEntityDetailDrawer.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 // import BatchImportEntityDialog from '@/views/equipmentManage/regionEquipment/BatchImportEntityDialog.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
@@ -312,14 +312,14 @@ const entityColumns = ref<ProColumn[]>([
     searchType: 'input',
     placeholder: '请输入实体名称'
   },
-  {
-    prop: 'modelName',
-    label: '模型',
-    minWidth: 150,
-    search: true,
-    searchType: 'input',
-    placeholder: '请输入模型'
-  },
+  // {
+  //   prop: 'modelName',
+  //   label: '模型',
+  //   minWidth: 150,
+  //   search: true,
+  //   searchType: 'input',
+  //   placeholder: '请输入模型'
+  // },
   // {
   //   prop: 'status',
   //   label: '状态',
@@ -647,7 +647,7 @@ const loadEntityList = async (modelId: string | number | null = null) => {
       params.modelId = modelId
     }
 
-    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    const res = await BusinessEntityApi.getBusinessEntityTree(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
 
     // 为每个实体补充模型名称和字段配置（与设备管理里的实现保持一致）
