@@ -63,6 +63,23 @@ export interface ModelPageReqVO {
   pageSize?: number // 每页数量
 }
 
+// 创建模板请求 VO
+export interface TemplateCreateReqVO {
+  name: string // 模板名称（必填）
+  businessTypeCode: string // 业务类型编码（必填）
+  description?: string // 模板描述（可选）
+  status: number // 模板状态（1-启用，0-禁用）（必填）
+  isSystem?: boolean // 是否为系统预设模板（可选）
+}
+
+// 模板字段分配请求 VO
+export interface TemplateFieldAssignmentReqVO {
+  fieldId: number // 字段ID（必填）
+  sortOrder?: number // 排序值（可选）
+  required?: boolean // 是否必填（可选）
+  defaultValue?: string // 默认值（可选）
+}
+
 // 模板和模型 API
 export const TemplateModelApi = {
   // 创建业务模型
@@ -160,6 +177,47 @@ export const TemplateModelApi = {
   // 获取业务类型列表
   getBusinessTypeList: async () => {
     return await request.get({ url: '/system/business/types' })
+  },
+
+  // ========== 模板相关接口 ==========
+
+  // 创建字段模板
+  createTemplate: async (data: TemplateCreateReqVO) => {
+    return await request.post({ url: '/system/business/templates/create', data })
+  },
+
+  // 获取模板列表（不分页）
+  listTemplates: async (params?: { businessTypeCode?: string }) => {
+    return await request.get({ url: '/system/business/templates/list', params })
+  },
+
+  // 获取模板详情
+  getTemplate: async (id: number) => {
+    return await request.get({ url: '/system/business/templates/get', params: { id } })
+  },
+
+  // 更新模板
+  updateTemplate: async (data: any) => {
+    return await request.put({ url: '/system/business/templates/update', data })
+  },
+
+  // 删除模板
+  deleteTemplate: async (id: number) => {
+    return await request.delete({ url: '/system/business/templates/delete', params: { id } })
+  },
+
+  // 获取模板已分配的字段列表
+  getTemplateFields: async (templateId: number) => {
+    return await request.get({ url: '/system/business/templates/fields/list', params: { templateId } })
+  },
+
+  // 批量为模板分配字段
+  batchAssignFieldsToTemplate: async (templateId: number, fieldAssignments: TemplateFieldAssignmentReqVO[]) => {
+    return await request.post({ 
+      url: '/system/business/templates/fields/batch-assign', 
+      data: fieldAssignments,
+      params: { templateId }
+    })
   }
 }
 

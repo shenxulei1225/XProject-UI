@@ -102,12 +102,12 @@
             />
           </template>
           <template #toolbar-left>
-            <el-button type="primary" @click="handleBatchImportEntity">
+            <!-- <el-button type="primary" @click="handleBatchImportEntity">
               批量导入实体
             </el-button>
             <el-button type="primary" @click="handleBatchExportEntity">
               导出实体数据
-            </el-button>
+            </el-button> -->
             <el-button type="primary" @click="handleOpenModelManage">
               模型管理
             </el-button>

@@ -7,78 +7,128 @@
     class="model-manage-drawer"
   >
     <div class="model-manage-content">
-      <!-- 左侧：模板模型树 -->
+      <!-- 左侧：模板和模型树 -->
       <div class="model-tree-section">
-        <div class="section-header">
-          <h3 class="section-title">模板模型树</h3>
-          <el-button type="primary" size="small" @click="handleCreateTemplate">
-            <el-icon><Plus /></el-icon>
-            新增模板
-          </el-button>
-        </div>
-        <div class="tree-container">
-          <el-tree
-            v-if="modelTree.length > 0"
-            ref="modelTreeRef"
-            :data="modelTree"
-            :props="{ children: 'children', label: 'name' }"
-            :default-expand-all="true"
-            :highlight-current="true"
-            :expand-on-click-node="false"
-            node-key="id"
-            @node-click="handleTreeNodeClick"
-          >
-            <template #default="{ node, data }">
-              <div class="tree-node-content">
-                <span class="tree-node-main">
-                  <!-- <el-icon v-if="data.isTemplate" class="template-icon">
-                    <Document />
-                  </el-icon>
-                  <el-icon v-else class="model-icon">
-                    <Box />
-                  </el-icon> -->
-                  <el-tag v-if="data.isTemplate" type="success" size="small" class="template-tag">
-                    模板
-                  </el-tag>
-                  <el-tag v-else type="info" size="small" class="model-tag">
-                    模型
-                  </el-tag>
-                  <span class="node-label">{{ node.label }}</span>
-                </span>
-                <div class="tree-node-actions" @click.stop>
-                  <el-button
-                    v-if="data.isTemplate"
-                    type="primary"
-                    link
-                    size="small"
-                    @click.stop="handleCreateChildModel(data)"
-                    title="创建子模型"
-                  >
-                    <el-icon><Plus /></el-icon>
-                  </el-button>
-                  <el-button
-                    type="primary"
-                    link
-                    size="small"
-                    @click.stop="handleEditModel(data)"
-                    title="编辑"
-                  >
-                    <el-icon><Edit /></el-icon>
-                  </el-button>
-                  <el-button
-                    type="danger"
-                    link
-                    size="small"
-                    @click.stop="handleDeleteModel(data)"
-                    title="删除"
-                  >
-                    <el-icon><Delete /></el-icon>
-                  </el-button>
+        <!-- 上：模板树 -->
+        <div class="template-tree-section">
+          <div class="section-header">
+            <h3 class="section-title">模板</h3>
+            <el-button type="primary" size="small" @click="handleCreateTemplate">
+              <el-icon><Plus /></el-icon>
+              新增模板
+            </el-button>
+          </div>
+          <div class="tree-container">
+            <el-tree
+              v-if="templateTree.length > 0"
+              ref="templateTreeRef"
+              :data="templateTree"
+              :props="{ children: 'children', label: 'name' }"
+              :default-expand-all="true"
+              :highlight-current="true"
+              :expand-on-click-node="false"
+              node-key="id"
+              @node-click="handleTemplateNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div 
+                  class="tree-node-content"
+                  :draggable="true"
+                  @dragstart="handleTemplateDragStart(data, $event)"
+                  @dragend="handleTemplateDragEnd"
+                >
+                  <span class="tree-node-main">
+                    <el-tag type="success" size="small" class="template-tag">
+                      模板
+                    </el-tag>
+                    <span class="node-label">{{ node.label }}</span>
+                  </span>
+                  <div class="tree-node-actions" @click.stop>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      @click.stop="handleEditTemplate(data)"
+                      title="编辑"
+                    >
+                      <el-icon><Edit /></el-icon>
+                    </el-button>
+                    <el-button
+                      type="danger"
+                      link
+                      size="small"
+                      @click.stop="handleDeleteTemplate(data)"
+                      title="删除"
+                    >
+                      <el-icon><Delete /></el-icon>
+                    </el-button>
+                  </div>
                 </div>
-              </div>
-            </template>
-          </el-tree>
-          <el-empty v-else description="暂无模板模型数据" :image-size="80" />
+              </template>
+            </el-tree>
+            <el-empty v-else description="暂无模板数据" :image-size="80" />
+          </div>
+        </div>
+
+        <!-- 下：模型树 -->
+        <div class="model-tree-section-bottom">
+          <div class="section-header">
+            <h3 class="section-title">模型</h3>
+            <el-button type="primary" size="small" @click="handleCreateModel">
+              <el-icon><Plus /></el-icon>
+              新增模型
+            </el-button>
+          </div>
+          <div class="tree-container">
+            <el-tree
+              v-if="modelTree.length > 0"
+              ref="modelTreeRef"
+              :data="modelTree"
+              :props="{ children: 'children', label: 'name' }"
+              :default-expand-all="true"
+              :highlight-current="true"
+              :expand-on-click-node="false"
+              node-key="id"
+              @node-click="handleModelNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div 
+                  class="tree-node-content"
+                  :draggable="true"
+                  @dragstart="handleModelDragStart(data, $event)"
+                  @dragend="handleModelDragEnd"
+                >
+                  <span class="tree-node-main">
+                    <el-tag type="info" size="small" class="model-tag">
+                      模型
+                    </el-tag>
+                    <span class="node-label">{{ node.label }}</span>
+                  </span>
+                  <div class="tree-node-actions" @click.stop>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      @click.stop="handleEditModel(data)"
+                      title="编辑"
+                    >
+                      <el-icon><Edit /></el-icon>
+                    </el-button>
+                    <el-button
+                      type="danger"
+                      link
+                      size="small"
+                      @click.stop="handleDeleteModel(data)"
+                      title="删除"
+                    >
+                      <el-icon><Delete /></el-icon>
+                    </el-button>
+                  </div>
+                </div>
+              </template>
+            </el-tree>
+            <el-empty v-else description="暂无模型数据" :image-size="80" />
+          </div>
         </div>
       </div>
 
@@ -96,13 +146,13 @@
                 :rules="formRules"
                 label-width="120px"
               >
-                <el-form-item :label="mustBeTemplate ? '模板名称' : '模型名称'" prop="name">
+                <el-form-item :label="isTemplateMode ? '模板名称' : '模型名称'" prop="name">
                   <el-input
                     v-model="formData.name"
-                    :placeholder="mustBeTemplate ? '请输入模板名称' : '请输入模型名称'"
+                    :placeholder="isTemplateMode ? '请输入模板名称' : '请输入模型名称'"
                   />
                 </el-form-item>
-                <el-form-item label="父模型/模板" v-if="formType === 'createChild'">
+                <el-form-item label="父模型/模板" v-if="formType === 'createChild' || false">
                   <el-input :value="parentTemplateName" disabled placeholder="父模型或模板名称" />
                 </el-form-item>
                 <el-form-item label="描述" prop="description">
@@ -116,7 +166,7 @@
                 <el-form-item
                   label="是否为模板"
                   prop="isTemplate"
-                  v-if="formType === 'create' && !mustBeTemplate"
+                  v-if="false"
                 >
                   <el-radio-group v-model="(formData as ModelCreateReqVO).isTemplate">
                     <el-radio :label="true">是</el-radio>
@@ -128,7 +178,9 @@
 
             <!-- 下：字段绑定（左绑定区 + 右字段池） -->
             <div class="field-binding-section">
-              <div class="section-title">字段绑定</div>
+              <div class="section-title">字段绑定
+                <span style="font-size: 12px; color: #909399; margin-left: 10px;">可将模板或模型拖动至此处快速绑定字段</span>
+              </div>
               <div class="field-binding-content">
                 <!-- 左侧：字段绑定区域 -->
                 <div
@@ -620,7 +672,7 @@
 import { ref, computed, onMounted, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Search, Close } from '@element-plus/icons-vue'
-import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO } from '@/api/template'
+import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
 import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
 import FieldDialog from './FieldDialog.vue'
@@ -636,13 +688,17 @@ const props = defineProps<{
 const message = useMessage()
 
 const dialogVisible = ref(false)
+const templateTree = ref<any[]>([])
 const modelTree = ref<any[]>([])
 const selectedNode = ref<any>(null)
-const formType = ref<'create' | 'update' | 'createChild'>('create')
+const selectedTemplate = ref<any>(null)
+const isTemplateMode = ref(false) // 当前是否为模板模式
+const formType = ref<'create' | 'update' | 'createTemplate' | 'updateTemplate' | 'createChild'>('create')
 const formLoading = ref(false)
-const mustBeTemplate = ref(false)
 const parentTemplateName = ref('')
 const formRef = ref()
+const templateTreeRef = ref()
+const modelTreeRef = ref()
 
 // 表单数据
 const formData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO>({
@@ -668,15 +724,19 @@ const fieldSearchExpanded = ref(false)
 const fieldDialogRef = ref()
 const draggedField = ref<any | null>(null)
 const isDraggingField = ref(false)
+const draggedTemplate = ref<any | null>(null)
+const isDraggingTemplate = ref(false)
+const draggedModel = ref<any | null>(null)
+const isDraggingModel = ref(false)
 const boundFields = ref<any[]>([])
 const isBindingDragOver = ref(false)
 const boundFieldsFormData = ref<Record<string, any>>({})
 
 // 表单标题
 const formSectionTitle = computed(() => {
-  const isEdit = formType.value === 'update'
-  const isCreate = formType.value === 'create' || formType.value === 'createChild'
-  const isTemplate = mustBeTemplate.value || (formData.value as any)?.isTemplate === true
+  const isEdit = formType.value === 'update' || formType.value === 'updateTemplate'
+  const isCreate = formType.value === 'create' || formType.value === 'createTemplate'
+  const isTemplate = isTemplateMode.value || formType.value === 'createTemplate' || formType.value === 'updateTemplate'
   
   if (isEdit) {
     return isTemplate ? '编辑模板信息' : '编辑模型信息'
@@ -904,7 +964,7 @@ watch(boundFieldsFormData, () => {
 
 // 字段绑定区域拖拽
 const handleBindingDragOver = (event: DragEvent) => {
-  if (!draggedField.value) return
+  if (!draggedField.value && !draggedTemplate.value && !draggedModel.value) return
   event.preventDefault()
   isBindingDragOver.value = true
   if (event.dataTransfer) {
@@ -916,9 +976,191 @@ const handleBindingDragLeave = () => {
   isBindingDragOver.value = false
 }
 
-const handleBindingDrop = (event: DragEvent) => {
+const handleBindingDrop = async (event: DragEvent) => {
   event.preventDefault()
   isBindingDragOver.value = false
+  
+  // 处理模板拖拽
+  if (draggedTemplate.value) {
+    const template = draggedTemplate.value
+    try {
+      // 获取模板绑定的字段
+      const fieldsRes = await TemplateModelApi.getTemplateFields(template.id)
+      const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+      
+      if (!fieldsList || fieldsList.length === 0) {
+        ElMessage.warning(`模板"${template.name}"没有绑定的字段`)
+        draggedTemplate.value = null
+        return
+      }
+      
+      // 批量添加模板的字段到已绑定字段
+      let addedCount = 0
+      let skippedCount = 0
+      
+      for (const item of fieldsList) {
+        const field = item.field || item
+        const fieldId = field.id
+        
+        // 检查字段是否已存在
+        const exists = boundFields.value.find((f: any) => (f.id || f.field?.id) === fieldId)
+        if (exists) {
+          skippedCount++
+          continue
+        }
+        
+        const fieldConfig = {
+          ...field,
+          id: field.id,
+          required: item.required || false,
+          defaultValue: item.defaultValue || null,
+          sort: boundFields.value.length + 1,
+          isInherited: false
+        }
+        
+        boundFields.value.push(fieldConfig)
+        addedCount++
+        
+        // 初始化表单数据
+        const prop = getBoundFieldProp(fieldConfig)
+        const fieldType = getBoundFieldType(fieldConfig)
+        
+        if (item.defaultValue !== undefined && item.defaultValue !== null) {
+          boundFieldsFormData.value[prop] = item.defaultValue
+        } else {
+          switch (fieldType) {
+            case 'BOOLEAN':
+              boundFieldsFormData.value[prop] = false
+              break
+            case 'INTEGER':
+            case 'FLOAT':
+            case 'NUMBER':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'STRING':
+            case 'TEXT':
+              boundFieldsFormData.value[prop] = ''
+              break
+            case 'DATE':
+            case 'DATETIME':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'ENUM':
+              const enumOptions = getBoundEnumOptions(fieldConfig)
+              boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+              break
+            default:
+              boundFieldsFormData.value[prop] = ''
+          }
+        }
+      }
+      
+      if (addedCount > 0) {
+        ElMessage.success(`成功添加 ${addedCount} 个字段${skippedCount > 0 ? `，跳过 ${skippedCount} 个已存在的字段` : ''}`)
+      } else if (skippedCount > 0) {
+        ElMessage.warning(`模板的所有字段都已存在，未添加新字段`)
+      }
+      
+      draggedTemplate.value = null
+    } catch (error) {
+      console.error('获取模板字段失败', error)
+      ElMessage.error('获取模板字段失败，请稍后重试')
+      draggedTemplate.value = null
+    }
+    return
+  }
+  
+  // 处理模型拖拽
+  if (draggedModel.value) {
+    const model = draggedModel.value
+    try {
+      // 获取模型绑定的字段
+      const fieldsRes = await getModelFields(model.id)
+      const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+      
+      if (!fieldsList || fieldsList.length === 0) {
+        ElMessage.warning(`模型"${model.name}"没有绑定的字段`)
+        draggedModel.value = null
+        return
+      }
+      
+      // 批量添加模型的字段到已绑定字段
+      let addedCount = 0
+      let skippedCount = 0
+      
+      for (const item of fieldsList) {
+        const field = item.field || item
+        const fieldId = field.id
+        
+        // 检查字段是否已存在
+        const exists = boundFields.value.find((f: any) => (f.id || f.field?.id) === fieldId)
+        if (exists) {
+          skippedCount++
+          continue
+        }
+        
+        const fieldConfig = {
+          ...field,
+          id: field.id,
+          required: item.required || false,
+          defaultValue: item.defaultValue || null,
+          sort: boundFields.value.length + 1,
+          isInherited: false
+        }
+        
+        boundFields.value.push(fieldConfig)
+        addedCount++
+        
+        // 初始化表单数据
+        const prop = getBoundFieldProp(fieldConfig)
+        const fieldType = getBoundFieldType(fieldConfig)
+        
+        if (item.defaultValue !== undefined && item.defaultValue !== null) {
+          boundFieldsFormData.value[prop] = item.defaultValue
+        } else {
+          switch (fieldType) {
+            case 'BOOLEAN':
+              boundFieldsFormData.value[prop] = false
+              break
+            case 'INTEGER':
+            case 'FLOAT':
+            case 'NUMBER':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'STRING':
+            case 'TEXT':
+              boundFieldsFormData.value[prop] = ''
+              break
+            case 'DATE':
+            case 'DATETIME':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'ENUM':
+              const enumOptions = getBoundEnumOptions(fieldConfig)
+              boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+              break
+            default:
+              boundFieldsFormData.value[prop] = ''
+          }
+        }
+      }
+      
+      if (addedCount > 0) {
+        ElMessage.success(`成功添加 ${addedCount} 个字段${skippedCount > 0 ? `，跳过 ${skippedCount} 个已存在的字段` : ''}`)
+      } else if (skippedCount > 0) {
+        ElMessage.warning(`模型的所有字段都已存在，未添加新字段`)
+      }
+      
+      draggedModel.value = null
+    } catch (error) {
+      console.error('获取模型字段失败', error)
+      ElMessage.error('获取模型字段失败，请稍后重试')
+      draggedModel.value = null
+    }
+    return
+  }
+  
+  // 处理字段拖拽
   if (!draggedField.value) return
 
   const field = draggedField.value
@@ -1006,9 +1248,45 @@ const handleFieldDragEnd = () => {
   }, 100)
 }
 
+// 模板拖拽开始
+const handleTemplateDragStart = (template: any, event: DragEvent) => {
+  draggedTemplate.value = template
+  isDraggingTemplate.value = true
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.setData('application/template', JSON.stringify(template))
+  }
+}
+
+// 模板拖拽结束
+const handleTemplateDragEnd = () => {
+  setTimeout(() => {
+    draggedTemplate.value = null
+    isDraggingTemplate.value = false
+  }, 100)
+}
+
+// 模型拖拽开始
+const handleModelDragStart = (model: any, event: DragEvent) => {
+  draggedModel.value = model
+  isDraggingModel.value = true
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.setData('application/model', JSON.stringify(model))
+  }
+}
+
+// 模型拖拽结束
+const handleModelDragEnd = () => {
+  setTimeout(() => {
+    draggedModel.value = null
+    isDraggingModel.value = false
+  }, 100)
+}
+
 // 从字段池编辑字段
 const handleEditFieldFromPool = (field: any) => {
-  if (isDraggingField.value || draggedField.value) {
+  if (isDraggingField.value || draggedField.value || isDraggingTemplate.value || draggedTemplate.value || isDraggingModel.value || draggedModel.value) {
     return
   }
 
@@ -1056,43 +1334,199 @@ const normalizeTreeData = (nodes: any[]): any[] => {
   })
 }
 
-// 加载模板模型树
+// 加载模板列表
+const loadTemplateTree = async () => {
+  try {
+    if (!props.currentBusinessType) {
+      console.warn('业务类型未设置，无法加载模板列表')
+      templateTree.value = []
+      return
+    }
+    
+    const businessCode = String(props.currentBusinessType)
+    const res = await TemplateModelApi.listTemplates({ businessTypeCode: businessCode })
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    templateTree.value = list.map((item: any) => ({
+      ...item,
+      isTemplate: true
+    }))
+  } catch (error) {
+    console.error('获取模板列表失败', error)
+    message.error('加载模板列表失败')
+    templateTree.value = []
+  }
+}
+
+// 加载模型列表
 const loadModelTree = async () => {
   try {
     if (!props.currentBusinessType) {
-      console.warn('业务类型未设置，无法加载模板模型树')
+      console.warn('业务类型未设置，无法加载模型列表')
       modelTree.value = []
       return
     }
     
     const businessCode = String(props.currentBusinessType)
-    const res = await TemplateModelApi.getModelTree(businessCode)
-    const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    modelTree.value = normalizeTreeData(treeData)
+    const res = await TemplateModelApi.listModels({ businessTypeCode: businessCode })
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    // 只显示非模板的模型
+    modelTree.value = list.filter((item: any) => !item.isTemplate).map((item: any) => ({
+      ...item,
+      isTemplate: false
+    }))
   } catch (error) {
-    console.error('获取模板模型树失败', error)
-    message.error('加载模板模型树失败')
+    console.error('获取模型列表失败', error)
+    message.error('加载模型列表失败')
     modelTree.value = []
   }
 }
 
 // 新增模板
 const handleCreateTemplate = () => {
+  formLoading.value = true
   handleResetForm()
-  mustBeTemplate.value = true
+  isTemplateMode.value = true
+  formType.value = 'createTemplate'
   formData.value = {
-    ...formData.value,
-    isTemplate: true
-  } as ModelCreateReqVO
+    name: '',
+    businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : '',
+    description: '',
+    status: 1
+  } as any
+  // 使用 nextTick 确保 UI 更新后再关闭 loading
+  setTimeout(() => {
+    formLoading.value = false
+  }, 100)
 }
 
-// 树节点点击
-const handleTreeNodeClick = async (data: any) => {
-  selectedNode.value = data
+// 新增模型
+const handleCreateModel = () => {
   formLoading.value = true
-  // 添加1秒loading效果
+  handleResetForm()
+  isTemplateMode.value = false
+  formType.value = 'create'
+  formData.value = {
+    name: '',
+    businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : '',
+    description: '',
+    status: 1,
+    isTemplate: false,
+    categoryId: undefined,
+    nameFieldCode: ''
+  } as ModelCreateReqVO
+  // 使用 nextTick 确保 UI 更新后再关闭 loading
+  setTimeout(() => {
+    formLoading.value = false
+  }, 100)
+}
+
+// 模板节点点击
+const handleTemplateNodeClick = async (data: any) => {
+  // 如果正在拖拽，不触发点击事件
+  if (isDraggingTemplate.value || draggedTemplate.value) {
+    return
+  }
+  
+  selectedTemplate.value = data
+  selectedNode.value = null
+  isTemplateMode.value = true
+  formLoading.value = true
+  await new Promise(resolve => setTimeout(resolve, 700))
+  await loadTemplateForEdit(data.id)
+}
+
+// 模型节点点击
+const handleModelNodeClick = async (data: any) => {
+  // 如果正在拖拽，不触发点击事件
+  if (isDraggingModel.value || draggedModel.value) {
+    return
+  }
+  
+  selectedNode.value = data
+  selectedTemplate.value = null
+  isTemplateMode.value = false
+  formLoading.value = true
   await new Promise(resolve => setTimeout(resolve, 700))
   await loadModelForEdit(data.id)
+}
+
+// 加载模板数据用于编辑
+const loadTemplateForEdit = async (id: number) => {
+  formType.value = 'updateTemplate'
+  formLoading.value = true
+  try {
+    const res = await TemplateModelApi.getTemplate(id)
+    if (res) {
+      const template = res
+      formData.value = {
+        id: template.id,
+        name: template.name,
+        description: template.description || '',
+        status: template.status,
+        businessTypeCode: template.businessTypeCode
+      } as any
+    }
+    
+    try {
+      const fieldsRes = await TemplateModelApi.getTemplateFields(id)
+      const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+      
+      if (fieldsList && fieldsList.length > 0) {
+        boundFields.value = fieldsList.map((item: any, index: number) => {
+          const field = item.field || item
+          const fieldConfig = {
+            ...field,
+            id: field.id,
+            required: item.required || false,
+            defaultValue: item.defaultValue || null,
+            sort: item.sortOrder || index + 1,
+            isInherited: false
+          }
+          
+          const prop = getBoundFieldProp(fieldConfig)
+          const fieldType = getBoundFieldType(fieldConfig)
+          
+          if (item.defaultValue !== undefined && item.defaultValue !== null) {
+            boundFieldsFormData.value[prop] = item.defaultValue
+          } else {
+            switch (fieldType) {
+              case 'BOOLEAN':
+                boundFieldsFormData.value[prop] = false
+                break
+              case 'INTEGER':
+              case 'FLOAT':
+              case 'NUMBER':
+                boundFieldsFormData.value[prop] = null
+                break
+              case 'STRING':
+              case 'TEXT':
+                boundFieldsFormData.value[prop] = ''
+                break
+              case 'DATE':
+              case 'DATETIME':
+                boundFieldsFormData.value[prop] = null
+                break
+              case 'ENUM':
+                const enumOptions = getBoundEnumOptions(fieldConfig)
+                boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+                break
+              default:
+                boundFieldsFormData.value[prop] = ''
+            }
+          }
+          
+          return fieldConfig
+        })
+      }
+    } catch (fieldError) {
+      console.error('获取模板字段失败:', fieldError)
+      boundFields.value = []
+    }
+  } catch (error) {
+    console.error('获取模板详情失败:', error)
+  } finally {
+    formLoading.value = false
+  }
 }
 
 // 加载模型数据用于编辑
@@ -1259,17 +1693,48 @@ const handleCreateChildModel = async (data: any) => {
   } as ChildModelCreateReqVO
 }
 
+// 编辑模板
+const handleEditTemplate = async (data: any) => {
+  formLoading.value = true
+  await loadTemplateForEdit(data.id)
+}
+
 // 编辑模型
 const handleEditModel = async (data: any) => {
+  formLoading.value = true
   await loadModelForEdit(data.id)
+}
+
+// 删除模板
+const handleDeleteTemplate = async (data: any) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除模板"${data.name}"吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    await TemplateModelApi.deleteTemplate(data.id)
+    message.success('删除成功')
+    await loadTemplateTree()
+    selectedTemplate.value = null
+    handleResetForm()
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除失败', error)
+      message.error('删除失败')
+    }
+  }
 }
 
 // 删除模型
 const handleDeleteModel = async (data: any) => {
   try {
-    const typeText = data.isTemplate ? '模板' : '模型'
     await ElMessageBox.confirm(
-      `确定要删除${typeText}"${data.name}"吗？`,
+      `确定要删除模型"${data.name}"吗？`,
       '提示',
       {
         confirmButtonText: '确定',
@@ -1297,16 +1762,44 @@ const handleResetForm = () => {
   boundFieldsFormData.value = {}
   formType.value = 'create'
   selectedNode.value = null
+  selectedTemplate.value = null
   parentTemplateName.value = ''
-  mustBeTemplate.value = true
+  isTemplateMode.value = false
   formData.value = {
     name: '',
     businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : '',
     description: '',
     status: 1,
-    isTemplate: true,
+    isTemplate: false,
     categoryId: undefined,
     nameFieldCode: ''
+  }
+}
+
+// 绑定字段到模板
+const bindFieldsToTemplate = async (templateId: number) => {
+  if (!boundFields.value || boundFields.value.length === 0) {
+    return
+  }
+
+  try {
+    const fieldAssignments: TemplateFieldAssignmentReqVO[] = boundFields.value.map((field) => {
+      const fieldId = field.id || field.field?.id
+      const prop = getBoundFieldProp(field)
+      const defaultValue = boundFieldsFormData.value[prop] ?? field.defaultValue ?? null
+
+      return {
+        fieldId: fieldId,
+        required: field.required || false,
+        defaultValue: defaultValue !== null ? String(defaultValue) : undefined,
+        sortOrder: field.sort || 0
+      }
+    })
+
+    await TemplateModelApi.batchAssignFieldsToTemplate(templateId, fieldAssignments)
+  } catch (fieldError: any) {
+    console.error('绑定字段失败', fieldError)
+    throw new Error('字段绑定失败：' + (fieldError?.message || '未知错误'))
   }
 }
 
@@ -1361,9 +1854,52 @@ const submitForm = async () => {
 
   formLoading.value = true
   try {
+    let templateId: number | undefined
     let modelId: number | undefined
 
-    if (formType.value === 'create') {
+    // 模板相关操作
+    if (formType.value === 'createTemplate') {
+      const createData: TemplateCreateReqVO = {
+        name: formData.value.name || '',
+        businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : (formData.value as any).businessTypeCode || '',
+        description: formData.value.description,
+        status: (formData.value as any).status || 1
+      }
+      const createResult = await TemplateModelApi.createTemplate(createData)
+      templateId = createResult?.data || createResult
+      if (!templateId) {
+        throw new Error('创建模板成功，但未获取到模板ID')
+      }
+      message.success('创建成功')
+      
+      if (boundFields.value && boundFields.value.length > 0) {
+        try {
+          await bindFieldsToTemplate(templateId)
+        } catch (fieldError: any) {
+          console.error('绑定字段失败', fieldError)
+          message.warning('模板创建成功，但字段绑定失败，请稍后手动添加字段')
+        }
+      }
+    } else if (formType.value === 'updateTemplate') {
+      const updateData = formData.value as any
+      if (!updateData.id) {
+        throw new Error('更新模板时缺少模板ID')
+      }
+      templateId = updateData.id
+      await TemplateModelApi.updateTemplate(updateData)
+      message.success('更新成功')
+      
+      if (boundFields.value && boundFields.value.length > 0 && templateId) {
+        try {
+          await bindFieldsToTemplate(templateId)
+        } catch (fieldError: any) {
+          console.error('绑定字段失败', fieldError)
+          message.warning('模板更新成功，但字段绑定失败，请稍后手动添加字段')
+        }
+      }
+    } 
+    // 模型相关操作
+    else if (formType.value === 'create') {
       const createData = {
         ...formData.value,
         businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : (formData.value as ModelCreateReqVO).businessTypeCode
@@ -1418,7 +1954,12 @@ const submitForm = async () => {
       }
     }
     
-    await loadModelTree()
+    // 刷新列表
+    if (formType.value === 'createTemplate' || formType.value === 'updateTemplate') {
+      await loadTemplateTree()
+    } else {
+      await loadModelTree()
+    }
     handleResetForm()
   } catch (error: any) {
     console.error('提交失败:', error)
@@ -1432,6 +1973,7 @@ const submitForm = async () => {
 const open = async (_businessType?: string | number) => {
   dialogVisible.value = true
   handleResetForm()
+  await loadTemplateTree()
   await loadModelTree()
   await loadFieldList()
 }
@@ -1457,6 +1999,26 @@ defineExpose({ open })
   flex-direction: column;
   border-right: 1px solid #e4e7ed;
   padding-right: 16px;
+  height: 100%;
+}
+
+.template-tree-section {
+  flex: 0 0 50%;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #e4e7ed;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.model-tree-section-bottom {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .section-header {
@@ -1486,12 +2048,17 @@ defineExpose({ open })
 
 // 树节点样式
 :deep(.el-tree-node__content) {
-  .tree-node-content {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding-right: 8px;
+    .tree-node-content {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding-right: 8px;
+      cursor: move;
+      
+      &:hover {
+        background-color: #f5f7fa;
+      }
     
     .tree-node-main {
       display: flex;
