@@ -184,64 +184,64 @@ const submitForm = async () => {
     if (formType.value === 'create') {
       await DictDataApi.createDictData(data)
       message.success(t('common.createSuccess'))
-      // 如果是业务，就加个菜单
-      if (formType.value === 'create' && formData.value.dictType === DICT_TYPE.BUSINESS_TYPE) {
-        // 查询菜单列表，找到 path 为 '/template' 的菜单ID
-        let templateParentId = 0 // 默认值为0（顶级菜单）
-        try {
-          let menuList = await MenuApi.getMenuList({})
-          let menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-          let templateMenu = menus.find((menu: any) => menu.path === '/template' || menu.path === 'template')
+      // // 如果是业务，就加个菜单
+      // if (formType.value === 'create' && formData.value.dictType === DICT_TYPE.BUSINESS_TYPE) {
+      //   // 查询菜单列表，找到 path 为 '/template' 的菜单ID
+      //   let templateParentId = 0 // 默认值为0（顶级菜单）
+      //   try {
+      //     let menuList = await MenuApi.getMenuList({})
+      //     let menus = Array.isArray(menuList) ? menuList : menuList?.list || []
+      //     let templateMenu = menus.find((menu: any) => menu.path === '/template' || menu.path === 'template')
           
-          // 如果找不到 /template 菜单，就先创建它
-          if (!templateMenu) {
-            await MenuApi.createMenu({
-              name: '动态数据',
-              permission: '',
-              type: SystemMenuTypeEnum.DIR,
-              sort: 100,
-              parentId: 0,
-              path: '/template',
-              icon: 'ep:folder',
-              component: '',
-              componentName: '',
-              status: CommonStatusEnum.ENABLE,
-              visible: true,
-              keepAlive: false,
-              alwaysShow: true
-            } as unknown as MenuApi.MenuVO)
+      //     // 如果找不到 /template 菜单，就先创建它
+      //     if (!templateMenu) {
+      //       await MenuApi.createMenu({
+      //         name: '动态数据',
+      //         permission: '',
+      //         type: SystemMenuTypeEnum.DIR,
+      //         sort: 100,
+      //         parentId: 0,
+      //         path: '/template',
+      //         icon: 'ep:folder',
+      //         component: '',
+      //         componentName: '',
+      //         status: CommonStatusEnum.ENABLE,
+      //         visible: true,
+      //         keepAlive: false,
+      //         alwaysShow: true
+      //       } as unknown as MenuApi.MenuVO)
             
-            // 重新查询菜单列表以获取新创建的菜单ID
-            menuList = await MenuApi.getMenuList({})
-            menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-            templateMenu = menus.find((menu: any) => menu.path === '/template' || menu.path === 'template')
-          }
+      //       // 重新查询菜单列表以获取新创建的菜单ID
+      //       menuList = await MenuApi.getMenuList({})
+      //       menus = Array.isArray(menuList) ? menuList : menuList?.list || []
+      //       templateMenu = menus.find((menu: any) => menu.path === '/template' || menu.path === 'template')
+      //     }
           
-          if (templateMenu) {
-            templateParentId = templateMenu.id
-          }
-        } catch (error) {
-          console.error('查询或创建菜单列表失败，使用默认parentId:', error)
-        }
+      //     if (templateMenu) {
+      //       templateParentId = templateMenu.id
+      //     }
+      //   } catch (error) {
+      //     console.error('查询或创建菜单列表失败，使用默认parentId:', error)
+      //   }
         
-        // 加个菜单
-        await MenuApi.createMenu({
-         alwaysShow: true,
-         component: "/template/dynamicPlan/index",
-         componentName: `template${formData.value.value}`,
-         icon: "ep:chat-line-round",
-         keepAlive: true,
-         name: formData.value.label,
-         parentId: templateParentId,
-         path: `template${formData.value.value}?query=${formData.value.value}`,
-         permission: "",
-         sort: Number(formData.value.value) || 0,
-         status: 0,
-         type: 2,
-         visible: true
-        } as unknown as MenuApi.MenuVO)
+      //   // 加个菜单
+      //   await MenuApi.createMenu({
+      //    alwaysShow: true,
+      //    component: "/template/dynamicPlan/index",
+      //    componentName: `template${formData.value.value}`,
+      //    icon: "ep:chat-line-round",
+      //    keepAlive: true,
+      //    name: formData.value.label,
+      //    parentId: templateParentId,
+      //    path: `template${formData.value.value}?query=${formData.value.value}`,
+      //    permission: "",
+      //    sort: Number(formData.value.value) || 0,
+      //    status: 0,
+      //    type: 2,
+      //    visible: true
+      //   } as unknown as MenuApi.MenuVO)
 
-      }
+      // }
     } else {
       await DictDataApi.updateDictData(data)
       message.success(t('common.updateSuccess'))

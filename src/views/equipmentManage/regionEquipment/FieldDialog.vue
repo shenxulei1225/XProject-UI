@@ -700,8 +700,9 @@ const handleSubmit = async () => {
         submitLoading.value = false
         return
       }
-      // 可以将枚举选项序列化为JSON字符串存储（根据后端API要求调整）
-      // submitData.enumOptions = JSON.stringify(submitData.enumOptions)
+      // 将枚举选项序列化为JSON字符串并映射为options字段（后端API要求）
+      submitData.options = JSON.stringify(submitData.enumOptions)
+      delete submitData.enumOptions
     }
     
     if (editingFieldId.value) {
