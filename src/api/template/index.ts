@@ -80,6 +80,28 @@ export interface TemplateFieldAssignmentReqVO {
   defaultValue?: string // 默认值（可选）
 }
 
+// ========== 业务类型相关类型定义 ==========
+
+// 业务类型响应 VO
+export interface BusinessTypeRespVO {
+  id: number // 字典数据ID
+  sort: number // 显示顺序
+  label: string // 业务类型名称
+  value: string // 业务类型编码
+  status: number // 状态（1-启用，0-禁用）
+  remark?: string // 备注
+  createTime?: string // 创建时间
+}
+
+// 业务类型创建请求 VO
+export interface BusinessTypeCreateReqVO {
+  sort: number // 显示顺序（必填）
+  label: string // 业务类型名称（必填，最大长度100）
+  value: string // 业务类型编码（必填，最大长度100）
+  status: number // 状态（必填，1-启用，0-禁用）
+  remark?: string // 备注（可选）
+}
+
 // 模板和模型 API
 export const TemplateModelApi = {
   // 创建业务模型
@@ -175,8 +197,28 @@ export const TemplateModelApi = {
   // ========== 业务类型相关接口 ==========
 
   // 获取业务类型列表
-  getBusinessTypeList: async () => {
+  getBusinessTypeList: async (): Promise<BusinessTypeRespVO[]> => {
     return await request.get({ url: '/system/business/types' })
+  },
+
+  // 获取业务类型详情
+  getBusinessType: async (id: number): Promise<BusinessTypeRespVO> => {
+    return await request.get({ url: `/system/business/types/${id}` })
+  },
+
+  // 创建业务类型
+  createBusinessType: async (data: BusinessTypeCreateReqVO): Promise<number> => {
+    return await request.post({ url: '/system/business/types', data })
+  },
+
+  // 更新业务类型
+  updateBusinessType: async (id: number, data: BusinessTypeCreateReqVO): Promise<boolean> => {
+    return await request.put({ url: `/system/business/types/${id}`, data })
+  },
+
+  // 删除业务类型
+  deleteBusinessType: async (id: number): Promise<boolean> => {
+    return await request.delete({ url: `/system/business/types/${id}` })
   },
 
   // ========== 模板相关接口 ==========

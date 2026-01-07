@@ -43,6 +43,16 @@
                 <el-icon class="mr-4px"><Plus /></el-icon>
                 新增分类
               </el-button>
+              <el-button
+                v-if="hasSelection"
+                type="primary"
+                plain
+                @click="handleViewAll"
+                size="small"
+                style="align-items: right;margin-bottom: 10px;"
+              >
+                查看全部
+              </el-button>
             </div>
             <el-tree
               v-if="categoryTree && categoryTree.length > 0"
@@ -56,13 +66,50 @@
               @node-click="handleCategoryNodeClick"
             >
               <template #default="{ node, data }">
-                <div class="tree-node-content">
+                <div 
+                  class="tree-node-content"
+                  :class="{ 
+                    'is-leaf': isLeafNode(data), 
+                    'drag-over-category': dragOverCategoryId === data.id,
+                    'is-model-node': data.isModel
+                  }"
+                  @dragover.prevent="handleCategoryTreeDragOver($event, data)"
+                  @dragleave="handleCategoryTreeDragLeave($event, data)"
+                  @drop.prevent="handleCategoryTreeDrop($event, data)"
+                >
                   <span class="tree-node-main">
-                    <span class="node-label">
-                      {{ node.label }}
+                    <!-- 模型节点显示图标 -->
+                    <!-- <el-icon v-if="data.isModel" class="model-icon" style="margin-right: 4px; color: #409eff;">
+                      <Document />
+                    </el-icon> -->
+
+
+                    <!-- 分类节点显示图标 -->
+                    <!-- <el-icon v-else class="category-icon" style="margin-right: 4px; color: #67c23a;">
+                      <Folder />
+                    </el-icon> -->
+                    <span class="node-label" :class="{ 'model-label': data.isModel }">
+                      <el-tag v-if="data.isModel" type="primary" size="small" style="margin: 0;">
+                        <i class="iconfont" style="font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                        {{ node.label }}
+                      </el-tag>
+                      <template v-else>
+                        {{ node.label }}
+                      </template>
                     </span>
                   </span>
-                  <div class="tree-node-actions" @click.stop>
+                  <!-- 模型节点的解除绑定操作 -->
+                  <div class="tree-node-actions model-unbind-action" @click.stop v-if="data.isModel">
+                    <span 
+                      class="unbind-text" 
+                      @click.stop="handleUnbindModel(data)"
+                      title="解除绑定"
+                    >
+                      解除绑定
+                    </span>
+                  </div>
+                  <!-- 分类节点的操作按钮 -->
+                  <div class="tree-node-actions" @click.stop v-if="!data.isModel">
                     <el-button
                       type="primary"
                       link
@@ -122,6 +169,25 @@
               {{ row.status === 1 ? '启用' : '禁用' }}
             </el-tag>
           </template>
+          <template #categoryToModelPath="{ row }">
+            <span v-if="row.categoryToModelPath" style="color: #606266;">
+              <template v-if="row.categoryToModelPath.includes(' > ')">
+                <span>{{ row.categoryToModelPath.split(' > ')[0] }}</span>
+                <span style="margin: 0 4px;">></span>
+                <el-tag type="primary" size="small" style="margin-left: 0;">
+                  <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                  {{ row.categoryToModelPath.split(' > ')[1] }}
+                </el-tag>
+              </template>
+              <template v-else>
+                <el-tag type="primary" size="small">
+                  <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                  {{ row.categoryToModelPath }}
+                </el-tag>
+              </template>
+            </span>
+            <span v-else style="color: #909399;">-</span>
+          </template>
           <template #customFields="{ row }">
             <div v-if="row.customFields" class="custom-fields-display">
               <div 
@@ -145,7 +211,7 @@
             <span v-else>-</span>
           </template>
           <template #action="{ row }">
-            <el-button type="primary" link size="small" @click="handleAddChildEntity(row)">
+            <el-button type="primary" link size="small" @click="handleAddChildEntity(row)" v-if="showCategoryTree">
               <el-icon class="mr-4px"><Plus /></el-icon>
               添加子实体
             </el-button>
@@ -212,9 +278,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Delete, Document, Plus } from '@element-plus/icons-vue'
+import { Edit, Delete, Document, Plus, Folder } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
@@ -255,6 +321,8 @@ const dictDataFormRef = ref<any>(null)
 
 // 分类树（用于左侧显示）
 const categoryTree = ref<any[]>([])
+// 原始分类树（不包含模型节点，用于获取分类路径）
+const originalCategoryTree = ref<any[]>([])
 const categoryTreeExpanded = ref(true)
 const categoryTreeRef = ref<any>(null) // 左侧树引用
 
@@ -275,6 +343,12 @@ const entityList = ref<any[]>([])
 const selectedCategoryId = ref<string | null>(null)
 const selectedCategoryName = ref('')
 const selectedModelId = ref<string | number | null>(null) // 当前选中的模型ID
+// 是否有选中的分类或模型（用于控制“查看全部”按钮显示）
+const hasSelection = computed(() => !!selectedCategoryId.value || !!selectedModelId.value)
+
+// 拖拽相关
+const draggedEntity = ref<any>(null) // 正在拖拽的实体
+const dragOverCategoryId = ref<number | string | null>(null) // 当前拖拽悬停的分类ID
 // 实体列表加载状态
 const entityLoading = ref(false)
 // 实体列表总数
@@ -306,6 +380,8 @@ const batchImportEntityDialogRef = ref<any>(null)
 const modelManageDrawerRef = ref<any>(null)
 // 选择设备类型弹窗引用
 const deviceTypeSelectDialogRef = ref<any>(null)
+// 当前待创建实体的父 ID（用于新增子数据时）
+const pendingParentId = ref<string | number | null>(null)
 
 // ProTable 列配置
 const entityColumns = ref<ProColumn[]>([
@@ -325,6 +401,12 @@ const entityColumns = ref<ProColumn[]>([
   //   searchType: 'input',
   //   placeholder: '请输入模型'
   // },
+  {
+    prop: 'categoryToModelPath',
+    label: '模型',
+    minWidth: 250,
+    showOverflowTooltip: true
+  },
   // {
   //   prop: 'status',
   //   label: '状态',
@@ -573,6 +655,59 @@ const normalizeTreeData = (nodes) => {
   })
 }
 
+// 将模型数据添加到分类树中
+const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
+  // 创建一个映射，key 是 categoryId，value 是该分类下的模型列表
+  const categoryModelMap = new Map()
+  
+  models.forEach(model => {
+    if (model.categoryId) {
+      if (!categoryModelMap.has(model.categoryId)) {
+        categoryModelMap.set(model.categoryId, [])
+      }
+      categoryModelMap.get(model.categoryId).push({
+        ...model,
+        id: `model_${model.id}`, // 使用特殊前缀避免与分类ID冲突
+        originalModelId: model.id, // 保存原始模型ID，方便后续使用
+        name: model.name,
+        isModel: true, // 标记为模型节点
+        children: undefined // 模型节点没有子节点
+      })
+    }
+  })
+  
+  // 递归处理树节点，将模型添加到对应分类的 children 中
+  const processNode = (node: any): any => {
+    const processedNode = { ...node }
+    
+    // 如果该分类有模型，添加到 children 中
+    if (categoryModelMap.has(node.id)) {
+      const modelList = categoryModelMap.get(node.id)
+      if (!processedNode.children) {
+        processedNode.children = []
+      }
+      // 将模型添加到 children 的开头（模型显示在子分类之前）
+      processedNode.children = [...modelList, ...processedNode.children]
+    }
+    
+    // 递归处理子节点
+    if (processedNode.children && processedNode.children.length > 0) {
+      processedNode.children = processedNode.children.map((child: any) => {
+        // 如果是模型节点，直接返回
+        if (child.isModel) {
+          return child
+        }
+        // 否则递归处理
+        return processNode(child)
+      })
+    }
+    
+    return processedNode
+  }
+  
+  return treeData.map(node => processNode(node))
+}
+
 // 加载分类树（用于左侧显示）
 const loadCategoryTree = async () => {
   try {
@@ -589,7 +724,17 @@ const loadCategoryTree = async () => {
     const res = await CategoryApi.getCategoryTree(params)
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
-    categoryTree.value = normalizeTreeData(treeData)
+    let normalizedTree = normalizeTreeData(treeData)
+    
+    // 保存原始分类树（不包含模型节点）
+    originalCategoryTree.value = normalizedTree
+    
+    // 加载模型列表并添加到分类树中
+    if (modelList.value && modelList.value.length > 0) {
+      normalizedTree = addModelsToCategoryTree(normalizedTree, modelList.value)
+    }
+    
+    categoryTree.value = normalizedTree
     
     // 如果数据为空，给出提示
     if (categoryTree.value.length === 0) {
@@ -638,6 +783,82 @@ const loadModelList = async () => {
   }
 }
 
+// 获取分类到模型的路径
+const getCategoryToModelPath = (categoryId: number | string | null | undefined, modelName: string): string => {
+  if (!categoryId || !modelName) {
+    return modelName || ''
+  }
+  
+  // 获取分类路径
+  const categoryPath = getCategoryPath(categoryId)
+  if (categoryPath) {
+    return `${categoryPath} > ${modelName}`
+  }
+  
+  return modelName
+}
+
+// 递归处理树形数据，为每个节点加载模型名称和字段配置
+const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
+  const processNode = async (node: any): Promise<any> => {
+    let modelName = ''
+    let modelCategoryId: number | string | null = null
+    let categoryToModelPath = ''
+    let fieldMap = {} as Record<string, { name: string; unit: string }>
+
+    // 为当前节点加载模型名称和字段配置
+    if (node.modelId) {
+      try {
+        const modelRes = await BusinessModelApi.getBusinessModel(node.modelId)
+        const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
+        modelName = model.name || ''
+        modelCategoryId = model.categoryId || null
+
+        // 如果模型绑定了分类，获取分类到模型的路径
+        if (modelCategoryId && modelName) {
+          categoryToModelPath = getCategoryToModelPath(modelCategoryId, modelName)
+        } else {
+          categoryToModelPath = modelName
+        }
+
+        try {
+          const fieldsRes = await BusinessModelApi.getModelFields(node.modelId)
+          const fields =
+            (Array.isArray(fieldsRes) && fieldsRes) ||
+            fieldsRes?.list ||
+            fieldsRes?.records ||
+            fieldsRes?.data ||
+            []
+          fields.forEach((fieldConfig) => {
+            if (fieldConfig.field && fieldConfig.field.id) {
+              fieldMap[fieldConfig.field.id] = {
+                name: fieldConfig.field.name || '',
+                unit: fieldConfig.field.unit || ''
+              }
+            }
+          })
+        } catch (error) {
+          console.error(`加载实体 ${node.id} 的字段配置失败`, error)
+        }
+      } catch (error) {
+        console.error(`加载实体 ${node.id} 的模型信息失败`, error)
+      }
+    }
+
+    // 处理当前节点
+    const enrichedNode = { ...node, modelName, categoryToModelPath, fieldMap }
+
+    // 递归处理子节点
+    if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+      enrichedNode.children = await Promise.all(node.children.map(processNode))
+    }
+
+    return enrichedNode
+  }
+
+  return await Promise.all(tree.map(processNode))
+}
+
 // 加载实体列表（不强制依赖 modelId，不传 modelId 也能加载数据）
 const loadEntityList = async (modelId: string | number | null = null, categoryId: string | number | null = null) => {
   entityLoading.value = true
@@ -660,47 +881,10 @@ const loadEntityList = async (modelId: string | number | null = null, categoryId
     const res = await BusinessEntityApi.getBusinessEntityTree(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
 
-    // 为每个实体补充模型名称和字段配置（与设备管理里的实现保持一致）
-    const entitiesWithModel = await Promise.all(
-      list.map(async (entity) => {
-        let modelName = ''
-        let fieldMap = {} as Record<string, { name: string; unit: string }>
+    // 递归处理树形数据，为每个节点（包括子节点）加载模型名称和字段配置
+    const enrichedTree = await enrichEntityTree(list)
 
-        if (entity.modelId) {
-          try {
-            const modelRes = await BusinessModelApi.getBusinessModel(entity.modelId)
-            const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
-            modelName = model.name || ''
-
-            try {
-              const fieldsRes = await BusinessModelApi.getModelFields(entity.modelId)
-              const fields =
-                (Array.isArray(fieldsRes) && fieldsRes) ||
-                fieldsRes?.list ||
-                fieldsRes?.records ||
-                fieldsRes?.data ||
-                []
-              fields.forEach((fieldConfig) => {
-                if (fieldConfig.field && fieldConfig.field.id) {
-                  fieldMap[fieldConfig.field.id] = {
-                    name: fieldConfig.field.name || '',
-                    unit: fieldConfig.field.unit || ''
-                  }
-                }
-              })
-            } catch (error) {
-              console.error(`加载实体 ${entity.id} 的字段配置失败`, error)
-            }
-          } catch (error) {
-            console.error(`加载实体 ${entity.id} 的模型信息失败`, error)
-          }
-        }
-
-        return { ...entity, modelName, fieldMap }
-      })
-    )
-
-    entityList.value = entitiesWithModel
+    entityList.value = enrichedTree
   } catch (error) {
     console.error('获取实体列表失败', error)
     entityList.value = []
@@ -712,16 +896,27 @@ const loadEntityList = async (modelId: string | number | null = null, categoryId
 
 // 判断是否为叶子节点
 const isLeafNode = (data) => {
+  // 模型节点始终是叶子节点
+  if (data.isModel) {
+    return true
+  }
+  // 分类节点：如果没有子节点（包括子分类和模型），则是叶子节点
   return !data.children || data.children.length === 0
 }
 
-// 获取分类路径
+// 获取分类路径（从原始分类树中获取，不包含模型节点）
 const getCategoryPath = (categoryId) => {
-  if (!categoryId || !Array.isArray(categoryTree.value) || !categoryTree.value.length) {
+  if (!categoryId) {
     return ''
   }
+  
+  // 从原始分类树中获取路径（不包含模型节点）
+  if (!Array.isArray(originalCategoryTree.value) || !originalCategoryTree.value.length) {
+    return ''
+  }
+  
   try {
-    return treeToString(categoryTree.value, categoryId) || ''
+    return treeToString(originalCategoryTree.value, categoryId) || ''
   } catch (error) {
     console.error('获取分类路径失败', error)
     return ''
@@ -806,13 +1001,26 @@ const handleDeleteCategory = async (row) => {
 
 // 分类刷新
 const handleCategoryRefresh = async () => {
+  // 先重新加载模型列表，再加载分类树（分类树会合并模型数据）
+  await loadModelList()
   await loadCategoryTree()
 }
 
 
 // 分类节点点击
 const handleCategoryNodeClick = async (data: any, node?: any) => {
-  // 设置选中的分类信息
+  // 如果是模型节点，选中该模型并加载该模型下的实体
+  if (data.isModel && data.originalModelId) {
+    selectedModelId.value = data.originalModelId
+    selectedCategoryId.value = null
+    selectedCategoryName.value = ''
+    entityQueryParams.pageNo = 1
+    // 根据模型ID加载实体列表
+    await loadEntityList(data.originalModelId, null)
+    return
+  }
+  
+  // 如果是分类节点，设置选中的分类信息
   selectedCategoryId.value = data.id
   selectedCategoryName.value = data.name
   selectedModelId.value = null
@@ -825,6 +1033,8 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
 // 创建实体
 const handleCreateEntity = () => {
   console.log('点击添加实体按钮')
+  // 顶级实体，不存在父 ID
+  pendingParentId.value = null
   if (deviceTypeSelectDialogRef.value) {
     console.log('打开设备类型选择弹窗')
     deviceTypeSelectDialogRef.value.open()
@@ -846,9 +1056,12 @@ const handleDeviceTypeSelect = (type: string) => {
     deviceTypeSelectDialogRef.value.close()
   }
   selectedModelId.value = type
+  const parentId = pendingParentId.value ?? undefined
   if (businessEntityDrawerRef.value) {
-    businessEntityDrawerRef.value.open(currentBusinessType.value, undefined, type)
+    businessEntityDrawerRef.value.open(currentBusinessType.value, parentId, type)
   }
+  // 打开实体抽屉后，重置父 ID 状态
+  pendingParentId.value = null
 }
 
 // 处理模型管理抽屉关闭事件，刷新设备类型选择弹窗的数据
@@ -861,16 +1074,13 @@ const handleModelManageDrawerClose = () => {
 
 // 添加子实体
 const handleAddChildEntity = (row) => {
-  console.log('添加子实体，row数据:', row)
-  console.log('modelId:', row.modelId)
-  if (!businessEntityDrawerRef.value || !row.id) {
-    return
+  if (!row || !row.id) return
+  // 记录父实体 ID，后续在选择模型后打开实体抽屉时使用
+  pendingParentId.value = row.id
+  // 新增子数据时流程与 handleCreateEntity 一致：先选择模型再打开实体抽屉
+  if (deviceTypeSelectDialogRef.value && deviceTypeSelectDialogRef.value.open) {
+    deviceTypeSelectDialogRef.value.open()
   }
-  if (!row.modelId) {
-    ElMessage.warning('当前实体没有关联模型，无法添加子实体')
-    return
-  }
-  businessEntityDrawerRef.value.open(currentBusinessType.value, row.id, row.modelId)
 }
 
 // 查看实体详情
@@ -908,7 +1118,13 @@ const handleDeleteEntity = async (entity) => {
 
 // 实体保存成功回调
 const handleEntitySaveSuccess = async () => {
-  await loadEntityList(selectedModelId.value, selectedCategoryId.value)
+  await loadEntityList()
+  // 重新初始化拖拽
+  if (showCategoryTree.value) {
+    setTimeout(() => {
+      initTableRowDrag()
+    }, 300)
+  }
 }
 
 // 实体搜索
@@ -937,12 +1153,18 @@ const handleEntityPageSizeChange = (size: number) => {
   entityQueryParams.pageNo = 1
 }
 
-// 切换"查看全部"
-const toggleShowUnbound = () => {
+// 查看全部：清空分类和模型筛选，清除左侧树选中状态并加载全部实体
+const handleViewAll = () => {
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
   selectedModelId.value = null
   entityQueryParams.pageNo = 1
+  // 清除左侧分类树的选中样式
+  if (categoryTreeRef.value) {
+    if (typeof categoryTreeRef.value.setCurrentKey === 'function') {
+      categoryTreeRef.value.setCurrentKey(null)
+    }
+  }
   loadEntityList()
 }
 
@@ -1012,6 +1234,195 @@ const findNodeById = (nodes, id) => {
 
 
 
+// 初始化表格行拖拽监听
+const initTableRowDrag = () => {
+  if (!showCategoryTree.value) return
+  
+  // 延迟执行，确保表格已经渲染
+  setTimeout(() => {
+    nextTick(() => {
+      // 尝试多个选择器，因为 ProTable 的结构可能不同
+      const tableEl = document.querySelector('.table-content .el-table__body-wrapper') || 
+                      document.querySelector('.el-table__body-wrapper') ||
+                      document.querySelector('.el-table__body')
+      
+      if (!tableEl) {
+        console.warn('未找到表格元素，无法初始化拖拽功能')
+        return
+      }
+      
+      // 移除旧的监听器
+      const oldRows = tableEl.querySelectorAll('.el-table__row')
+      oldRows.forEach((row) => {
+        const rowEl = row as HTMLElement
+        rowEl.draggable = false
+        rowEl.removeEventListener('dragstart', handleTableRowDragStart as EventListener)
+        rowEl.removeEventListener('dragend', handleTableRowDragEnd as EventListener)
+      })
+      
+      // 添加新的监听器并设置 draggable
+      const rows = tableEl.querySelectorAll('.el-table__row')
+      rows.forEach((row, index) => {
+        const rowEl = row as HTMLElement
+        // 关键：设置 draggable 属性为 true
+        rowEl.setAttribute('draggable', 'true')
+        rowEl.draggable = true
+        rowEl.style.cursor = 'move'
+        rowEl.style.userSelect = 'none'
+        
+        // 尝试从 filteredEntities 中获取对应的实体数据并存储到 data 属性
+        if (filteredEntities.value && filteredEntities.value.length > 0) {
+          const findEntityByIndex = (nodes: any[], targetIndex: number, currentIndex: { value: number }): any => {
+            for (const node of nodes) {
+              if (currentIndex.value === targetIndex) {
+                return node
+              }
+              currentIndex.value++
+              if (node.children && node.children.length > 0) {
+                const found = findEntityByIndex(node.children, targetIndex, currentIndex)
+                if (found) return found
+              }
+            }
+            return null
+          }
+          
+          const currentIndex = { value: 0 }
+          const entity = findEntityByIndex(filteredEntities.value, index, currentIndex)
+          if (entity) {
+            rowEl.setAttribute('data-row-data', JSON.stringify(entity))
+            rowEl.setAttribute('data-row-key', String(entity.id))
+          }
+        }
+        
+        rowEl.addEventListener('dragstart', handleTableRowDragStart as EventListener, true)
+        rowEl.addEventListener('dragend', handleTableRowDragEnd as EventListener, true)
+      })
+      
+      console.log(`已为 ${rows.length} 行添加拖拽功能`)
+    })
+  }, 100)
+}
+
+// 处理表格行拖拽开始
+const handleTableRowDragStart = (event: DragEvent) => {
+  console.log('拖拽开始', event)
+  const target = event.target as HTMLElement
+  const rowEl = target.closest('.el-table__row') as HTMLElement
+  
+  if (!rowEl) {
+    console.warn('未找到行元素')
+    event.preventDefault()
+    return
+  }
+  
+  // 尝试从 data 属性获取实体数据（如果 ProTable 设置了的话）
+  const rowDataStr = rowEl.getAttribute('data-row-data')
+  let entity: any = null
+  
+  if (rowDataStr) {
+    try {
+      entity = JSON.parse(rowDataStr)
+    } catch (e) {
+      console.warn('解析行数据失败', e)
+    }
+  }
+  
+  // 如果没找到，尝试从 row-key 属性获取实体ID
+  if (!entity) {
+    const rowKey = rowEl.getAttribute('data-row-key') || 
+                   rowEl.getAttribute('row-key') ||
+                   rowEl.getAttribute('data-key')
+    
+    if (rowKey) {
+      // 通过 row-key 查找实体
+      const findEntityById = (nodes: any[], id: string | number): any => {
+        for (const node of nodes) {
+          if (String(node.id) === String(id)) {
+            return node
+          }
+          if (node.children && node.children.length > 0) {
+            const found = findEntityById(node.children, id)
+            if (found) return found
+          }
+        }
+        return null
+      }
+      entity = findEntityById(filteredEntities.value, rowKey)
+    }
+  }
+  
+  // 如果通过 row-key 没找到，尝试通过行索引查找
+  if (!entity) {
+    const tbody = rowEl.closest('tbody')
+    if (tbody) {
+      const allRows = Array.from(tbody.querySelectorAll('.el-table__row'))
+      const rowIndex = allRows.indexOf(rowEl)
+      
+      // 从 filteredEntities 中获取对应的实体数据
+      const findEntityByIndex = (nodes: any[], index: number, currentIndex: { value: number }): any => {
+        for (const node of nodes) {
+          if (currentIndex.value === index) {
+            return node
+          }
+          currentIndex.value++
+          if (node.children && node.children.length > 0) {
+            const found = findEntityByIndex(node.children, index, currentIndex)
+            if (found) return found
+          }
+        }
+        return null
+      }
+      
+      const currentIndex = { value: 0 }
+      entity = findEntityByIndex(filteredEntities.value, rowIndex, currentIndex)
+    }
+  }
+  
+  if (entity && entity.modelId) {
+    console.log('找到实体，开始拖拽:', entity.name, '模型ID:', entity.modelId)
+    handleEntityDragStart(entity)
+    event.dataTransfer!.effectAllowed = 'move'
+    event.dataTransfer!.setData('text/plain', JSON.stringify(entity))
+    rowEl.classList.add('dragging')
+  } else {
+    // 如果没有 modelId 或找不到实体，阻止拖拽
+    console.warn('无法拖拽:', !entity ? '未找到实体' : '实体没有 modelId', entity)
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
+
+// 处理表格行拖拽结束
+const handleTableRowDragEnd = (event: DragEvent) => {
+  const target = event.target as HTMLElement
+  const rowEl = target.closest('.el-table__row') as HTMLElement
+  if (rowEl) {
+    rowEl.classList.remove('dragging')
+  }
+  handleEntityDragEnd()
+}
+
+// 监听 filteredEntities 变化，重新初始化拖拽
+watch(
+  () => filteredEntities.value,
+  () => {
+    if (showCategoryTree.value && filteredEntities.value.length > 0) {
+      initTableRowDrag()
+    }
+  },
+  { deep: true, immediate: false }
+)
+
+// 监听实体列表加载状态，数据加载完成后初始化拖拽
+watch(
+  () => entityLoading.value,
+  (isLoading) => {
+    if (!isLoading && showCategoryTree.value && filteredEntities.value.length > 0) {
+      initTableRowDrag()
+    }
+  }
+)
+
 // 初始化
 onMounted(async () => {
   // 检查业务类型是否有值
@@ -1025,20 +1436,31 @@ onMounted(async () => {
   console.log('是否显示分类树:', showCategoryTree.value)
   
   // 根据路由参数决定是否加载分类树
+  // 注意：需要先加载模型列表，再加载分类树（因为分类树会合并模型数据）
   const loadPromises = [
-    loadModelList(),
     loadTemplateModelTree()
   ]
   
-  // 如果需要显示分类树，才加载分类树数据
+  // 如果需要显示分类树，先加载模型列表，再加载分类树
   if (showCategoryTree.value) {
-    loadPromises.push(loadCategoryTree())
+    await loadModelList() // 先加载模型列表
+    loadPromises.push(loadCategoryTree()) // 再加载分类树（会合并模型）
+  } else {
+    loadPromises.push(loadModelList())
   }
   
   await Promise.all(loadPromises)
 
   // 首次进入页面默认拉取实体列表（不传 modelId 也能加载）
   await loadEntityList()
+  
+  // 初始化表格行拖拽（延迟执行，确保表格已渲染）
+  if (showCategoryTree.value) {
+    // 使用 setTimeout 确保 DOM 已更新
+    setTimeout(() => {
+      initTableRowDrag()
+    }, 300)
+  }
 })
 
 // 新增业务类型
@@ -1057,6 +1479,200 @@ const handleBusinessTypeCreated = async () => {
   // 根据当前选中的业务类型刷新分类树、模板模型树、模型列表和实体列表
   if (currentBusinessType.value) {
     await Promise.all([loadCategoryTree(), loadTemplateModelTree(), loadModelList(), loadEntityList()])
+  }
+}
+
+// ==================== 实体拖拽到分类功能 ====================
+
+// 实体拖拽开始（通过监听 ProTable 的行拖拽事件）
+const handleEntityDragStart = (entity: any) => {
+  if (!entity || !entity.modelId) {
+    console.warn('实体数据无效或没有 modelId，无法拖拽')
+    return
+  }
+  draggedEntity.value = entity
+  console.log('开始拖拽实体:', entity.name, '模型ID:', entity.modelId)
+}
+
+// 实体拖拽结束
+const handleEntityDragEnd = () => {
+  draggedEntity.value = null
+  dragOverCategoryId.value = null
+}
+
+// 分类树节点拖拽悬停处理
+const handleCategoryTreeDragOver = (event: DragEvent, nodeData: any) => {
+  if (!draggedEntity.value) return
+  
+  // 不允许拖拽到模型节点，只允许拖拽到分类的叶子节点
+  if (nodeData && !nodeData.isModel && isLeafNode(nodeData)) {
+    event.preventDefault()
+    event.stopPropagation()
+    dragOverCategoryId.value = nodeData.id
+    
+    const treeNode = event.currentTarget as HTMLElement
+    if (treeNode) {
+      treeNode.classList.add('drag-over-category')
+    }
+  }
+}
+
+// 分类树节点拖拽离开
+const handleCategoryTreeDragLeave = (event: DragEvent, nodeData: any) => {
+  const treeNode = event.currentTarget as HTMLElement
+  if (treeNode) {
+    treeNode.classList.remove('drag-over-category')
+  }
+  
+  // 延迟清除悬停状态，避免快速移动时闪烁
+  setTimeout(() => {
+    if (dragOverCategoryId.value === nodeData?.id) {
+      dragOverCategoryId.value = null
+    }
+  }, 100)
+}
+
+// 分类树节点放置（实体拖拽到分类）
+const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
+  if (!draggedEntity.value) {
+    return
+  }
+  
+  event.preventDefault()
+  event.stopPropagation()
+  
+  const treeNode = event.currentTarget as HTMLElement
+  if (treeNode) {
+    treeNode.classList.remove('drag-over-category')
+  }
+  
+  // 不允许拖拽到模型节点，只允许拖拽到分类的叶子节点
+  if (!nodeData || nodeData.isModel || !isLeafNode(nodeData)) {
+    ElMessage.warning('只能拖拽到分类的叶子节点')
+    draggedEntity.value = null
+    dragOverCategoryId.value = null
+    return
+  }
+  
+  // 检查实体是否有 modelId
+  if (!draggedEntity.value.modelId) {
+    ElMessage.warning('该实体没有关联模型，无法绑定分类')
+    draggedEntity.value = null
+    dragOverCategoryId.value = null
+    return
+  }
+  
+  // 保存实体引用，避免在异步操作中被清空
+  const entityToBind = draggedEntity.value
+  const targetCategoryId = nodeData.id
+  const targetCategoryName = nodeData.name
+  const modelId = entityToBind.modelId
+  
+  try {
+    // 先获取完整的模型数据
+    const modelDetailRes = await BusinessModelApi.getBusinessModel(modelId)
+    const modelDetail = modelDetailRes?.data || modelDetailRes || {}
+    
+    // 检查模型是否已经绑定到该分类
+    if (modelDetail.categoryId === targetCategoryId) {
+      ElMessage.info('该实体的模型已绑定到该分类')
+      draggedEntity.value = null
+      dragOverCategoryId.value = null
+      return
+    }
+    
+    // 构建完整的更新数据，只修改 categoryId
+    const updateData = {
+      id: modelId,
+      name: modelDetail.name || '',
+      businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
+      description: modelDetail.description || '',
+      status: modelDetail.status !== undefined ? modelDetail.status : 1,
+      categoryId: targetCategoryId
+    }
+    
+    // 调用接口更新模型的分类绑定
+    await BusinessModelApi.updateBusinessModel(updateData)
+    ElMessage.success(`已将实体"${entityToBind.name}"的模型绑定到分类"${targetCategoryName}"`)
+    
+    // 刷新模型列表和实体列表
+    await loadModelList()
+    // 刷新分类树（会重新合并模型数据）
+    await loadCategoryTree()
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
+    
+    // 更新选中状态（如果当前选中的分类就是目标分类）
+    if (selectedCategoryId.value === targetCategoryId) {
+      selectedCategoryName.value = targetCategoryName
+    }
+  } catch (error: any) {
+    console.error('绑定分类失败', error)
+    ElMessage.error('绑定分类失败：' + (error?.message || '未知错误'))
+  } finally {
+    draggedEntity.value = null
+    dragOverCategoryId.value = null
+  }
+}
+
+// 解除模型与分类的绑定
+const handleUnbindModel = async (modelData: any) => {
+  if (!modelData || !modelData.originalModelId) {
+    ElMessage.warning('模型数据无效')
+    return
+  }
+  
+  try {
+    // 确认解除绑定
+    await ElMessageBox.confirm(
+      `确定要解除模型"${modelData.name}"与分类的绑定吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    // 获取完整的模型数据
+    const modelDetailRes = await BusinessModelApi.getBusinessModel(modelData.originalModelId)
+    const modelDetail = modelDetailRes?.data || modelDetailRes || {}
+    
+    // 检查模型是否已经绑定分类
+    if (!modelDetail.categoryId) {
+      ElMessage.info('该模型未绑定分类')
+      return
+    }
+    
+    // 构建更新数据，将 categoryId 设置为 null 来解除绑定
+    const updateData = {
+      id: modelData.originalModelId,
+      name: modelDetail.name || modelData.name || '',
+      businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
+      description: modelDetail.description || '',
+      status: modelDetail.status !== undefined ? modelDetail.status : 1,
+      categoryId: null // 设置为 null 解除绑定
+    }
+    
+    // 调用接口解除绑定
+    await BusinessModelApi.updateBusinessModel(updateData)
+    ElMessage.success(`已解除模型"${modelData.name}"与分类的绑定`)
+    
+    // 刷新模型列表和分类树
+    await loadModelList()
+    await loadCategoryTree()
+    
+    // 如果当前选中的是该模型，清除选中状态
+    if (selectedModelId.value === modelData.originalModelId) {
+      selectedModelId.value = null
+    }
+    
+    // 刷新实体列表（根据当前选中状态刷新）
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('解除绑定失败', error)
+      ElMessage.error('解除绑定失败：' + (error?.message || '未知错误'))
+    }
   }
 }
 
@@ -1114,6 +1730,23 @@ onUnmounted(() => {
       
       .el-button {
         padding: 4px;
+      }
+      
+      // 模型节点的解除绑定样式
+      &.model-unbind-action {
+        .unbind-text {
+          color: #f56c6c;
+          font-size: 12px;
+          cursor: pointer;
+          padding: 2px 4px;
+          border-radius: 2px;
+          transition: all 0.2s ease;
+          
+          &:hover {
+            background-color: #fef0f0;
+            color: #f56c6c;
+          }
+        }
       }
     }
   }
@@ -1179,5 +1812,27 @@ onUnmounted(() => {
 
 .w-100 {
   width: 100%;
+}
+
+// 拖拽相关样式
+:deep(.el-table__row) {
+  &.dragging {
+    opacity: 0.5;
+    cursor: move;
+  }
+}
+
+.tree-node-content {
+  &.drag-over-category {
+    background-color: #e6f7ff;
+    border: 1px dashed #1890ff;
+    border-radius: 4px;
+  }
+  
+  &.is-model-node {
+    &:hover {
+      background-color: #f5f7fa;
+    }
+  }
 }
 </style>

@@ -348,11 +348,10 @@ import { useMessage } from '@/hooks/web/useMessage'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { useUserStoreWithOut } from '@/store/modules/user'
-import * as DictDataApi from '@/api/system/dict/dict.data'
 import * as MenuApi from '@/api/system/menu'
 import * as DynamicTableApi from '@/api/system/dynamicTable'
+import { TemplateModelApi, type BusinessTypeCreateReqVO } from '@/api/template'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
-import { DICT_TYPE } from '@/utils/dict'
 
 const { wsCache } = useCache()
 const message = useMessage()
@@ -436,6 +435,30 @@ const next = async () => {
 //   emit('cancel')
 // }
 
+// 中文转拼音简码（简单实现）
+const chineseToCode = (chinese: string): string => {
+  const map: Record<string, string> = {
+    '区域': 'region',
+    '设备': 'equipment', 
+    '任务': 'task',
+    '人员': 'person',
+    '物资': 'material',
+    '巡检': 'inspection',
+    '维修': 'maintenance',
+    '告警': 'alarm',
+    '消防': 'fire',
+    '安全': 'safety'
+  }
+  // 先尝试直接匹配
+  if (map[chinese]) return map[chinese]
+  // 尝试部分匹配
+  for (const [key, value] of Object.entries(map)) {
+    if (chinese.includes(key)) return value
+  }
+  // 默认使用时间戳
+  return 'biz_' + Date.now()
+}
+
 // 确定按钮 - 创建业务
 const handleNext = async () => {
   // 表单验证
@@ -450,42 +473,33 @@ const handleNext = async () => {
 
   submitLoading.value = true
   try {
-    // 1. 创建字典数据
-    // 先获取下一个排序值和键值
-    const pageParams = {
-      pageNo: 1,
-      pageSize: 100,
-      label: '',
-      dictType: DICT_TYPE.BUSINESS_TYPE
-    }
-    const pageResult: any = await DictDataApi.getDictDataPage(pageParams as any)
-    const list = Array.isArray(pageResult?.list) ? pageResult.list : []
-    
-    // 计算 sort 最大值
+    // 1. 创建业务类型
+    // 先获取业务类型列表以计算排序值
     let maxSort = 0
-    if (list.length > 0) {
-      const sortList = list
-        .map((item: any) => Number(item.sort))
-        .filter((v: any) => !Number.isNaN(v))
-      if (sortList.length > 0) {
-        maxSort = Math.max(...sortList)
+    try {
+      const businessTypeList = await TemplateModelApi.getBusinessTypeList()
+      const list = Array.isArray(businessTypeList) ? businessTypeList : []
+      if (list.length > 0) {
+        const sortList = list
+          .map((item: any) => Number(item.sort))
+          .filter((v: any) => !Number.isNaN(v))
+        if (sortList.length > 0) {
+          maxSort = Math.max(...sortList) + 1
+        } else {
+          maxSort = 1
+        }
+      } else {
+        maxSort = 1
       }
+    } catch (error: any) {
+      // 如果获取列表失败，使用默认值
+      console.warn('获取业务类型列表失败，使用默认排序值:', error)
+      maxSort = 1
     }
 
-    // 计算 value（数据键值）中可转为数字的最大值
-    let maxValue = 0
-    if (list.length > 0) {
-      const valueList = list
-        .map((item: any) => Number(item.value))
-        .filter((v: any) => !Number.isNaN(v))
-      if (valueList.length > 0) {
-        maxValue = Math.max(...valueList)
-      }
-    }
+    const dictValue = chineseToCode(formData.businessName)
 
-    const dictValue = String(maxValue + 1)
-
-    // 创建字典数据
+    // 准备备注信息
     let remark = ''
     if (formData.needClassification === 'yes') {
       remark = formData.classificationType === 'pure' ? '需要分类-纯分类' : '需要分类-数据本身就是分类'
@@ -493,22 +507,29 @@ const handleNext = async () => {
       remark = '不需要分类'
     }
     
-    const dictData = {
+    // 创建业务类型
+    const businessTypeData: BusinessTypeCreateReqVO = {
       label: formData.businessName.trim(),
       value: dictValue,
-      dictType: DICT_TYPE.BUSINESS_TYPE,
-      sort: maxSort + 1,
+      sort: maxSort,
       status: CommonStatusEnum.ENABLE,
-      colorType: '',
-      cssClass: '',
       remark: remark
     }
-    await DictDataApi.createDictData(dictData as unknown as DictDataApi.DictDataVO)
-    message.success('字典数据创建成功')
+    
+    // 创建业务类型，如果失败则停止执行
+    try {
+      await TemplateModelApi.createBusinessType(businessTypeData)
+      message.success('业务类型创建成功')
+    } catch (error: any) {
+      console.error('业务类型创建失败:', error)
+      message.error(error?.msg || error?.message || '业务类型创建失败，请重试')
+      return
+    }
 
     // 2. 创建菜单
     // 查询菜单列表，找到 path 为 '/dynamicBusiness' 的菜单ID
     let templateParentId = 0 // 默认值为0（顶级菜单）
+    let menuPathWithoutQuery = ''
     try {
       let menuList = await MenuApi.getMenuList({})
       let menus = Array.isArray(menuList) ? menuList : menuList?.list || []
@@ -516,21 +537,27 @@ const handleNext = async () => {
       
       // 如果找不到 /dynamicBusiness 菜单，就先创建它
       if (!templateMenu) {
-        await MenuApi.createMenu({
-          name: '动态业务',
-          permission: '',
-          type: SystemMenuTypeEnum.DIR,
-          sort: 100,
-          parentId: 0,
-          path: '/dynamicBusiness',
-          icon: 'ep:folder',
-          component: '',
-          componentName: '',
-          status: CommonStatusEnum.ENABLE,
-          visible: true,
-          keepAlive: false,
-          alwaysShow: true
-        } as unknown as MenuApi.MenuVO)
+        try {
+          await MenuApi.createMenu({
+            name: '动态业务',
+            permission: '',
+            type: SystemMenuTypeEnum.DIR,
+            sort: 100,
+            parentId: 0,
+            path: '/dynamicBusiness',
+            icon: 'ep:folder',
+            component: '',
+            componentName: '',
+            status: CommonStatusEnum.ENABLE,
+            visible: true,
+            keepAlive: false,
+            alwaysShow: true
+          } as unknown as MenuApi.MenuVO)
+        } catch (error: any) {
+          console.error('创建父菜单失败:', error)
+          message.error(error?.msg || error?.message || '创建父菜单失败，请重试')
+          return
+        }
         
         // 重新查询菜单列表以获取新创建的菜单ID
         menuList = await MenuApi.getMenuList({})
@@ -541,13 +568,15 @@ const handleNext = async () => {
       if (templateMenu) {
         templateParentId = templateMenu.id
       }
-    } catch (error) {
-      console.error('查询或创建菜单列表失败，使用默认parentId:', error)
+    } catch (error: any) {
+      console.error('查询菜单列表失败:', error)
+      message.error(error?.msg || error?.message || '查询菜单列表失败，请重试')
+      return
     }
     
     // 创建业务菜单
     // 子菜单的 path 应该是相对路径（不带 /），且不包含 query 参数（query 会在路由生成时解析到 meta.query）
-    const menuPathWithoutQuery = `dynamicBusiness${dictValue}`
+    menuPathWithoutQuery = `dynamicBusiness${dictValue}`
     // const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${showCategoryTree}`
     const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${formData.needClassification === 'yes' ? '1' : '0'}`
     
@@ -567,28 +596,36 @@ const handleNext = async () => {
       componentName = 'classIndex'
     }
     
-    await MenuApi.createMenu({
-      alwaysShow: true,
-      // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
-      component: `dynamicBusiness/business/${componentName}`,
-      componentName: `dynamicBusiness${dictValue}`,
-      icon: "ep:chat-line-round",
-      keepAlive: true,
-      name: formData.businessName.trim(),
-      parentId: templateParentId,
-      path: menuPath, // path 可以包含 query，路由生成时会自动解析
-      permission: "",
-      sort: Number(dictValue) || 0,
-      status: CommonStatusEnum.ENABLE,
-      type: SystemMenuTypeEnum.MENU,
-      visible: true
-    } as unknown as MenuApi.MenuVO)
-    message.success('菜单创建成功')
+    // 创建业务菜单，如果失败则停止执行
+    try {
+      await MenuApi.createMenu({
+        alwaysShow: true,
+        // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
+        component: `dynamicBusiness/business/${componentName}`,
+        componentName: `dynamicBusiness${dictValue}`,
+        icon: "ep:chat-line-round",
+        keepAlive: true,
+        name: formData.businessName.trim(),
+        parentId: templateParentId,
+        path: menuPath, // path 可以包含 query，路由生成时会自动解析
+        permission: "",
+        sort: Number(maxSort) || 0,
+        status: CommonStatusEnum.ENABLE,
+        type: SystemMenuTypeEnum.MENU,
+        visible: true
+      } as unknown as MenuApi.MenuVO)
+      message.success('菜单创建成功')
+    } catch (error: any) {
+      console.error('菜单创建失败:', error)
+      message.error(error?.msg || error?.message || '菜单创建失败，请重试')
+      return
+    }
 
     // 3. 创建业务类型配置
     try {
       // 生成专用表名，格式：biz_{code}_{timestamp}
       // const tableName = `biz_${dictValue}_${Date.now()}`
+      const tableName = `biz_${dictValue}`
       
       // 判断是否需要显示分类树：需要分类时显示，无需分类时不显示
       const showCategoryTree = formData.needClassification === 'yes'
@@ -597,7 +634,7 @@ const handleNext = async () => {
         businessTypeCode: dictValue,
         name: formData.businessName.trim(),
         storageType: 'DEDICATED_DYNAMIC',
-        // dedicatedTableName: tableName,
+        dedicatedTableName: tableName,
         description: formData.businessName.trim() + ' - 动态业务',
         status: 1,
         showCategoryTree: showCategoryTree ? 1 : 0 // 添加配置项：1-显示分类树，0-不显示
