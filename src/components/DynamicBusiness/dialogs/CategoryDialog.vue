@@ -32,10 +32,6 @@
         <el-divider content-position="left">
           <span style="font-size: 12px; color: #909399;">{{ currentModelName }} 字段</span>
         </el-divider>
-        <!-- 调试信息 -->
-        <div style="font-size: 10px; color: #999; margin-bottom: 10px;">
-          [DEBUG] 字段列表: {{ modelFields.map(f => ({ name: f.field.name, type: f.field.type, options: f.field.options })) }}
-        </div>
         <el-form-item 
           v-for="fieldAssignment in modelFields" 
           :key="fieldAssignment.field.id" 
@@ -170,11 +166,9 @@ const parentPlaceholder = computed(() => `选择父${label.value}（可选）`)
  * @returns 选项数组
  */
 const parseFieldOptions = (optionsJson?: string): FieldOption[] => {
-  console.log('[CategoryDialog] parseFieldOptions 输入:', optionsJson)
   if (!optionsJson) return []
   try {
     const parsed = JSON.parse(optionsJson)
-    console.log('[CategoryDialog] parseFieldOptions 解析结果:', parsed)
     if (Array.isArray(parsed)) {
       return parsed.map(item => ({
         label: item.label || item.name || String(item.value),
