@@ -236,7 +236,6 @@ import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRouter } from 'vue-router'
-import * as DynamicTableApi from '@/api/system/dynamicTable'
 
 const { currentRoute } = useRouter() 
 // 通过 meta.query 获取到参数
@@ -244,8 +243,9 @@ const { currentRoute } = useRouter()
 const businessTypeOptions = ref<Array<{ label: string; value: any }>>([])
 const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query) // 业务类型
 
-// 是否显示分类树（从业务类型配置中获取）
-const showCategoryTree = ref(true) // 默认显示
+// 是否显示分类树（从路由参数中获取）
+const routeQuery = (currentRoute.value.meta as any)?.query || {}
+const showCategoryTree = ref(routeQuery.showCategoryTree !== '0') // 默认为 true，如果明确传了 '0' 则为 false
 
 // 字典缓存
 const dictStore = useDictStoreWithOut()
@@ -1011,21 +1011,6 @@ const findNodeById = (nodes, id) => {
 
 
 
-// 加载业务类型配置
-const loadBusinessTypeConfig = async () => {
-  try {
-    if (!currentBusinessType.value) {
-      return
-    }
-    const config = await DynamicTableApi.getBusinessTypeConfigByCode(String(currentBusinessType.value))
-    // 根据配置决定是否显示分类树，默认显示（兼容旧数据）
-    showCategoryTree.value = config?.showCategoryTree !== undefined ? config.showCategoryTree === 1 : true
-  } catch (error) {
-    console.error('获取业务类型配置失败:', error)
-    // 如果获取失败，默认显示分类树（兼容旧数据）
-    showCategoryTree.value = true
-  }
-}
 
 // 初始化
 onMounted(async () => {
@@ -1037,11 +1022,9 @@ onMounted(async () => {
   }
   
   console.log('初始化，业务类型:', currentBusinessType.value)
+  console.log('是否显示分类树:', showCategoryTree.value)
   
-  // 先加载业务类型配置，确定是否显示分类树
-  await loadBusinessTypeConfig()
-  
-  // 根据配置决定是否加载分类树
+  // 根据路由参数决定是否加载分类树
   const loadPromises = [
     loadModelList(),
     loadTemplateModelTree()

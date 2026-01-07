@@ -548,7 +548,8 @@ const handleNext = async () => {
     // 创建业务菜单
     // 子菜单的 path 应该是相对路径（不带 /），且不包含 query 参数（query 会在路由生成时解析到 meta.query）
     const menuPathWithoutQuery = `dynamicBusiness${dictValue}`
-    const menuPath = `${menuPathWithoutQuery}?query=${dictValue}`
+    // const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${showCategoryTree}`
+    const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${formData.needClassification === 'yes' ? '1' : '0'}`
     
     // 根据分类类型确定 component
     let componentName = ''
