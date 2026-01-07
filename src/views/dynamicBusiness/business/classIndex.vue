@@ -25,7 +25,7 @@
           :pageNo="entityQueryParams.pageNo"
           :pageSize="entityQueryParams.pageSize"
           :total="entityTotal"
-          :leftPanelWidth="280"
+          :leftPanelWidth="showCategoryTree ? 280 : 0"
           :treeProps="{ children: 'children', hasChildren: 'hasChildren' }"
           :defaultExpandAll="true"
           rowKey="id"
@@ -37,7 +37,7 @@
           add-button-text="添加实体"
         >
           <!-- 左侧树面板插槽 -->
-          <template #left-panel>
+          <template v-if="showCategoryTree" #left-panel>
             <div class="header-title">
               <el-button type="primary" plain @click="handleAddCategory" size="small" style="align-items: right;margin-bottom: 10px;">
                 <el-icon class="mr-4px"><Plus /></el-icon>
@@ -236,12 +236,16 @@ import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRouter } from 'vue-router'
+import * as DynamicTableApi from '@/api/system/dynamicTable'
 
 const { currentRoute } = useRouter() 
 // 通过 meta.query 获取到参数
 // 业务类型
 const businessTypeOptions = ref<Array<{ label: string; value: any }>>([])
 const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query) // 业务类型
+
+// 是否显示分类树（从业务类型配置中获取）
+const showCategoryTree = ref(true) // 默认显示
 
 // 字典缓存
 const dictStore = useDictStoreWithOut()
@@ -1007,6 +1011,22 @@ const findNodeById = (nodes, id) => {
 
 
 
+// 加载业务类型配置
+const loadBusinessTypeConfig = async () => {
+  try {
+    if (!currentBusinessType.value) {
+      return
+    }
+    const config = await DynamicTableApi.getBusinessTypeConfigByCode(String(currentBusinessType.value))
+    // 根据配置决定是否显示分类树，默认显示（兼容旧数据）
+    showCategoryTree.value = config?.showCategoryTree !== undefined ? config.showCategoryTree === 1 : true
+  } catch (error) {
+    console.error('获取业务类型配置失败:', error)
+    // 如果获取失败，默认显示分类树（兼容旧数据）
+    showCategoryTree.value = true
+  }
+}
+
 // 初始化
 onMounted(async () => {
   // 检查业务类型是否有值
@@ -1018,12 +1038,21 @@ onMounted(async () => {
   
   console.log('初始化，业务类型:', currentBusinessType.value)
   
-  // 同时加载分类树和模板模型树（模板模型树保留用于新增实体时选择模型）
-  await Promise.all([
+  // 先加载业务类型配置，确定是否显示分类树
+  await loadBusinessTypeConfig()
+  
+  // 根据配置决定是否加载分类树
+  const loadPromises = [
     loadModelList(),
-    loadCategoryTree(),
     loadTemplateModelTree()
-  ])
+  ]
+  
+  // 如果需要显示分类树，才加载分类树数据
+  if (showCategoryTree.value) {
+    loadPromises.push(loadCategoryTree())
+  }
+  
+  await Promise.all(loadPromises)
 
   // 首次进入页面默认拉取实体列表（不传 modelId 也能加载）
   await loadEntityList()

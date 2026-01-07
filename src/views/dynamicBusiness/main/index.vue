@@ -15,7 +15,7 @@
       </div>
 
       <!-- 管理对象是否需要分类 -->
-      <div class="form-item">
+      <div v-if="currentStep === 1" class="form-item">
         <div class="question-label">管理对象是否需要分类?</div>
         
         <div class="radio-options">
@@ -35,11 +35,85 @@
               <span class="radio-text">需要 (推荐)</span>
             </el-radio>
             <div class="example-text">
-              示例:设备按"消防设备 > 灭火器"进行分类管理
+              示例:数据需要分类，例如：设备按"消防设备 > 灭火器"进行分类管理
             </div>
             <!-- 预留位置用于代码块或图片 -->
             <div class="code-image-slot">
-              <slot name="yes-content"></slot>
+              <slot name="yes-content">
+                <!-- 带分类的树形结构示例 - 左右布局 -->
+                <div class="classification-preview">
+                  <!-- 左侧分类树 -->
+                  <div class="category-tree">
+                    <div class="preview-item category">
+                      <i class="ep:folder-opened"></i>
+                      <span>消防设备</span>
+                    </div>
+                    <div class="preview-item subcategory active">
+                      <i class="ep:arrow-right"></i>
+                      <i class="ep:folder"></i>
+                      <span>灭火器</span>
+                    </div>
+                    <div class="preview-item subcategory">
+                      <i class="ep:arrow-right"></i>
+                      <i class="ep:folder"></i>
+                      <span>消防栓</span>
+                    </div>
+                    <div class="preview-item category">
+                      <i class="ep:folder-opened"></i>
+                      <span>安全设备</span>
+                    </div>
+                    <div class="preview-item subcategory">
+                      <i class="ep:arrow-right"></i>
+                      <i class="ep:folder"></i>
+                      <span>监控摄像头</span>
+                    </div>
+                  </div>
+                  <!-- 右侧筛选列表 - 表格形式 -->
+                  <div class="filtered-list">
+                    <div class="list-header">
+                      <span class="filter-label">灭火器</span>
+                      <span class="item-count">(3项)</span>
+                    </div>
+                    <table class="preview-table">
+                      <thead>
+                        <tr>
+                          <th>设备名称</th>
+                          <th>状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>
+                            <i class="ep:document"></i>
+                            <span>干粉灭火器-A01</span>
+                          </td>
+                          <td>
+                            <span class="status-badge normal">正常</span>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td>
+                            <i class="ep:document"></i>
+                            <span>泡沫灭火器-B02</span>
+                          </td>
+                          <td>
+                            <span class="status-badge normal">正常</span>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td>
+                            <i class="ep:document"></i>
+                            <span>二氧化碳灭火器-C03</span>
+                          </td>
+                          <td>
+                            <span class="status-badge warning">待检</span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </slot>
             </div>
           </div>
 
@@ -59,11 +133,194 @@
               <span class="radio-text">不需要</span>
             </el-radio>
             <div class="example-text">
-              示例:简单的任务列表,无需分类
+              示例:简单的列表,无需分类
             </div>
             <!-- 预留位置用于代码块或图片 -->
             <div class="code-image-slot">
-              <slot name="no-content"></slot>
+              <slot name="no-content">
+                <!-- 不带分类的扁平列表示例 -->
+                <div class="flat-list-preview">
+                  <div class="preview-item flat-item">
+                    <i class="ep:document"></i>
+                    <span>设备一</span>
+                  </div>
+                  <div class="preview-item flat-item">
+                    <i class="ep:document"></i>
+                    <span>设备二</span>
+                  </div>
+                  <div class="preview-item flat-item">
+                    <i class="ep:document"></i>
+                    <span>设备三</span>
+                  </div>
+                  <div class="preview-item flat-item">
+                    <i class="ep:document"></i>
+                    <span>设备四</span>
+                  </div>
+                  <div class="preview-item flat-item">
+                    <i class="ep:document"></i>
+                    <span>设备五</span>
+                  </div>
+                </div>
+              </slot>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分类类型选择（仅在选择了需要分类时显示） -->
+      <div v-if="currentStep === 2 && formData.needClassification === 'yes'" class="form-item">
+        <div class="question-label">请选择分类类型</div>
+        
+        <div class="radio-options">
+          <!-- 纯分类选项 -->
+          <div 
+            class="radio-option-item" 
+            :class="{ active: formData.classificationType === 'pure' }"
+            @click="formData.classificationType = 'pure'"
+          >
+            <el-radio
+              v-model="formData.classificationType"
+              label="pure"
+              class="radio-btn"
+              @change="handleClassificationTypeChange"
+              @click.stop
+            >
+              <span class="radio-text">纯分类</span>
+            </el-radio>
+            <div class="example-text">
+              示例:设备管理，左侧分类右侧设备数据
+            </div>
+            <!-- 预览效果 -->
+            <div class="code-image-slot">
+              <div class="classification-preview">
+                <!-- 左侧分类树 -->
+                <div class="category-tree">
+                  <div class="preview-item category">
+                    <i class="ep:folder-opened"></i>
+                    <span>消防设备</span>
+                  </div>
+                  <div class="preview-item subcategory active">
+                    <i class="ep:arrow-right"></i>
+                    <i class="ep:folder"></i>
+                    <span>灭火器</span>
+                  </div>
+                  <div class="preview-item subcategory">
+                    <i class="ep:arrow-right"></i>
+                    <i class="ep:folder"></i>
+                    <span>消防栓</span>
+                  </div>
+                </div>
+                <!-- 右侧筛选列表 - 表格形式 -->
+                <div class="filtered-list">
+                  <div class="list-header">
+                    <span class="filter-label">灭火器</span>
+                    <span class="item-count">(3项)</span>
+                  </div>
+                  <table class="preview-table">
+                    <thead>
+                      <tr>
+                        <th>设备名称</th>
+                        <th>状态</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <i class="ep:document"></i>
+                          <span>干粉灭火器-A01</span>
+                        </td>
+                        <td>
+                          <span class="status-badge normal">正常</span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <i class="ep:document"></i>
+                          <span>泡沫灭火器-B02</span>
+                        </td>
+                        <td>
+                          <span class="status-badge normal">正常</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 数据本身就是分类选项 -->
+          <div 
+            class="radio-option-item" 
+            :class="{ active: formData.classificationType === 'data' }"
+            @click="formData.classificationType = 'data'"
+          >
+            <el-radio
+              v-model="formData.classificationType"
+              label="data"
+              class="radio-btn"
+              @change="handleClassificationTypeChange"
+              @click.stop
+            >
+              <span class="radio-text">数据本身就是分类</span>
+            </el-radio>
+            <div class="example-text">
+              示例:区域管理，分类本身需要记录一些数据
+            </div>
+            <!-- 预览效果 -->
+            <div class="code-image-slot">
+              <div class="classification-preview">
+                <!-- 左侧分类树（数据本身就是分类） -->
+                <div class="category-tree">
+                  <div class="preview-item category active">
+                    <i class="ep:folder-opened"></i>
+                    <span>华东区</span>
+                    <!-- <span class="data-badge">有数据</span> -->
+                  </div>
+                  <div class="preview-item subcategory">
+                    <i class="ep:arrow-right"></i>
+                    <i class="ep:folder"></i>
+                    <span>上海市</span>
+                    <!-- <span class="data-badge">有数据</span> -->
+                  </div>
+                  <div class="preview-item subcategory">
+                    <i class="ep:arrow-right"></i>
+                    <i class="ep:folder"></i>
+                    <span>江苏省</span>
+                    <!-- <span class="data-badge">有数据</span> -->
+                  </div>
+                  <div class="preview-item category">
+                    <i class="ep:folder-opened"></i>
+                    <span>华南区</span>
+                    <!-- <span class="data-badge">有数据</span> -->
+                  </div>
+                </div>
+                <!-- 右侧详情展示 -->
+                <div class="filtered-list">
+                  <div class="list-header">
+                    <span class="filter-label">华东区</span>
+                    <span class="item-count">详情</span>
+                  </div>
+                  <div class="detail-preview" style="padding: 6px;">
+                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
+                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">区域代码:</span>
+                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">HD001</span>
+                    </div>
+                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
+                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">负责人:</span>
+                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">张三</span>
+                    </div>
+                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
+                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">联系电话:</span>
+                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">138****8888</span>
+                    </div>
+                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
+                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">区域面积:</span>
+                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">5000 km²</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -71,8 +328,14 @@
 
       <!-- 底部按钮 -->
       <div class="footer-buttons">
-        <!-- <el-button @click="handleCancel">取消</el-button> -->
-        <el-button type="primary" :loading="submitLoading" @click="handleNext">确定</el-button>
+        <el-button v-if="currentStep > 1" @click="prevStep">上一步</el-button>
+        <el-button 
+          type="primary" 
+          :loading="submitLoading" 
+          @click="next"
+        >
+          {{ currentStep === 1 ? '下一步' : '确定' }}
+        </el-button>
       </div>
     </div>
   </div>
@@ -97,10 +360,14 @@ const router = useRouter()
 const permissionStore = usePermissionStoreWithOut()
 const userStore = useUserStoreWithOut()
 
+// 当前步骤：1-选择是否需要分类，2-选择分类类型
+const currentStep = ref(1)
+
 // 表单数据
 const formData = reactive({
   businessName: '',
-  needClassification: '' as 'yes' | 'no' | ''
+  needClassification: '' as 'yes' | 'no' | '',
+  classificationType: '' as 'pure' | 'data' | '' // pure: 纯分类, data: 数据本身就是分类
 })
 
 // 提交加载状态
@@ -108,7 +375,56 @@ const submitLoading = ref(false)
 
 // 单选按钮变化事件
 const handleRadioChange = () => {
+  // 如果选择了不需要分类，重置分类类型
+  if (formData.needClassification === 'no') {
+    formData.classificationType = ''
+  }
+}
+
+// 分类类型变化事件
+const handleClassificationTypeChange = () => {
   // 可以在这里处理变化逻辑
+}
+
+// 上一步
+const prevStep = () => {
+  if (currentStep.value > 1) {
+    currentStep.value--
+  }
+}
+
+// 下一步/确定
+const next = async () => {
+  // 第一步验证
+  if (currentStep.value === 1) {
+    if (!formData.businessName.trim()) {
+      message.warning('请输入业务名称')
+      return
+    }
+    if (!formData.needClassification) {
+      message.warning('请选择管理对象是否需要分类')
+      return
+    }
+    
+    // 如果选择了需要分类，进入第二步
+    if (formData.needClassification === 'yes') {
+      currentStep.value = 2
+      return
+    }
+    // 如果选择了不需要分类，直接提交
+    await handleNext()
+    return
+  }
+  
+  // 第二步验证（仅在需要分类时）
+  if (currentStep.value === 2) {
+    if (formData.needClassification === 'yes' && !formData.classificationType) {
+      message.warning('请选择分类类型')
+      return
+    }
+    // 提交
+    await handleNext()
+  }
 }
 
 // 取消按钮
@@ -170,6 +486,13 @@ const handleNext = async () => {
     const dictValue = String(maxValue + 1)
 
     // 创建字典数据
+    let remark = ''
+    if (formData.needClassification === 'yes') {
+      remark = formData.classificationType === 'pure' ? '需要分类-纯分类' : '需要分类-数据本身就是分类'
+    } else {
+      remark = '不需要分类'
+    }
+    
     const dictData = {
       label: formData.businessName.trim(),
       value: dictValue,
@@ -178,7 +501,7 @@ const handleNext = async () => {
       status: CommonStatusEnum.ENABLE,
       colorType: '',
       cssClass: '',
-      remark: formData.needClassification === 'yes' ? '需要分类' : '不需要分类'
+      remark: remark
     }
     await DictDataApi.createDictData(dictData as unknown as DictDataApi.DictDataVO)
     message.success('字典数据创建成功')
@@ -226,10 +549,27 @@ const handleNext = async () => {
     // 子菜单的 path 应该是相对路径（不带 /），且不包含 query 参数（query 会在路由生成时解析到 meta.query）
     const menuPathWithoutQuery = `dynamicBusiness${dictValue}`
     const menuPath = `${menuPathWithoutQuery}?query=${dictValue}`
+    
+    // 根据分类类型确定 component
+    let componentName = ''
+    if (formData.needClassification === 'yes') {
+      // 需要分类
+      if (formData.classificationType === 'pure') {
+        // 纯分类
+        componentName = 'classIndex'
+      } else if (formData.classificationType === 'data') {
+        // 分类本身就是数据
+        componentName = 'easyIndex'
+      }
+    } else {
+      // 无需分类
+      componentName = 'classIndex'
+    }
+    
     await MenuApi.createMenu({
       alwaysShow: true,
       // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
-      component: `dynamicBusiness/business/${formData.needClassification === 'yes' ? 'classIndex' : 'easyIndex'}`,
+      component: `dynamicBusiness/business/${componentName}`,
       componentName: `dynamicBusiness${dictValue}`,
       icon: "ep:chat-line-round",
       keepAlive: true,
@@ -249,13 +589,17 @@ const handleNext = async () => {
       // 生成专用表名，格式：biz_{code}_{timestamp}
       // const tableName = `biz_${dictValue}_${Date.now()}`
       
+      // 判断是否需要显示分类树：需要分类时显示，无需分类时不显示
+      const showCategoryTree = formData.needClassification === 'yes'
+      
       await DynamicTableApi.createBusinessTypeConfig({
         businessTypeCode: dictValue,
         name: formData.businessName.trim(),
-        storageType: 'GENERIC',
+        storageType: 'DEDICATED_DYNAMIC',
         // dedicatedTableName: tableName,
         description: formData.businessName.trim() + ' - 动态业务',
-        status: 1
+        status: 1,
+        showCategoryTree: showCategoryTree ? 1 : 0 // 添加配置项：1-显示分类树，0-不显示
       })
       message.success('业务类型配置创建成功')
     } catch (error: any) {
@@ -409,10 +753,12 @@ const emit = defineEmits<{
     .radio-options {
       display: flex;
       gap: 30px;
-      align-items: flex-start;
+      align-items: stretch;
 
       .radio-option-item {
         flex: 1;
+        display: flex;
+        flex-direction: column;
         padding: 20px;
         border: 1px solid #e0e0e0;
         border-radius: 8px;
@@ -453,8 +799,273 @@ const emit = defineEmits<{
 
         .code-image-slot {
           margin-top: 15px;
-          min-height: 100px;
-          // 可以根据需要调整高度和样式
+          flex: 1;
+          min-height: 200px;
+          padding: 12px;
+          background-color: #fff;
+          border-radius: 6px;
+          border: 1px solid #e8e8e8;
+          display: flex;
+          flex-direction: column;
+          
+          // 带分类的树形结构样式 - 左右布局
+          .classification-preview {
+            display: flex;
+            flex: 1;
+            gap: 12px;
+            align-items: flex-start;
+            
+            // 左侧分类树
+            .category-tree {
+              flex: 0 0 45%;
+              border-right: 1px solid #e8e8e8;
+              padding-right: 12px;
+              
+              .preview-item {
+                display: flex;
+                align-items: center;
+                padding: 6px 8px;
+                font-size: 12px;
+                color: #606266;
+                transition: all 0.2s;
+                border-radius: 4px;
+                cursor: pointer;
+                
+                &:hover {
+                  background-color: #f5f7fa;
+                }
+                
+                i {
+                  margin-right: 6px;
+                  font-size: 14px;
+                  color: #409eff;
+                }
+                
+                &.category {
+                  font-weight: 500;
+                  color: #303133;
+                  margin-top: 4px;
+                  
+                  &:first-child {
+                    margin-top: 0;
+                  }
+                  
+                  i {
+                    color: #409eff;
+                  }
+                  
+                  .data-badge {
+                    margin-left: auto;
+                    padding: 2px 6px;
+                    background-color: #f0f9ff;
+                    color: #409eff;
+                    border-radius: 3px;
+                    font-size: 10px;
+                    font-weight: normal;
+                  }
+                }
+                
+                &.subcategory {
+                  padding-left: 24px;
+                  color: #606266;
+                  
+                  i.ep\:arrow-right {
+                    color: #c0c4cc;
+                    font-size: 12px;
+                    margin-right: 4px;
+                  }
+                  
+                  &.active {
+                    background-color: #ecf5ff;
+                    color: #409eff;
+                    
+                    i {
+                      color: #409eff;
+                    }
+                  }
+                  
+                  .data-badge {
+                    margin-left: auto;
+                    padding: 2px 6px;
+                    background-color: #f0f9ff;
+                    color: #409eff;
+                    border-radius: 3px;
+                    font-size: 10px;
+                    font-weight: normal;
+                  }
+                }
+              }
+            }
+            
+            // 右侧筛选列表
+            .filtered-list {
+              flex: 1;
+              
+              .list-header {
+                display: flex;
+                align-items: center;
+                padding: 6px 8px;
+                margin-bottom: 8px;
+                font-size: 12px;
+                font-weight: 500;
+                color: #303133;
+                border-bottom: 1px solid #e8e8e8;
+                
+                .filter-label {
+                  color: #409eff;
+                  margin-right: 6px;
+                }
+                
+                .item-count {
+                  color: #909399;
+                  font-weight: normal;
+                }
+              }
+              
+              .preview-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 12px;
+                
+                thead {
+                  background-color: #f5f7fa;
+                  
+                  th {
+                    padding: 8px;
+                    text-align: left;
+                    font-weight: 500;
+                    color: #303133;
+                    border-bottom: 1px solid #e8e8e8;
+                    font-size: 12px;
+                    
+                    &:first-child {
+                      padding-left: 8px;
+                    }
+                    
+                    &:last-child {
+                      padding-right: 8px;
+                    }
+                  }
+                }
+                
+                tbody {
+                  tr {
+                    transition: all 0.2s;
+                    
+                    &:hover {
+                      background-color: #f5f7fa;
+                    }
+                    
+                    td {
+                      padding: 8px;
+                      color: #606266;
+                      border-bottom: 1px solid #f0f0f0;
+                      
+                      &:first-child {
+                        padding-left: 8px;
+                        display: flex;
+                        align-items: center;
+                        
+                        i {
+                          margin-right: 6px;
+                          font-size: 14px;
+                          color: #909399;
+                        }
+                      }
+                      
+                      &:last-child {
+                        padding-right: 8px;
+                      }
+                    }
+                    
+                    &:last-child td {
+                      border-bottom: none;
+                    }
+                  }
+                }
+                
+                .status-badge {
+                  display: inline-block;
+                  padding: 2px 8px;
+                  border-radius: 3px;
+                  font-size: 11px;
+                  
+                  &.normal {
+                    background-color: #f0f9ff;
+                    color: #409eff;
+                  }
+                  
+                  &.warning {
+                    background-color: #fef0f0;
+                    color: #f56c6c;
+                  }
+                }
+                
+                // 详情预览样式（数据本身就是分类）
+                .detail-preview {
+                  padding: 6px !important;
+                  
+                  .detail-item {
+                    display: flex;
+                    align-items: center;
+                    padding: 4px 0 !important;
+                    font-size: 9px !important;
+                    border-bottom: 1px solid #f0f0f0;
+                    
+                    &:last-child {
+                      border-bottom: none;
+                    }
+                    
+                    .detail-label {
+                      color: #c0c4cc !important;
+                      width: 80px;
+                      flex-shrink: 0;
+                      font-size: 9px !important;
+                      line-height: 1.4;
+                    }
+                    
+                    .detail-value {
+                      color: #909399 !important;
+                      font-weight: normal !important;
+                      font-size: 9px !important;
+                      line-height: 1.4;
+                    }
+                  }
+                }
+              }
+            }
+          }
+          
+          // 不带分类的扁平列表样式
+          .flat-list-preview {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            
+            .preview-item {
+              display: flex;
+              align-items: center;
+              padding: 8px 10px;
+              font-size: 12px;
+              color: #606266;
+              border-bottom: 1px solid #f0f0f0;
+              transition: all 0.2s;
+              
+              &:last-child {
+                border-bottom: none;
+              }
+              
+              &:hover {
+                background-color: #f5f7fa;
+              }
+              
+              i {
+                margin-right: 8px;
+                font-size: 14px;
+                color: #909399;
+              }
+            }
+          }
         }
       }
     }
