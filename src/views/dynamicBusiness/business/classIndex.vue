@@ -73,6 +73,9 @@
                     'drag-over-category': dragOverCategoryId === data.id,
                     'is-model-node': data.isModel
                   }"
+                  :draggable="data.isModel"
+                  @dragstart="handleTreeNodeDragStart($event, data)"
+                  @dragend="handleTreeNodeDragEnd($event, data)"
                   @dragover.prevent="handleCategoryTreeDragOver($event, data)"
                   @dragleave="handleCategoryTreeDragLeave($event, data)"
                   @drop.prevent="handleCategoryTreeDrop($event, data)"
@@ -237,11 +240,12 @@
       ref="businessEntityDrawerRef"
       :default-business-type-code="currentBusinessType"
       :model-list="modelList"
+      :showCategoryTree="showCategoryTree"
       @success="handleEntitySaveSuccess"
     />
 
     <!-- 业务实体详情抽屉 -->
-    <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" />
+    <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" :showCategoryTree="showCategoryTree" />
 
     <!-- 业务类型字典数据表单 -->
     <!-- <DictDataForm ref="dictDataFormRef" @success="handleBusinessTypeCreated" /> -->
@@ -312,6 +316,9 @@ const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query) 
 // 是否显示分类树（从路由参数中获取）
 const routeQuery = (currentRoute.value.meta as any)?.query || {}
 const showCategoryTree = ref(routeQuery.showCategoryTree !== '0') // 默认为 true，如果明确传了 '0' 则为 false
+const categoryColumnLabel = computed(
+  () => `模型${showCategoryTree.value ? '(拖拽到分类绑定)' : ''}`
+)
 
 // 字典缓存
 const dictStore = useDictStoreWithOut()
@@ -348,6 +355,7 @@ const hasSelection = computed(() => !!selectedCategoryId.value || !!selectedMode
 
 // 拖拽相关
 const draggedEntity = ref<any>(null) // 正在拖拽的实体
+const draggedModelNode = ref<any>(null) // 左侧树中正在拖拽的模型节点
 const dragOverCategoryId = ref<number | string | null>(null) // 当前拖拽悬停的分类ID
 // 实体列表加载状态
 const entityLoading = ref(false)
@@ -403,7 +411,7 @@ const entityColumns = ref<ProColumn[]>([
   // },
   {
     prop: 'categoryToModelPath',
-    label: '模型',
+    label: '', // 由下方 watch 统一控制，避免直接使用 ref
     minWidth: 250,
     showOverflowTooltip: true
   },
@@ -434,6 +442,18 @@ const entityColumns = ref<ProColumn[]>([
     disableToggle: true
   }
 ])
+
+// 根据是否显示分类树动态调整模型列标题
+watch(
+  showCategoryTree,
+  () => {
+    const column = entityColumns.value.find(col => col.prop === 'categoryToModelPath')
+    if (column) {
+      column.label = categoryColumnLabel.value
+    }
+  },
+  { immediate: true }
+)
 
 // 递归过滤树形数据
 const filterTree = (nodes: any[]): any[] => {
@@ -1484,6 +1504,24 @@ const handleBusinessTypeCreated = async () => {
 
 // ==================== 实体拖拽到分类功能 ====================
 
+// 左侧树模型节点拖拽开始
+const handleTreeNodeDragStart = (event: DragEvent, nodeData: any) => {
+  if (!nodeData?.isModel || !nodeData.originalModelId) return
+  draggedModelNode.value = nodeData
+  draggedEntity.value = null // 保证两种拖拽互斥
+  dragOverCategoryId.value = null
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'model', modelId: nodeData.originalModelId }))
+  }
+}
+
+// 左侧树模型节点拖拽结束
+const handleTreeNodeDragEnd = (_event?: DragEvent, _nodeData?: any) => {
+  draggedModelNode.value = null
+  dragOverCategoryId.value = null
+}
+
 // 实体拖拽开始（通过监听 ProTable 的行拖拽事件）
 const handleEntityDragStart = (entity: any) => {
   if (!entity || !entity.modelId) {
@@ -1502,10 +1540,10 @@ const handleEntityDragEnd = () => {
 
 // 分类树节点拖拽悬停处理
 const handleCategoryTreeDragOver = (event: DragEvent, nodeData: any) => {
-  if (!draggedEntity.value) return
+  if (!draggedEntity.value && !draggedModelNode.value) return
   
-  // 不允许拖拽到模型节点，只允许拖拽到分类的叶子节点
-  if (nodeData && !nodeData.isModel && isLeafNode(nodeData)) {
+  // 分类节点（非模型）均可作为绑定目标
+  if (nodeData && !nodeData.isModel) {
     event.preventDefault()
     event.stopPropagation()
     dragOverCategoryId.value = nodeData.id
@@ -1534,7 +1572,7 @@ const handleCategoryTreeDragLeave = (event: DragEvent, nodeData: any) => {
 
 // 分类树节点放置（实体拖拽到分类）
 const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
-  if (!draggedEntity.value) {
+  if (!draggedEntity.value && !draggedModelNode.value) {
     return
   }
   
@@ -1546,44 +1584,47 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     treeNode.classList.remove('drag-over-category')
   }
   
-  // 不允许拖拽到模型节点，只允许拖拽到分类的叶子节点
-  if (!nodeData || nodeData.isModel || !isLeafNode(nodeData)) {
-    ElMessage.warning('只能拖拽到分类的叶子节点')
+  // 不允许拖拽到模型节点，分类节点均可绑定
+  if (!nodeData || nodeData.isModel) {
+    ElMessage.warning('不能拖拽到模型节点')
     draggedEntity.value = null
     dragOverCategoryId.value = null
     return
   }
   
   // 检查实体是否有 modelId
-  if (!draggedEntity.value.modelId) {
+  const modelId = draggedEntity.value?.modelId || draggedModelNode.value?.originalModelId
+  if (!modelId) {
     ElMessage.warning('该实体没有关联模型，无法绑定分类')
     draggedEntity.value = null
+    draggedModelNode.value = null
     dragOverCategoryId.value = null
     return
   }
   
   // 保存实体引用，避免在异步操作中被清空
-  const entityToBind = draggedEntity.value
+  const entityToBind = draggedEntity.value || draggedModelNode.value
   const targetCategoryId = nodeData.id
   const targetCategoryName = nodeData.name
-  const modelId = entityToBind.modelId
+  const bindingModelId = modelId
   
   try {
     // 先获取完整的模型数据
-    const modelDetailRes = await BusinessModelApi.getBusinessModel(modelId)
+    const modelDetailRes = await BusinessModelApi.getBusinessModel(bindingModelId)
     const modelDetail = modelDetailRes?.data || modelDetailRes || {}
     
     // 检查模型是否已经绑定到该分类
     if (modelDetail.categoryId === targetCategoryId) {
       ElMessage.info('该实体的模型已绑定到该分类')
       draggedEntity.value = null
+      draggedModelNode.value = null
       dragOverCategoryId.value = null
       return
     }
     
     // 构建完整的更新数据，只修改 categoryId
     const updateData = {
-      id: modelId,
+      id: bindingModelId,
       name: modelDetail.name || '',
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
@@ -1593,7 +1634,8 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     
     // 调用接口更新模型的分类绑定
     await BusinessModelApi.updateBusinessModel(updateData)
-    ElMessage.success(`已将实体"${entityToBind.name}"的模型绑定到分类"${targetCategoryName}"`)
+    const displayName = entityToBind?.name || modelDetail?.name || '该模型'
+    ElMessage.success(`已将实体/模型"${displayName}"绑定到分类"${targetCategoryName}"`)
     
     // 刷新模型列表和实体列表
     await loadModelList()
@@ -1610,6 +1652,7 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     ElMessage.error('绑定分类失败：' + (error?.message || '未知错误'))
   } finally {
     draggedEntity.value = null
+    draggedModelNode.value = null
     dragOverCategoryId.value = null
   }
 }

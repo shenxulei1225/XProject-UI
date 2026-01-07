@@ -17,7 +17,7 @@
       <el-form-item label="实体名称" prop="name" required>
         <el-input v-model="formData.name" placeholder="请输入实体名称" />
       </el-form-item>
-      <el-form-item label="分类" prop="categoryId" v-if="showCategory">
+      <el-form-item label="分类" prop="categoryId" v-if="showCategoryField">
         <el-popover
           v-model:visible="categoryTreePopoverVisible"
           placement="bottom-start"
@@ -261,6 +261,7 @@ import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
 
+
 defineOptions({ name: 'BusinessEntityDrawer' })
 
 interface BusinessModel {
@@ -290,9 +291,15 @@ const props = withDefaults(
     modelList?: BusinessModel[]
     // 是否显示分类相关字段；easyIndex 中不需要分类时可关闭
     showCategory?: boolean
+    // 是否显示分类树（当为 false 时，不展示分类字段）
+    showCategoryTree?: boolean
+    // 是否是easyindex的分类及实体
+    isEasyIndex?: boolean
   }>(),
   {
-    showCategory: true
+    showCategory: true,
+    showCategoryTree: true,
+    isEasyIndex: false
   }
 )
 
@@ -318,6 +325,13 @@ const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
 const categoryTreePopoverVisible = ref(false)
+
+// 统一控制是否展示分类相关内容：
+// - 优先使用 showCategoryTree
+// - 兼容旧的 showCategory 配置
+const showCategoryField = computed(() => {
+  return (props.showCategoryTree ?? props.showCategory) !== false
+})
 
 const formData = ref<BusinessEntityFormModel>({
   name: '',
@@ -358,7 +372,7 @@ const selectedModelName = computed(() => {
 
 const selectedCategoryName = computed(() => {
   // 不展示分类时，直接返回空
-  if (!props.showCategory) return ''
+  if (!showCategoryField.value) return ''
   if (!formData.value.categoryId) return ''
   const findCategoryInTree = (nodes: any[]): any => {
     for (const node of nodes) {
@@ -413,7 +427,7 @@ const loadModelList = async () => {
 const loadCategoryTree = async () => {
   try {
     // easyIndex 场景不需要分类时，直接清空并返回
-    if (!props.showCategory) {
+    if (!showCategoryField.value) {
       categoryTree.value = []
       return
     }
@@ -510,7 +524,7 @@ const isLeafCategory = (node: any) => {
 
 // 处理分类树节点点击（只允许选择子节点）
 const handleCategoryNodeClick = (data: any) => {
-  if (!props.showCategory) return
+  if (!showCategoryField.value) return
   if (!isLeafCategory(data)) {
     message.warning('只能选择子节点分类')
     return
@@ -521,7 +535,7 @@ const handleCategoryNodeClick = (data: any) => {
 
 // 清除选中的分类
 const handleClearCategory = () => {
-  if (!props.showCategory) return
+  if (!showCategoryField.value) return
   formData.value.categoryId = null
 }
 
@@ -665,7 +679,7 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
 const resetForm = () => {
   formData.value = {
     name: '',
-    categoryId: props.showCategory ? null : undefined,
+    categoryId: showCategoryField.value ? null : undefined,
     businessTypeCode: props.defaultBusinessTypeCode || '',
     modelId: null,
     customFields: {},
@@ -726,7 +740,7 @@ const openForEdit = async (entity: any) => {
   
   try {
     // 加载实体详情
-    const detail = await BusinessEntityApi.getBusinessEntity(entity.id)
+    const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const entityData = (Array.isArray(detail) && detail) || detail?.data || detail
     
     formData.value = {
@@ -846,7 +860,7 @@ const submitForm = async () => {
       await BusinessEntityApi.createBusinessEntity(submitData)
       message.success(t('common.createSuccess'))
     }
-    
+
     visible.value = false
     emit('success')
   } catch (error) {

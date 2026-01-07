@@ -21,7 +21,6 @@
       <div v-loading="entityTreeLoading" class="entity-tree-wrapper">
         <el-tree
           v-if="entityTree && entityTree.length > 0"
-          ref="entityTreeRef"
           :data="entityTree"
           :props="{ children: 'children', label: 'name' }"
           :default-expand-all="entityTreeExpanded"
@@ -198,18 +197,21 @@
     ref="deviceTypeSelectDialogRef"
     :business-type-code="currentBusinessType"
     @select="handleDeviceTypeSelect"
+  
   />
   <!-- 业务实体创建/编辑抽屉-->
-  <BusinessEntityDrawer
+  <easyEntityDrawer 
     ref="businessEntityDrawerRef"
     :default-business-type-code="currentBusinessType"
     :show-category="false"
     @success="handleEntitySaveSuccess"
+    :isEasyIndex="true"
   />
   <!-- 模型管理抽屉（用于自定义模型） -->
   <ModelManageDrawer
     ref="modelManageDrawerRef"
     :current-business-type="currentBusinessType"
+     @close="handleModelManageDrawerClose"
   />
 </template>
 
@@ -219,11 +221,9 @@ import { useRouter } from 'vue-router'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
-import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
+import easyEntityDrawer  from './easyEntityDrawer.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
-import * as BusinessEntityApi from '@/api/businessEntities'
-import * as BusinessModelApi from '@/api/businessModels'
-import { handleTree } from '@/utils/tree'
+import * as CategoryApi from '@/api/system/category'
 
 // 当前业务类型（从路由 meta.query 中获取，与 classIndex 保持一致）
 const { currentRoute } = useRouter()
@@ -244,7 +244,6 @@ const pendingParentId = ref<string | number | null>(null)
 const entityTree = ref<any[]>([])
 const entityTreeLoading = ref(false)
 const entityTreeExpanded = ref(true)
-const entityTreeRef = ref<any>(null)
 // 当前选中的树节点实体（基础信息）
 const selectedEntity = ref<any>(null)
 // 右侧实体详情
@@ -397,7 +396,7 @@ const loadEntityTree = async () => {
     const params = {
       businessTypeCode: currentBusinessType.value
     }
-    const res = await BusinessEntityApi.getBusinessEntityTree(params)
+    const res = await CategoryApi.getCategoryTree(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
 
     if (list.length === 0) {
@@ -438,7 +437,13 @@ const loadEntityTree = async () => {
     entityTreeLoading.value = false
   }
 }
-
+// 处理模型管理抽屉关闭事件，刷新设备类型选择弹窗的数据
+const handleModelManageDrawerClose = () => {
+  // 刷新设备类型选择弹窗的数据
+  if (deviceTypeSelectDialogRef.value && typeof deviceTypeSelectDialogRef.value.refresh === 'function') {
+    deviceTypeSelectDialogRef.value.refresh()
+  }
+}
 // 加载右侧实体详情
 const loadEntityDetail = async (data: any) => {
   if (!data || !data.id) {
@@ -447,48 +452,13 @@ const loadEntityDetail = async (data: any) => {
   }
   entityDetailLoading.value = true
   try {
-    const res = await BusinessEntityApi.getBusinessEntity(data.id)
+    const res = await CategoryApi.getCategoryById({ businessTypeCode: currentBusinessType.value,id: data.id })
     const baseEntity = (res && (res as any).data) || res || {}
-
-    let modelName = baseEntity.modelName || ''
-    const fieldMap: Record<string, { name: string; unit: string }> = {}
-
-    // 根据模型补充模型名称和字段配置
-    if (baseEntity.modelId) {
-      try {
-        const modelRes = await BusinessModelApi.getBusinessModel(baseEntity.modelId)
-        const model =
-          (Array.isArray(modelRes) && modelRes) || (modelRes as any)?.data || modelRes || {}
-        modelName = model.name || modelName || ''
-
-        try {
-          const fieldsRes = await BusinessModelApi.getModelFields(baseEntity.modelId)
-          const fields =
-            (Array.isArray(fieldsRes) && fieldsRes) ||
-            (fieldsRes as any)?.list ||
-            (fieldsRes as any)?.records ||
-            (fieldsRes as any)?.data ||
-            []
-          fields.forEach((fieldConfig: any) => {
-            if (fieldConfig.field && fieldConfig.field.id) {
-              fieldMap[fieldConfig.field.id] = {
-                name: fieldConfig.field.name || '',
-                unit: fieldConfig.field.unit || ''
-              }
-            }
-          })
-        } catch (error) {
-          console.error(`加载实体 ${baseEntity.id} 的字段配置失败`, error)
-        }
-      } catch (error) {
-        console.error(`加载实体 ${baseEntity.id} 的模型信息失败`, error)
-      }
-    }
 
     entityDetail.value = {
       ...baseEntity,
-      modelName,
-      fieldMap
+      modelName: '',
+      fieldMap: {}
     }
   } catch (error) {
     console.error('获取实体详情失败', error)
@@ -531,7 +501,8 @@ const handleDeleteEntity = async (data: any) => {
         cancelButtonText: '取消'
       }
     )
-    await BusinessEntityApi.deleteBusinessEntity(data.id)
+    // await CategoryApi.deleteCategory({businessTypeCode: currentBusinessType.value, id: data.entityId })
+    await CategoryApi.deleteCategory({businessTypeCode: currentBusinessType.value, id: data.id })
     ElMessage.success('删除成功')
 
     // 如果当前详情是被删除的实体，则清空右侧详情

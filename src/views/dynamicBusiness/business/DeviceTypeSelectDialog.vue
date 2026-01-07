@@ -3,18 +3,31 @@
     v-model="dialogVisible"
     title="选择设备模型"
     width="50%"
+    class="device-type-dialog"
     :close-on-click-modal="false"
     @close="handleClose"
   >
     <div class="device-type-select-content">
       <!-- 已有模型 -->
+       <el-button type="primary" :icon="Plus" @click="handleSelectType('custom')" style="margin-bottom: 10px;">创建模型</el-button>
       <div class="type-section" >
-        <div class="section-title">已有模型 :</div>
-        <div class="type-options" v-if="existingTypes.length > 0">
-          <div
-            v-for="(type,index) in existingTypes"
-            :key="type.value"
-          >
+        <div class="section-title-wrapper">
+          <span class="section-title">已有模型</span>
+          <el-input
+            v-model="searchKeyword"
+            placeholder="搜索模型"
+            clearable
+            class="search-input"
+            style="width: 200px; margin-left: 12px;"
+            :prefix-icon="Search"
+          />
+        </div>
+        <div class="type-options-wrapper">
+          <div class="type-options" v-if="filteredExistingTypes.length > 0">
+            <div
+              v-for="(type,index) in filteredExistingTypes"
+              :key="type.value"
+            >
             <el-popover
               placement="bottom-start"
               :width="420"
@@ -142,15 +155,16 @@
                 </el-card>
               </div>
             </el-popover>
+            </div>
           </div>
-        </div>
-        <div v-else>
-      <el-empty description="暂无模型 点击下方新建" :image-size="100" />
+          <div class="type-options-empty" v-else>
+            <el-empty description="暂无模型 点击下方新建" :image-size="100" />
+          </div>
         </div>
       </div>
 
       <!-- 创建新模型 -->
-      <div class="type-section">
+      <!-- <div class="type-section">
         <div class="section-title">新建模型:</div>
         <div class="type-options">
           <div
@@ -165,7 +179,7 @@
             <div class="type-subtitle">新建模型</div>
           </div>
         </div>
-      </div>
+      </div> -->
     </div>
 
     <template #footer>
@@ -178,7 +192,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, reactive } from 'vue'
-import { Document, Edit } from '@element-plus/icons-vue'
+import { Document, Plus, Search } from '@element-plus/icons-vue'
 import * as BusinessModelApi from '@/api/businessModels'
 import { getModelFields } from '@/api/businessModels'
 
@@ -213,6 +227,9 @@ const dialogVisible = computed({
 
 const selectedType = ref<string | number | null>(null)
 
+// 搜索关键词
+const searchKeyword = ref('')
+
 // 已有模型选项（按当前业务类型动态加载）
 const existingTypes = ref<
   Array<{
@@ -222,6 +239,17 @@ const existingTypes = ref<
     icon?: any
   }>
 >([])
+
+// 过滤后的模型列表
+const filteredExistingTypes = computed(() => {
+  if (!searchKeyword.value.trim()) {
+    return existingTypes.value
+  }
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  return existingTypes.value.filter(type => 
+    type.label.toLowerCase().includes(keyword)
+  )
+})
 
 // 悬浮预览
 const hoverPreview = reactive({
@@ -425,8 +453,21 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
+:deep(.device-type-dialog) {
+  .el-dialog {
+    height: 70vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .el-dialog__body {
+    flex: 1;
+    overflow: auto;
+  }
+}
+
 .device-type-select-content {
-  padding: 20px 0;
+  padding: 0px 0 20px 0; 
 }
 
 .type-section {
@@ -436,12 +477,27 @@ defineExpose({
     margin-bottom: 0;
   }
 
+  .section-title-wrapper {
+    display: flex;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
   .section-title {
     font-size: 14px;
     color: #606266;
-    margin-bottom: 16px;
     font-weight: 500;
   }
+
+  .search-input {
+    :deep(.el-input__wrapper) {
+      border-radius: 20px;
+    }
+  }
+}
+
+.type-options-wrapper {
+  min-height: calc(140px * 2 + 16px);
 }
 
 .type-options {
@@ -452,6 +508,13 @@ defineExpose({
   max-height: calc(140px * 2 + 16px);
   overflow-y: auto;
   align-content: flex-start;
+}
+
+.type-options-empty {
+  min-height: calc(140px * 2 + 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .type-option-card {

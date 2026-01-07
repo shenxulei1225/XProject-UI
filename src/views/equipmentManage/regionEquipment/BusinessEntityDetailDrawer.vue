@@ -167,7 +167,7 @@ const open = async (entity: any) => {
   
   try {
     // 加载实体详情
-    const detail = await BusinessEntityApi.getBusinessEntity(entity.id)
+    const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const data = (Array.isArray(detail) && detail) || detail?.data || detail
     
     // 加载模型信息

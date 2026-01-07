@@ -613,7 +613,7 @@ const openForEdit = async (entity: any) => {
   
   try {
     // 加载实体详情
-    const detail = await BusinessEntityApi.getBusinessEntity(entity.id)
+    const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const entityData = (Array.isArray(detail) && detail) || detail?.data || detail
     
     formData.value = {

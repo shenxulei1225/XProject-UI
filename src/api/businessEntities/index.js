@@ -27,8 +27,8 @@ export const deleteBusinessEntity = (id) => {
 }
 
 // 获取业务实体详情
-export const getBusinessEntity = (id) => {
-  return request.get({ url: '/system/business/entities/get', params: { id } })
+export const getBusinessEntity = (params) => {
+  return request.get({ url: '/system/business/entities/get', params })
 }
 
 // 查询业务实体列表（不分页）

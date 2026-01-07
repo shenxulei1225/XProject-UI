@@ -5,6 +5,8 @@
     direction="rtl"
     size="80%"
     class="model-manage-drawer"
+    :close-on-click-modal="false"
+    @close="closeDrawer"
   >
     <div class="model-manage-content">
       <!-- 左侧：模板和模型树 -->

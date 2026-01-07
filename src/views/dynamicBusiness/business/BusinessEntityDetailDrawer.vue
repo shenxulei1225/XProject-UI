@@ -12,7 +12,7 @@
           {{ entityData.name || '-' }}
         </el-descriptions-item>
       
-        <el-descriptions-item label="分类">
+        <el-descriptions-item label="分类" v-if="props.showCategoryTree">
           {{ entityData.categoryName || '-' }}
         </el-descriptions-item>
         <el-descriptions-item 
@@ -65,6 +65,16 @@ interface ModelField {
 }
 
 const message = useMessage()
+
+const props = withDefaults(
+  defineProps<{
+    // 是否显示分类字段/分类树
+    showCategoryTree?: boolean
+  }>(),
+  {
+    showCategoryTree: true
+  }
+)
 
 const visible = ref(false)
 const loading = ref(false)
@@ -165,7 +175,7 @@ const open = async (entity: any) => {
   
   try {
     // 加载实体详情
-    const detail = await BusinessEntityApi.getBusinessEntity(entity.id)
+    const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const data = (Array.isArray(detail) && detail) || detail?.data || detail
     
     // 加载模型信息
