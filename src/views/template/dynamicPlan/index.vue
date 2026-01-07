@@ -199,15 +199,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Edit, Delete, Document, Plus } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
-import { getDictDataPage } from '@/api/system/dict/dict.data'
-import { DICT_TYPE } from '@/utils/dict'
-import { useDictStoreWithOut } from '@/store/modules/dict'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from '@/views/equipmentManage/regionEquipment/BusinessEntityDetailDrawer.vue'
@@ -218,18 +215,18 @@ import { useMessage } from '@/hooks/web/useMessage'
 import { treeToString } from '@/utils/tree'
 import download from '@/utils/download'
 import { TemplateModelApi } from '@/api/template'
+import { BusinessTypeApi } from '@/api/system/businessType'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
-import { useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
-const { currentRoute } = useRouter() 
+const route = useRoute() 
 // 通过 meta.query 获取到参数
-// 业务类型
-const businessTypeOptions = ref<Array<{ label: string; value: any }>>([])
-const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query) // 业务类型
+// 业务类型（从路由参数获取，不再使用字典）
+const currentBusinessType = computed(() => (route.meta as any)?.query?.query)
 
-// 字典缓存
-const dictStore = useDictStoreWithOut()
+// 业务类型选项（从 system_businesstype 表获取）
+const businessTypeOptions = ref<{ label: string; value: string }[]>([])
 
 // 字典数据表单
 const dictDataFormRef = ref<any>(null)
@@ -412,13 +409,15 @@ const filteredEntities = computed(() => {
     entities = filterTree(entities)
   }
 
-  // 更新总数（递归计算所有节点）
-  entityTotal.value = countTreeNodes(entities)
-
   // 注意：树形数据的分页比较复杂，这里暂时返回全部过滤后的数据
   // 如果需要分页，需要实现更复杂的逻辑
   return entities
 })
+
+// 监听过滤后的实体列表变化，更新总数
+watch(filteredEntities, (entities) => {
+  entityTotal.value = countTreeNodes(entities)
+}, { immediate: true })
 
 // 字段类型中文映射
 const getFieldTypeLabel = (fieldType) => {
@@ -511,26 +510,17 @@ const formatFieldValue = (value) => {
   return String(value)
 }
 
-// 加载业务类型
+// 加载业务类型（从 system_businesstype 表获取）
 const loadBusinessTypes = async () => {
   try {
-    const params = {
-      pageNo: 1,
-      pageSize: 100,
-      label: '',
-      dictType: 'business_type'
-    }
-    const res = await getDictDataPage(params)
+    const res = await BusinessTypeApi.getList()
     const records = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     businessTypeOptions.value = records.map((item) => ({
-      label: item.label,
-      value: item.value
+      label: item.label || item.name,
+      value: item.value || item.code
     }))
-    if (businessTypeOptions.value.length && !currentBusinessType.value) {
-      currentBusinessType.value = businessTypeOptions.value[0].value
-    }
   } catch (error) {
-    console.error('获取业务类型字典失败', error)
+    console.error('获取业务类型列表失败', error)
   }
 }
 
@@ -967,7 +957,7 @@ const findNodeById = (nodes, id) => {
 onMounted(async () => {
   // 检查业务类型是否有值
   if (!currentBusinessType.value) {
-    console.warn('业务类型未设置，无法加载数据。当前路由信息:', currentRoute.value.meta)
+    console.warn('业务类型未设置，无法加载数据。当前路由 meta:', route.meta)
     ElMessage.warning('业务类型未设置，请检查路由参数')
     return
   }
@@ -985,14 +975,12 @@ onMounted(async () => {
 // 新增业务类型
 const handleCreateBusinessType = () => {
   if (dictDataFormRef.value) {
-    dictDataFormRef.value.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
+    dictDataFormRef.value.open('create', undefined, 'business_type')
   }
 }
 
 // 业务类型创建成功回调
 const handleBusinessTypeCreated = async () => {
-  // 刷新字典缓存，重新从服务器加载字典数据
-  await dictStore.resetDict()
   // 重新加载业务类型下拉数据
   await loadBusinessTypes()
   // 根据当前选中的业务类型刷新分类树、模板模型树、模型列表和实体列表

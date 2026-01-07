@@ -91,6 +91,8 @@ import * as CategoryApi from '@/api/system/category'
 import CategoryDrawer from './CategoryDrawer.vue'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import { Plus } from '@element-plus/icons-vue'
+import { BusinessTypeApi } from '@/api/system/businessType'
+import type { BusinessTypeRespVO } from '@/api/system/businessType'
 
 interface CategoryVO {
   id?: number
@@ -126,7 +128,22 @@ const queryParams = reactive<{
 
 const dictStore = useDictStoreWithOut()
 const statusOptions = getIntDictOptions(DICT_TYPE.COMMON_STATUS)
-const businessTypeOptions = ref(getIntDictOptions(DICT_TYPE.BUSINESS_TYPE))
+// 业务类型选项（从 system_businesstype 表获取）
+const businessTypeOptions = ref<any[]>([])
+
+// 加载业务类型选项（从 system_businesstype 表获取）
+const loadBusinessTypeOptions = async () => {
+  try {
+    const res = await BusinessTypeApi.getList()
+    businessTypeOptions.value = res.map((item: BusinessTypeRespVO) => ({
+      label: item.label,
+      value: item.value
+    }))
+  } catch (error) {
+    console.error('加载业务类型失败:', error)
+    businessTypeOptions.value = []
+  }
+}
 
 const columns = ref<ProColumn[]>([
   {
@@ -290,10 +307,8 @@ const handleCreateBusinessType = () => {
   dictDataFormRef.value?.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
 }
 const handleBusinessTypeCreated = async () => {
-  // 先刷新字典缓存，重新从服务器加载字典数据
-  await dictStore.resetDict()
-  // 重新加载业务分类字典
-  businessTypeOptions.value = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE)
+  // 重新加载业务类型列表
+  await loadBusinessTypeOptions()
   // 刷新列表
   handleRefresh()
 }
@@ -341,6 +356,8 @@ const formatCreateTime = (val: any) => {
 }
 
 onMounted(async () => {
+  // 先加载业务类型选项
+  await loadBusinessTypeOptions()
   setDefaultBusinessType()
   await handleRefresh()
 })
