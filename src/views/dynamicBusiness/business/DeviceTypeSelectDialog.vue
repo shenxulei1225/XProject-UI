@@ -158,7 +158,7 @@
             </div>
           </div>
           <div class="type-options-empty" v-else>
-            <el-empty description="暂无模型 点击下方新建" :image-size="100" />
+            <el-empty description="暂无模型 点击上方创建按钮" :image-size="100" />
           </div>
         </div>
       </div>

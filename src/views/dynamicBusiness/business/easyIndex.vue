@@ -138,7 +138,7 @@
               {{ entityDetail.name || '-' }}
             </el-descriptions-item>
             <el-descriptions-item label="模型">
-              {{ entityDetail.modelName || '未关联模型' }}
+              {{ entityDetail.modelName || entityDetail.entityModelId || '未关联模型' }}
             </el-descriptions-item>
             <!-- <el-descriptions-item label="业务类型编码">
               {{ entityDetail.businessTypeCode || '-' }}
@@ -161,7 +161,7 @@
             <el-button
               size="small"
               type="primary"
-              @click="handleEditEntity(entityDetail)"
+              @click="handleEditEntity(selectedEntity)"
             >
               <el-icon class="mr-4px"><Edit /></el-icon>
               编辑
@@ -169,7 +169,7 @@
             <el-button
               size="small"
               type="danger"
-              @click="handleDeleteEntity(entityDetail)"
+              @click="handleDeleteEntity(selectedEntity)"
             >
               <el-icon class="mr-4px"><Delete /></el-icon>
               删除
@@ -224,6 +224,8 @@ import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
 import easyEntityDrawer  from './easyEntityDrawer.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
 import * as CategoryApi from '@/api/system/category'
+import * as BusinessModelApi from '@/api/businessModels'
+import * as BusinessEntityApi from '@/api/businessEntities'
 
 // 当前业务类型（从路由 meta.query 中获取，与 classIndex 保持一致）
 const { currentRoute } = useRouter()
@@ -263,30 +265,73 @@ const getParsedCustomFields = (customFieldsStr: any) => {
 
 // 获取字段名称
 const getFieldName = (entity: any, fieldId: string | number) => {
-  const key = String(fieldId)
-  if (entity.fieldMap && entity.fieldMap[key]) {
-    const fieldInfo = entity.fieldMap[key]
-    return typeof fieldInfo === 'string' ? fieldInfo : fieldInfo.name
+  if (!entity || !entity.fieldMap) {
+    console.log(`字段${fieldId} - entity 或 fieldMap 不存在`, { entity, fieldId })
+    return `字段${fieldId}`
   }
-  // 如果没有找到字段名称，返回字段ID
+  
+  // 尝试多种格式的 key
+  const keyStr = String(fieldId)
+  const keyNum = Number(fieldId)
+  
+  // 优先尝试字符串格式
+  if (entity.fieldMap[keyStr]) {
+    const fieldInfo = entity.fieldMap[keyStr]
+    const name = typeof fieldInfo === 'string' ? fieldInfo : (fieldInfo.name || `字段${fieldId}`)
+    console.log(`找到字段名称 (字符串key): ${fieldId} -> ${name}`)
+    return name
+  }
+  
+  // 尝试数字格式
+  if (!isNaN(keyNum) && entity.fieldMap[keyNum]) {
+    const fieldInfo = entity.fieldMap[keyNum]
+    const name = typeof fieldInfo === 'string' ? fieldInfo : (fieldInfo.name || `字段${fieldId}`)
+    console.log(`找到字段名称 (数字key): ${fieldId} -> ${name}`)
+    return name
+  }
+  
+  // 如果都没有找到，输出调试信息
+  console.log(`未找到字段名称: ${fieldId}`, {
+    fieldId,
+    keyStr,
+    keyNum,
+    fieldMapKeys: Object.keys(entity.fieldMap),
+    fieldMap: entity.fieldMap
+  })
+  
+  // 如果都没有找到，返回字段ID
   return `字段${fieldId}`
 }
 
 // 获取字段单位
 const getFieldUnit = (entity: any, fieldId: string | number) => {
-  const key = String(fieldId)
-  if (entity.fieldMap && entity.fieldMap[key]) {
-    const fieldInfo = entity.fieldMap[key]
-    if (typeof fieldInfo === 'object' && fieldInfo.unit) {
-      const unit = fieldInfo.unit
-      // 如果是对象，优先使用 label，否则使用 value
-      if (typeof unit === 'object') {
-        return unit.label || unit.value || unit.name || ''
-      }
-      // 如果是字符串，直接返回
-      return unit
-    }
+  if (!entity || !entity.fieldMap) {
+    return ''
   }
+  
+  // 尝试多种格式的 key
+  const keyStr = String(fieldId)
+  const keyNum = Number(fieldId)
+  
+  let fieldInfo: any = null
+  // 优先尝试字符串格式
+  if (entity.fieldMap[keyStr]) {
+    fieldInfo = entity.fieldMap[keyStr]
+  } else if (!isNaN(keyNum) && entity.fieldMap[keyNum]) {
+    // 尝试数字格式
+    fieldInfo = entity.fieldMap[keyNum]
+  }
+  
+  if (fieldInfo && typeof fieldInfo === 'object' && fieldInfo.unit) {
+    const unit = fieldInfo.unit
+    // 如果是对象，优先使用 label，否则使用 value
+    if (typeof unit === 'object') {
+      return unit.label || unit.value || unit.name || ''
+    }
+    // 如果是字符串，直接返回
+    return unit
+  }
+  
   return ''
 }
 
@@ -446,20 +491,77 @@ const handleModelManageDrawerClose = () => {
 }
 // 加载右侧实体详情
 const loadEntityDetail = async (data: any) => {
-  if (!data || !data.id) {
+  if (!data) {
     entityDetail.value = null
     return
   }
+  
+  // 如果分类没有 entityId，则无法加载实体详情
+  if (!data.entityId) {
+    ElMessage.warning('该分类未关联实体，无法查看详情')
+    entityDetail.value = null
+    return
+  }
+  
   entityDetailLoading.value = true
   try {
-    const res = await CategoryApi.getCategoryById({ businessTypeCode: currentBusinessType.value,id: data.id })
+    // 使用分类的 entityId 调用实体详情接口
+    const res = await BusinessEntityApi.getBusinessEntity({ 
+      businessTypeCode: currentBusinessType.value,
+      id: data.entityId 
+    })
     const baseEntity = (res && (res as any).data) || res || {}
+
+    let modelName = ''
+    let fieldMap: Record<string, any> = {}
+
+    // 如果存在 modelId，加载模型信息和字段信息
+    if (baseEntity.modelId) {
+      try {
+        // 加载模型信息获取模型名称
+        const modelRes = await BusinessModelApi.getBusinessModel(baseEntity.modelId)
+        const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
+        modelName = model.name || ''
+
+        // 加载模型字段信息构建 fieldMap
+        const fieldsRes = await BusinessModelApi.getModelFields(baseEntity.modelId)
+        const fields =
+          (Array.isArray(fieldsRes) && fieldsRes) ||
+          fieldsRes?.list ||
+          fieldsRes?.records ||
+          fieldsRes?.data ||
+          []
+        
+        fields.forEach((fieldConfig: any) => {
+          if (fieldConfig.field && fieldConfig.field.id) {
+            const fieldId = fieldConfig.field.id
+            // 同时存储为字符串和数字格式，确保能匹配
+            fieldMap[String(fieldId)] = {
+              name: fieldConfig.field.name || '',
+              unit: fieldConfig.field.unit || ''
+            }
+            fieldMap[fieldId] = {
+              name: fieldConfig.field.name || '',
+              unit: fieldConfig.field.unit || ''
+            }
+          }
+        })
+        
+        console.log('构建的 fieldMap:', fieldMap)
+        console.log('customFields:', baseEntity.customFields)
+      } catch (error) {
+        console.error('加载模型信息失败', error)
+      }
+    }
 
     entityDetail.value = {
       ...baseEntity,
-      modelName: '',
-      fieldMap: {}
+      modelName,
+      fieldMap
     }
+    
+    console.log('最终 entityDetail:', entityDetail.value)
+    console.log('entityDetail.fieldMap:', entityDetail.value.fieldMap)
   } catch (error) {
     console.error('获取实体详情失败', error)
     ElMessage.error('加载实体详情失败，请稍后重试')
@@ -483,8 +585,13 @@ const handleAddChildEntity = (data: any) => {
 // 编辑实体
 const handleEditEntity = (data: any) => {
   if (!data || !data.id) return
+  // 确保传递 businessTypeCode
+  const editData = {
+    ...data,
+    businessTypeCode: data.businessTypeCode || currentBusinessType.value
+  }
   if (businessEntityDrawerRef.value && businessEntityDrawerRef.value.openForEdit) {
-    businessEntityDrawerRef.value.openForEdit(data)
+    businessEntityDrawerRef.value.openForEdit(editData)
   }
 }
 
@@ -525,8 +632,12 @@ const handleDeleteEntity = async (data: any) => {
 
 // 实体节点点击事件
 const handleEntityNodeClick = async (data: any) => {
-  selectedEntity.value = data
-  console.log('选中的实体:', data)
+  // 保存分类数据，确保包含 businessTypeCode
+  selectedEntity.value = {
+    ...data,
+    businessTypeCode: data.businessTypeCode || currentBusinessType.value
+  }
+  console.log('选中的分类:', selectedEntity.value)
   await loadEntityDetail(data)
 }
 

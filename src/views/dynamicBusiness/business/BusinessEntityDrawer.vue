@@ -345,6 +345,9 @@ const formData = ref<BusinessEntityFormModel>({
 // 父实体ID（用于添加子实体）
 const parentId = ref<number | null>(null)
 
+// 编辑时的原始分类ID（用于判断分类是否被修改）
+const originalCategoryId = ref<number | null>(null)
+
 // modelList 已不再使用，因为模板树数据已包含所有模型信息
 
 // 获取选中的模型名称
@@ -522,13 +525,9 @@ const isLeafCategory = (node: any) => {
   return !node?.children || node.children.length === 0
 }
 
-// 处理分类树节点点击（只允许选择子节点）
+// 处理分类树节点点击（允许选择任意节点）
 const handleCategoryNodeClick = (data: any) => {
   if (!showCategoryField.value) return
-  if (!isLeafCategory(data)) {
-    message.warning('只能选择子节点分类')
-    return
-  }
   formData.value.categoryId = data.id
   categoryTreePopoverVisible.value = false
 }
@@ -686,6 +685,7 @@ const resetForm = () => {
     status: 1
   }
   parentId.value = null
+  originalCategoryId.value = null
   modelFields.value = []
   categoryTreePopoverVisible.value = false
   // 清除字段相关的验证规则
@@ -743,15 +743,19 @@ const openForEdit = async (entity: any) => {
     const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const entityData = (Array.isArray(detail) && detail) || detail?.data || detail
     
+    const categoryId = entityData.categoryId || null
     formData.value = {
       id: entityData.id,
       name: entityData.name || '',
-    categoryId: entityData.categoryId || null,
+    categoryId: categoryId,
       businessTypeCode: entityData.businessTypeCode || props.defaultBusinessTypeCode || '',
       modelId: entityData.modelId || null,
       customFields: entityData.customFields ? (typeof entityData.customFields === 'string' ? JSON.parse(entityData.customFields) : entityData.customFields) : {},
       status: entityData.status ?? 1
     }
+    
+    // 保存原始分类ID，用于判断分类是否被修改
+    originalCategoryId.value = categoryId
     
     // 先加载模型列表，再加载模型树和分类树
     await loadModelList()
@@ -783,15 +787,19 @@ const openForEdit = async (entity: any) => {
     console.error('加载实体详情失败', error)
     message.error('加载实体详情失败')
     // 使用传入的实体数据作为后备
+    const categoryId = entity.categoryId || null
     formData.value = {
       id: entity.id,
       name: entity.name || '',
-      categoryId: entity.categoryId || null,
+      categoryId: categoryId,
       businessTypeCode: entity.businessTypeCode || props.defaultBusinessTypeCode || '',
       modelId: entity.modelId || null,
       customFields: entity.customFields ? (typeof entity.customFields === 'string' ? JSON.parse(entity.customFields) : entity.customFields) : {},
       status: entity.status ?? 1
     }
+    
+    // 保存原始分类ID，用于判断分类是否被修改
+    originalCategoryId.value = categoryId
   }
 }
 
@@ -856,9 +864,59 @@ const submitForm = async () => {
     if (isEditMode.value && formData.value.id) {
       await BusinessEntityApi.updateBusinessEntity({ ...submitData, id: formData.value.id })
       message.success(t('common.updateSuccess'))
+      
+      // 编辑实体时，如果分类被修改了，需要更新模型的分类ID
+      if (formData.value.modelId && formData.value.categoryId !== originalCategoryId.value) {
+        try {
+          // 获取模型的完整信息
+          const modelDetailRes = await BusinessModelApi.getBusinessModel(formData.value.modelId)
+          const modelDetail = (Array.isArray(modelDetailRes) && modelDetailRes) || modelDetailRes?.data || modelDetailRes || {}
+          
+          // 构建更新数据，将模型的分类ID设置为新的分类ID
+          const updateModelData = {
+            id: formData.value.modelId,
+            name: modelDetail.name || '',
+            businessTypeCode: modelDetail.businessTypeCode || formData.value.businessTypeCode,
+            description: modelDetail.description || '',
+            status: modelDetail.status !== undefined ? modelDetail.status : 1,
+            categoryId: formData.value.categoryId
+          }
+          
+          // 调用接口更新模型的分类ID
+          await BusinessModelApi.updateBusinessModel(updateModelData)
+        } catch (error) {
+          console.error('更新模型分类ID失败', error)
+          // 不阻止流程继续，只记录错误
+        }
+      }
     } else {
       await BusinessEntityApi.createBusinessEntity(submitData)
       message.success(t('common.createSuccess'))
+      
+      // 新增实体时，如果选中了分类，需要更新模型的分类ID
+      if (formData.value.categoryId && formData.value.modelId) {
+        try {
+          // 获取模型的完整信息
+          const modelDetailRes = await BusinessModelApi.getBusinessModel(formData.value.modelId)
+          const modelDetail = (Array.isArray(modelDetailRes) && modelDetailRes) || modelDetailRes?.data || modelDetailRes || {}
+          
+          // 构建更新数据，将模型的分类ID设置为选中的分类ID
+          const updateModelData = {
+            id: formData.value.modelId,
+            name: modelDetail.name || '',
+            businessTypeCode: modelDetail.businessTypeCode || formData.value.businessTypeCode,
+            description: modelDetail.description || '',
+            status: modelDetail.status !== undefined ? modelDetail.status : 1,
+            categoryId: formData.value.categoryId
+          }
+          
+          // 调用接口更新模型的分类ID
+          await BusinessModelApi.updateBusinessModel(updateModelData)
+        } catch (error) {
+          console.error('更新模型分类ID失败', error)
+          // 不阻止流程继续，只记录错误
+        }
+      }
     }
 
     visible.value = false
@@ -963,10 +1021,6 @@ const submitForm = async () => {
       border-radius: 4px;
     }
 
-    &.is-parent {
-      cursor: not-allowed;
-      opacity: 0.7;
-    }
   }
 }
 

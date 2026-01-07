@@ -1614,7 +1614,7 @@ const handleModelNodeClick = async (data: any) => {
   selectedTemplate.value = null
   isTemplateMode.value = false
   formLoading.value = true
-  await new Promise(resolve => setTimeout(resolve, 700))
+  await new Promise(resolve => setTimeout(resolve, 500))
   await loadModelForEdit(data.id)
 }
 

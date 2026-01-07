@@ -1141,6 +1141,9 @@ const handleEntitySaveSuccess = async () => {
   await loadEntityList()
   // 重新初始化拖拽
   if (showCategoryTree.value) {
+    // 先重新加载模型列表，再加载分类树（分类树会合并模型数据）
+    await loadModelList()
+    await loadCategoryTree()
     setTimeout(() => {
       initTableRowDrag()
     }, 300)

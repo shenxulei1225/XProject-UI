@@ -619,7 +619,7 @@ const loadTemplateModelTree = async () => {
   }
 }
 
-// 加载模型列表（用于选择设备型号）
+// 加载模型列表
 const loadModelList = async () => {
   try {
     const params = {
@@ -904,6 +904,8 @@ const handleDeleteEntity = async (entity) => {
 
 // 实体保存成功回调
 const handleEntitySaveSuccess = async () => {
+  // 刷新左侧分类树
+  await loadCategoryTree()
   await loadEntityList(selectedModelId.value, selectedCategoryId.value)
 }
 

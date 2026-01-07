@@ -736,9 +736,16 @@ const openForEdit = async (entity: any) => {
   isEditMode.value = true
   console.log('openForEdit', entity)
   try {
+    // 确保 businessTypeCode 有值，优先使用 entity 中的，其次使用 props 中的默认值
+    const businessTypeCode = entity.businessTypeCode || props.defaultBusinessTypeCode || ''
+    if (!businessTypeCode) {
+      message.error('业务类型代码缺失，无法加载实体详情')
+      return
+    }
+    
     // 1. 先加载分类节点详情（拿到 entityId、entityModelId、parentId 等）
     const categoryDetail = await CategoryApi.getCategoryById({
-      businessTypeCode: entity.businessTypeCode,
+      businessTypeCode: businessTypeCode,
       id: entity.id
     })
     const categoryData = (Array.isArray(categoryDetail) && categoryDetail) || categoryDetail?.data || categoryDetail
@@ -748,7 +755,7 @@ const openForEdit = async (entity: any) => {
     if (categoryData?.entityId) {
       try {
         console.log(entity)
-        const entityDetail = await BusinessEntityApi.getBusinessEntity({ businessTypeCode: entity.businessTypeCode,id: categoryData.entityId })
+        const entityDetail = await BusinessEntityApi.getBusinessEntity({ businessTypeCode: businessTypeCode, id: categoryData.entityId })
         realEntity = (Array.isArray(entityDetail) && entityDetail) || entityDetail?.data || entityDetail
       } catch (e) {
         console.warn('根据 entityId 加载业务实体失败，使用分类中的实体信息兜底', e)
@@ -780,7 +787,7 @@ const openForEdit = async (entity: any) => {
       businessTypeCode:
         realEntity?.businessTypeCode ??
         categoryData.businessTypeCode ??
-        entity.businessTypeCode ??
+        businessTypeCode ??
         props.defaultBusinessTypeCode ??
         '',
       modelId: realEntity?.modelId ?? categoryData.entityModelId ?? entity.entityModelId ?? null,
