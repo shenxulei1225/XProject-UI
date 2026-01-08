@@ -75,21 +75,51 @@
         </div> -->
 
         <!-- 下：模型树 -->
-        <div class="model-tree-section-bottom">
+        <div class="model-tree-section-bottom" ref="modelTreeSectionBottomRef">
           <div class="section-header">
             <h3 class="section-title">模型
-              <span style="font-size: 12px; color: #909399; margin-left: 10px;">基础字段集基础上扩展的字段集</span>
+              <span v-if="!modelSearchExpanded" style="font-size: 12px; color: #909399; margin-left: 10px;">基础字段集基础上扩展的字段集</span>
             </h3>
-            <el-button type="primary" size="small" @click="handleCreateModel">
-              <el-icon><Plus /></el-icon>
-              新增模型
-            </el-button>
+            <div class="header-actions">
+              <div
+                class="model-search-wrapper"
+                :class="{ 'is-expanded': modelSearchExpanded }"
+              >
+                <el-input
+                  v-model="modelSearchKeyword"
+                  placeholder="搜索模型"
+                  clearable
+                  size="small"
+                  class="model-search-input"
+                  @input="handleModelSearch"
+                  @keyup.enter="handleModelSearch"
+                  @blur="handleModelSearchBlur"
+                  style="max-width: 150px"
+                >
+                  <template #prefix>
+                    <el-icon><Search /></el-icon>
+                  </template>
+                </el-input>
+                <el-button
+                  class="model-search-toggle"
+                  circle
+                  size="small"
+                  @click="toggleModelSearch"
+                >
+                  <el-icon><Search /></el-icon>
+                </el-button>
+              </div>
+              <el-button type="primary" size="small" @click="handleCreateModel">
+                <el-icon><Plus /></el-icon>
+                新增模型
+              </el-button>
+            </div>
           </div>
-          <div class="tree-container">
+          <div class="tree-container" ref="modelTreeContainerRef">
             <el-tree
-              v-if="modelTree.length > 0"
+              v-if="filteredModelTree.length > 0"
               ref="modelTreeRef"
-              :data="modelTree"
+              :data="filteredModelTree"
               :props="{ children: 'children', label: 'name' }"
               :default-expand-all="true"
               :highlight-current="true"
@@ -98,154 +128,148 @@
               @node-click="handleModelNodeClick"
             >
               <template #default="{ node, data }">
-                <el-popover
-                  placement="right-start"
-                  :width="420"
-                  trigger="hover"
-                  :show-after="200"
-                  :hide-after="120"
-                  :offset="8"
-                  :teleported="true"
-                  popper-class="model-preview-popper"
-                  @show="handleModelPreviewShow(data)"
-                  @hide="handleModelPreviewHide"
+                <div 
+                  class="tree-node-content"
+                  :draggable="true"
+                  @mouseenter="handleModelPreviewShow(data)"
+                  @mouseleave="handleModelPreviewHide"
+                  @dragstart="handleModelDragStart(data, $event)"
+                  @dragend="handleModelDragEnd"
                 >
-                  <template #reference>
-                    <div 
-                      class="tree-node-content"
-                      :draggable="true"
-                      @dragstart="handleModelDragStart(data, $event)"
-                      @dragend="handleModelDragEnd"
+                  <span class="tree-node-main">
+                    <el-tag type="info" size="small" class="model-tag">
+                      模型
+                    </el-tag>
+                    <span class="node-label">{{ node.label }}</span>
+                  </span>
+                  <div class="tree-node-actions" @click.stop>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      @click.stop="handleEditModel(data)"
+                      title="编辑"
                     >
-                      <span class="tree-node-main">
-                        <el-tag type="info" size="small" class="model-tag">
-                          模型
-                        </el-tag>
-                        <span class="node-label">{{ node.label }}</span>
-                      </span>
-                      <div class="tree-node-actions" @click.stop>
-                        <el-button
-                          type="primary"
-                          link
-                          size="small"
-                          @click.stop="handleEditModel(data)"
-                          title="编辑"
-                        >
-                          <el-icon><Edit /></el-icon>
-                        </el-button>
-                        <el-button
-                          type="danger"
-                          link
-                          size="small"
-                          @click.stop="handleDeleteModel(data)"
-                          title="删除"
-                        >
-                          <el-icon><Delete /></el-icon>
-                        </el-button>
-                      </div>
-                    </div>
-                  </template>
-
-                  <div
-                    class="model-preview-popover"
-                    v-if="hoverPreview.nodeId === data.id"
-                    v-loading="hoverPreview.loading"
-                    element-loading-text="加载字段中..."
-                  >
-                    <div class="preview-header">
-                      <div class="preview-title">
-                        <!-- <el-tag size="small" type="info">模型</el-tag> -->
-                         模型名-
-                        <span class="preview-name">{{ node.label }}</span>
-                      </div>
-                    </div>
-                    <el-divider />
-                    <div class="preview-body">
-                      <el-form
-                        v-if="hoverPreview.fields.length"
-                        label-width="110px"
-                        size="small"
-                        class="preview-form"
-                      >
-                        <el-form-item
-                          v-for="field in hoverPreview.fields"
-                          :key="getBoundFieldItemKey(field)"
-                          :label="field.name || field.fieldName || field.field?.name || '未命名字段'"
-                          class="preview-form-item"
-                        >
-                          <div class="preview-field-control">
-                            <el-switch
-                              v-if="getBoundFieldType(field) === 'BOOLEAN'"
-                              :model-value="field.previewValue ?? false"
-                              
-                            />
-                            <el-input-number
-                              v-else-if="['INTEGER', 'FLOAT', 'NUMBER'].includes(getBoundFieldType(field))"
-                              :model-value="field.previewValue ?? null"
-                              :controls="false"
-                              
-                              style="width: 100%;"
-                            />
-                            <el-date-picker
-                              v-else-if="getBoundFieldType(field) === 'DATE'"
-                              type="date"
-                              :model-value="field.previewValue || null"
-                              placeholder="日期"
-                              
-                              style="width: 100%;"
-                            />
-                            <el-date-picker
-                              v-else-if="getBoundFieldType(field) === 'DATETIME'"
-                              type="datetime"
-                              :model-value="field.previewValue || null"
-                              placeholder="日期时间"
-                              
-                              style="width: 100%;"
-                            />
-                            <el-select
-                              v-else-if="getBoundFieldType(field) === 'ENUM'"
-                              :model-value="field.previewValue"
-                              
-                              style="width: 100%;"
-                            >
-                              <el-option
-                                v-for="option in getBoundEnumOptions(field)"
-                                :key="option.value"
-                                :label="option.label"
-                                :value="option.value"
-                              />
-                            </el-select>
-                            <el-input
-                              v-else
-                              :model-value="field.previewValue ?? ''"
-                              
-                            />
-                            <span class="field-unit" v-if="getBoundFieldUnit(field)">
-                              {{ getBoundFieldUnit(field) }}
-                            </span>
-                          </div>
-                          <div class="field-desc" v-if="field.description">
-                            {{ field.description }}
-                          </div>
-                        </el-form-item>
-                      </el-form>
-                      <el-empty
-                        v-else
-                        description="暂无绑定字段"
-                        :image-size="80"
-                      />
-                    </div>
+                      <el-icon><Edit /></el-icon>
+                    </el-button>
+                    <el-button
+                      type="danger"
+                      link
+                      size="small"
+                      @click.stop="handleDeleteModel(data)"
+                      title="删除"
+                    >
+                      <el-icon><Delete /></el-icon>
+                    </el-button>
                   </div>
-                </el-popover>
+                </div>
               </template>
             </el-tree>
-            <el-empty v-else description="暂无模型数据" :image-size="80" />
+            <el-empty v-else :description="modelSearchKeyword ? '未找到匹配的模型' : '暂无模型数据'" :image-size="80" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 固定位置的模型预览悬浮框 -->
+      <div
+        v-if="hoverPreview.visible"
+        class="fixed-model-preview"
+        :style="getFixedPreviewStyle"
+        @mouseenter="handlePreviewMouseEnter"
+        @mouseleave="handlePreviewMouseLeave"
+      >
+        <div
+          class="model-preview-popover"
+          v-loading="hoverPreview.loading"
+          element-loading-text="加载字段中..."
+        >
+          <div class="preview-header">
+            <div class="preview-title">
+              模型名-
+              <span class="preview-name">{{ getPreviewModelName }}</span>
+            </div>
+          </div>
+          <el-divider />
+          <div class="preview-body">
+            <el-form
+              v-if="hoverPreview.fields.length"
+              label-width="110px"
+              size="small"
+              class="preview-form"
+            >
+              <el-form-item
+                v-for="field in hoverPreview.fields"
+                :key="getBoundFieldItemKey(field)"
+                :label="field.name || field.fieldName || field.field?.name || '未命名字段'"
+                class="preview-form-item"
+              >
+                <div class="preview-field-control">
+                  <el-switch
+                    v-if="getBoundFieldType(field) === 'BOOLEAN'"
+                    :model-value="field.previewValue ?? false"
+                    
+                  />
+                  <el-input-number
+                    v-else-if="['INTEGER', 'FLOAT', 'NUMBER'].includes(getBoundFieldType(field))"
+                    :model-value="field.previewValue ?? null"
+                    :controls="false"
+                    
+                    style="width: 100%;"
+                  />
+                  <el-date-picker
+                    v-else-if="getBoundFieldType(field) === 'DATE'"
+                    type="date"
+                    :model-value="field.previewValue || null"
+                    placeholder="日期"
+                    
+                    style="width: 100%;"
+                  />
+                  <el-date-picker
+                    v-else-if="getBoundFieldType(field) === 'DATETIME'"
+                    type="datetime"
+                    :model-value="field.previewValue || null"
+                    placeholder="日期时间"
+                    
+                    style="width: 100%;"
+                  />
+                  <el-select
+                    v-else-if="getBoundFieldType(field) === 'ENUM'"
+                    :model-value="field.previewValue"
+                    
+                    style="width: 100%;"
+                  >
+                    <el-option
+                      v-for="option in getBoundEnumOptions(field)"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    />
+                  </el-select>
+                  <el-input
+                    v-else
+                    :model-value="field.previewValue ?? ''"
+                    
+                  />
+                  <span class="field-unit" v-if="getBoundFieldUnit(field)">
+                    {{ getBoundFieldUnit(field) }}
+                  </span>
+                </div>
+                <div class="field-desc" v-if="field.description">
+                  {{ field.description }}
+                </div>
+              </el-form-item>
+            </el-form>
+            <el-empty
+              v-else
+              description="暂无绑定字段"
+              :image-size="80"
+            />
           </div>
         </div>
       </div>
 
       <!-- 右侧：新增/编辑表单 -->
-      <div class="model-form-section"  v-loading="formLoading">
+      <div class="model-form-section" ref="modelFormSectionRef" v-loading="formLoading">
         <div class="form-container">
           <div class="template-model-content">
             <!-- 上：基础信息表单 -->
@@ -768,7 +792,7 @@
         <!-- 底部固定按钮 -->
         <div class="form-footer">
           <div class="form-actions">
-            <el-button @click="closeDrawer">关闭</el-button>
+            <el-button @click="closeDrawer">取消</el-button>
             <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
             <el-button @click="handleResetForm">重 置</el-button>
           </div>
@@ -782,7 +806,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Search, Close } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
@@ -816,6 +840,9 @@ const parentTemplateName = ref('')
 const formRef = ref()
 const templateTreeRef = ref()
 const modelTreeRef = ref()
+const modelTreeContainerRef = ref<HTMLElement>()
+const modelTreeSectionBottomRef = ref<HTMLElement>()
+const modelFormSectionRef = ref<HTMLElement>()
 
 // 表单数据
 const formData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO>({
@@ -839,6 +866,10 @@ const fieldList = ref<any[]>([])
 const fieldSearchKeyword = ref('')
 const fieldSearchExpanded = ref(false)
 const fieldDialogRef = ref()
+
+// 模型搜索相关状态
+const modelSearchKeyword = ref('')
+const modelSearchExpanded = ref(false)
 const draggedField = ref<any | null>(null)
 const isDraggingField = ref(false)
 const draggedTemplate = ref<any | null>(null)
@@ -852,11 +883,16 @@ const boundFieldsFormData = ref<Record<string, any>>({})
 // 树节点悬浮预览
 const hoverPreview = reactive({
   nodeId: null as number | null,
+  modelName: '' as string,
   visible: false,
   loading: false,
   fields: [] as any[]
 })
 const previewFieldsCache = reactive<Record<number, any[]>>({})
+let hideTimer: NodeJS.Timeout | null = null
+
+// 用于触发位置重新计算的响应式变量
+const windowResizeTrigger = ref(0)
 
 // 表单标题
 const formSectionTitle = computed(() => {
@@ -895,6 +931,40 @@ const filteredFields = computed(() => {
     }
     return field
   })
+})
+
+// 模型搜索结果
+const filteredModelTree = computed(() => {
+  let models = modelTree.value || []
+
+  if (modelSearchKeyword.value) {
+    const keyword = modelSearchKeyword.value.toLowerCase()
+    // 递归过滤树节点
+    const filterTree = (nodes: any[]): any[] => {
+      return nodes.map((node: any) => {
+        const matches = node.name?.toLowerCase().includes(keyword) ||
+          node.description?.toLowerCase().includes(keyword)
+        
+        let filteredChildren: any[] = []
+        if (node.children && node.children.length > 0) {
+          filteredChildren = filterTree(node.children)
+        }
+        
+        // 如果节点匹配或子节点有匹配，则保留该节点
+        if (matches || filteredChildren.length > 0) {
+          return {
+            ...node,
+            children: filteredChildren.length > 0 ? filteredChildren : (node.children || [])
+          }
+        }
+        
+        return null
+      }).filter((node: any) => node !== null)
+    }
+    models = filterTree(models)
+  }
+
+  return models
 })
 
 // 获取枚举选项
@@ -1073,6 +1143,26 @@ const toggleFieldSearch = () => {
 const handleFieldSearchBlur = () => {
   if (!fieldSearchKeyword.value) {
     fieldSearchExpanded.value = false
+  }
+}
+
+// 模型搜索
+const handleModelSearch = () => {
+  // 已通过 computed 自动过滤
+}
+
+// 模型搜索框展开 / 收起
+const toggleModelSearch = () => {
+  modelSearchExpanded.value = !modelSearchExpanded.value
+  if (!modelSearchExpanded.value) {
+    modelSearchKeyword.value = ''
+  }
+}
+
+// 模型搜索框失焦时，如果没有关键字则自动收起
+const handleModelSearchBlur = () => {
+  if (!modelSearchKeyword.value) {
+    modelSearchExpanded.value = false
   }
 }
 
@@ -1622,7 +1712,14 @@ const handleModelNodeClick = async (data: any) => {
 const handleModelPreviewShow = async (data: any) => {
   if (!data?.id) return
 
+  // 取消之前的隐藏定时器
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+
   hoverPreview.nodeId = data.id
+  hoverPreview.modelName = data.name || ''
   hoverPreview.visible = true
 
   const cachedFields = previewFieldsCache[data.id]
@@ -1648,8 +1745,65 @@ const handleModelPreviewShow = async (data: any) => {
 }
 
 const handleModelPreviewHide = () => {
-  hoverPreview.visible = false
+  // 延迟隐藏，给用户时间移动到悬浮框
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+  }
+  hideTimer = setTimeout(() => {
+    hoverPreview.visible = false
+    hideTimer = null
+  }, 200) // 200ms 延迟
 }
+
+// 鼠标进入悬浮框时保持显示
+const handlePreviewMouseEnter = () => {
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+}
+
+// 鼠标离开悬浮框时隐藏
+const handlePreviewMouseLeave = () => {
+  hoverPreview.visible = false
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+}
+
+// 获取固定预览框的位置样式
+const getFixedPreviewStyle = computed(() => {
+  // 依赖 windowResizeTrigger，确保窗口大小变化时重新计算
+  void windowResizeTrigger.value
+  
+  if (!modelTreeSectionBottomRef.value || !modelFormSectionRef.value) {
+    return {
+      display: 'none'
+    } as Record<string, string>
+  }
+  
+  const treeRect = modelTreeSectionBottomRef.value.getBoundingClientRect()
+  const formRect = modelFormSectionRef.value.getBoundingClientRect()
+  const previewWidth = 420 // 悬浮框宽度
+  
+  // right = model-form-section的宽度 - 悬浮框的宽度
+  const right = formRect.width - previewWidth
+  
+  return {
+    position: 'fixed' as const,
+    top: `${treeRect.top + 8}px`,
+    left: `${treeRect.right}px`, // 贴着 model-tree-section-bottom 的右侧
+    width: `${previewWidth}px`,
+    maxHeight: `${treeRect.height - 16}px`,
+    zIndex: 2000
+  }
+})
+
+// 获取预览模型名称
+const getPreviewModelName = computed(() => {
+  return hoverPreview.modelName || ''
+})
 
 // 加载模板数据用于编辑
 const loadTemplateForEdit = async (id: number) => {
@@ -2179,8 +2333,28 @@ const open = async (_businessType?: string | number) => {
   await loadFieldList()
 }
 
+// 窗口大小变化处理函数
+const handleWindowResize = () => {
+  // 触发位置重新计算
+  windowResizeTrigger.value++
+}
+
 onMounted(async () => {
   await loadFieldList()
+  
+  // 监听窗口大小变化
+  window.addEventListener('resize', handleWindowResize)
+})
+
+onBeforeUnmount(() => {
+  // 清理定时器，防止内存泄漏
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+  
+  // 移除窗口大小监听
+  window.removeEventListener('resize', handleWindowResize)
 })
 
 defineExpose({ open })
@@ -2235,9 +2409,33 @@ defineExpose({ open })
     margin: 0;
   }
   
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  
   .form-actions {
     display: flex;
     gap: 8px;
+  }
+  
+  .model-search-wrapper {
+    display: flex;
+    align-items: center;
+
+    .model-search-input {
+      width: 0;
+      overflow: hidden;
+      transition: width 0.25s ease;
+      margin-right: 8px;
+    }
+
+    &.is-expanded {
+      .model-search-input {
+        width: 200px;
+      }
+    }
   }
 }
 
@@ -2726,6 +2924,72 @@ defineExpose({ open })
   .el-drawer__body {
     padding: 20px;
     overflow: hidden;
+  }
+}
+
+/* 固定位置的模型预览悬浮框 */
+.fixed-model-preview {
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  border-radius: 4px;
+  background: #fff;
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  
+  .model-preview-popover {
+    max-height: calc(100vh - 32px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    
+    .preview-header {
+      flex-shrink: 0;
+      padding: 12px 16px;
+      
+      .preview-title {
+        font-size: 14px;
+        font-weight: 500;
+        color: #303133;
+        
+        .preview-name {
+          color: #409eff;
+        }
+      }
+    }
+    
+    .el-divider {
+      flex-shrink: 0;
+      margin: 0;
+    }
+    
+    .preview-body {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-height: 0;
+      padding: 12px 16px;
+      max-height: calc(100vh - 120px);
+      
+      /* 自定义滚动条样式 */
+      &::-webkit-scrollbar {
+        width: 6px;
+      }
+      
+      &::-webkit-scrollbar-track {
+        background: #f5f5f5;
+        border-radius: 3px;
+      }
+      
+      &::-webkit-scrollbar-thumb {
+        background: #c0c4cc;
+        border-radius: 3px;
+        
+        &:hover {
+          background: #a8abb2;
+        }
+      }
+    }
   }
 }
 </style>
