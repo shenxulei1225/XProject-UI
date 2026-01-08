@@ -39,25 +39,54 @@
           <!-- 左侧树面板插槽 -->
           <template v-if="showCategoryTree" #left-panel>
             <div class="header-title">
-              <el-button type="primary" plain @click="handleAddCategory" size="small" style="align-items: right;margin-bottom: 10px;">
-                <el-icon class="mr-4px"><Plus /></el-icon>
-                新增分类
-              </el-button>
+              <div class="header-title-left" :class="{ 'search-expanded': categorySearchExpanded }">
+                <el-button type="primary" plain @click="handleAddCategory" size="small" class="add-category-btn">
+                  <el-icon class="mr-4px"><Plus /></el-icon>
+                  <span class="btn-text">新增分类</span>
+                </el-button>
+                <div
+                  class="category-search-wrapper"
+                  :class="{ 'is-expanded': categorySearchExpanded }"
+                >
+                  <el-input
+                    v-model="categorySearchKeyword"
+                    placeholder="搜索分类"
+                    clearable
+                    size="small"
+                    class="category-search-input"
+                    @input="handleCategorySearch"
+                    @keyup.enter="handleCategorySearch"
+                    @blur="handleCategorySearchBlur"
+                    style="max-width: 150px"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button
+                    class="category-search-toggle"
+                    circle
+                    size="small"
+                    @click="toggleCategorySearch"
+                  >
+                    <el-icon><Search /></el-icon>
+                  </el-button>
+                </div>
+              </div>
               <el-button
                 v-if="hasSelection"
                 type="primary"
                 plain
                 @click="handleViewAll"
                 size="small"
-                style="align-items: right;margin-bottom: 10px;"
               >
                 查看全部
               </el-button>
             </div>
             <el-tree
-              v-if="categoryTree && categoryTree.length > 0"
+              v-if="filteredCategoryTree && filteredCategoryTree.length > 0"
               ref="categoryTreeRef"
-              :data="categoryTree"
+              :data="filteredCategoryTree"
               :props="{ children: 'children', label: 'name' }"
               :default-expand-all="categoryTreeExpanded"
               :highlight-current="true"
@@ -147,12 +176,12 @@
             <!-- 树数据为空时显示空状态 -->
             <el-empty
               v-else
-              description="暂无分类数据"
+              :description="categorySearchKeyword ? '未找到匹配的分类' : '暂无分类数据'"
               :image-size="80"
               style="padding: 20px 0;"
             >
             <span style="color: #909399; font-size: 14px;">
-              点击上方按钮添加分类
+              {{ categorySearchKeyword ? '请尝试其他关键词' : '点击上方按钮添加分类' }}
             </span>
             </el-empty>
           </template>
@@ -284,7 +313,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Delete, Document, Plus, Folder } from '@element-plus/icons-vue'
+import { Edit, Delete, Document, Plus, Folder, Search } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
@@ -322,6 +351,51 @@ const categoryTree = ref<any[]>([])
 const originalCategoryTree = ref<any[]>([])
 const categoryTreeExpanded = ref(true)
 const categoryTreeRef = ref<any>(null) // 左侧树引用
+
+// 分类搜索相关状态
+const categorySearchKeyword = ref('')
+const categorySearchExpanded = ref(false)
+
+// 过滤后的分类树
+const filteredCategoryTree = computed(() => {
+  let tree = categoryTree.value || []
+
+  if (categorySearchKeyword.value) {
+    const keyword = categorySearchKeyword.value.toLowerCase()
+    // 递归过滤树节点
+    const filterTree = (nodes: any[]): any[] => {
+      return nodes.map((node: any) => {
+        // 模型节点只检查名称匹配
+        if (node.isModel) {
+          const matches = node.name?.toLowerCase().includes(keyword)
+          return matches ? node : null
+        }
+        
+        // 分类节点检查名称和描述
+        const matches = node.name?.toLowerCase().includes(keyword) ||
+          node.description?.toLowerCase().includes(keyword)
+        
+        let filteredChildren: any[] = []
+        if (node.children && node.children.length > 0) {
+          filteredChildren = filterTree(node.children)
+        }
+        
+        // 如果节点匹配或子节点有匹配，则保留该节点
+        if (matches || filteredChildren.length > 0) {
+          return {
+            ...node,
+            children: filteredChildren.length > 0 ? filteredChildren : (node.children || [])
+          }
+        }
+        
+        return null
+      }).filter((node: any) => node !== null)
+    }
+    tree = filterTree(tree)
+  }
+
+  return tree
+})
 
 // 模板模型树（保留用于新增实体时选择模型）
 const templateModelTree = ref<any[]>([])
@@ -930,6 +1004,26 @@ const handleBusinessTypeChange = async (value) => {
   await loadEntityList()
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
+}
+
+// 分类搜索
+const handleCategorySearch = () => {
+  // 已通过 computed 自动过滤
+}
+
+// 分类搜索框展开 / 收起
+const toggleCategorySearch = () => {
+  categorySearchExpanded.value = !categorySearchExpanded.value
+  if (!categorySearchExpanded.value) {
+    categorySearchKeyword.value = ''
+  }
+}
+
+// 分类搜索框失焦时，如果没有关键字则自动收起
+const handleCategorySearchBlur = () => {
+  if (!categorySearchKeyword.value) {
+    categorySearchExpanded.value = false
+  }
 }
 
 // 新增分类
@@ -1693,6 +1787,52 @@ onUnmounted(() => {
     flex: 1;
     overflow: hidden;
     min-height: 0;
+  }
+}
+
+// 头部标题区域样式
+.header-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  
+  .header-title-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: nowrap;
+    
+    &.search-expanded {
+      .add-category-btn {
+        .btn-text {
+          display: none;
+        }
+        
+        .mr-4px {
+          margin-right: 0;
+        }
+      }
+    }
+  }
+  
+  .category-search-wrapper {
+    display: flex;
+    align-items: center;
+    height: 32px; // 与按钮高度一致（size="small" 的按钮高度）
+
+    .category-search-input {
+      width: 0;
+      overflow: hidden;
+      transition: width 0.25s ease;
+      margin-right: 8px;
+    }
+
+    &.is-expanded {
+      .category-search-input {
+        width: 200px;
+      }
+    }
   }
 }
 
