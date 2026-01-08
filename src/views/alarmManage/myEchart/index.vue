@@ -25,7 +25,9 @@
 </template>
 <script setup>
 
-const proportionSrc = new URL('./echartHTML/data-monitor-all.html', import.meta.url).href
+// const proportionSrc = new URL('./echartHTML/long-horizontal-chart.html', import.meta.url).href
+const proportionSrc = new URL('./echartHTML/data-monitor-item.html', import.meta.url).href
+// const proportionSrc = new URL('./echartHTML/data-monitor-all.html', import.meta.url).href
 // const proportionSrc = new URL('./proportionV22.html', import.meta.url).href
 
 </script>

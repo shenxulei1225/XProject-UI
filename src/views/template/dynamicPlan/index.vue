@@ -34,7 +34,7 @@
           @page-change="handleEntityPageChange"
           @page-size-change="handleEntityPageSizeChange"
           @add="handleCreateEntity"
-          add-button-text="添加实体"
+          add-button-text="添加实体1"
         >
           <!-- 左侧树面板插槽 -->
           <template #left-panel>
