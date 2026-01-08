@@ -899,20 +899,25 @@ const handleCategoryTreeDrop = async (event, nodeData) => {
   const modelToBind = draggedModel.value
   const targetCategoryId = nodeData.id
   const targetCategoryName = nodeData.name
+  // 保存旧分类ID，用于移动操作
+  const oldCategoryId = modelToBind.categoryId
 
   try {
     // 先获取完整的模型数据
     const modelDetailRes = await BusinessModelApi.getBusinessModel(modelToBind.id)
     const modelDetail = modelDetailRes?.data || modelDetailRes || {}
     
-    // 构建完整的更新数据，只修改 categoryId
+    // 构建完整的更新数据
+    // 如果有旧分类ID，则传递 oldCategoryId 实现移动操作（删除旧关联，添加新关联）
+    // 如果没有旧分类ID，则只传递 categoryId 实现新增关联操作
     const updateData = {
       id: modelToBind.id,
       name: modelDetail.name || modelToBind.name,
       businessTypeCode: modelDetail.businessTypeCode || modelToBind.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || modelToBind.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : (modelToBind.status !== undefined ? modelToBind.status : 1),
-      categoryId: targetCategoryId
+      categoryId: targetCategoryId,
+      oldCategoryId: oldCategoryId || null  // 传递旧分类ID，用于移动操作
     }
     
     await BusinessModelApi.updateBusinessModel(updateData)

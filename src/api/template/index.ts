@@ -37,9 +37,13 @@ export interface ModelCreateReqVO {
 export interface ModelUpdateReqVO {
   id: number // 模型ID
   name?: string // 模型名称
+  businessTypeCode?: string // 业务类型编码
   description?: string // 模型描述
   status?: number // 模型状态
-  categoryId?: number // 分类ID
+  categoryId?: number // 分类ID（单个添加绑定，兼容旧版）
+  oldCategoryId?: number // 旧分类ID（支持两种场景：1）单个解绑：只传 oldCategoryId 不传 categoryId；2）移动：同时传 oldCategoryId 和 categoryId）
+  categoryIds?: number[] // 分类ID列表（批量操作，支持多对多关系）
+  replaceCategories?: boolean // 是否完全替换分类关联（默认false为增量添加，true为完全替换）
   nameFieldCode?: string // 名称字段编码
 }
 
