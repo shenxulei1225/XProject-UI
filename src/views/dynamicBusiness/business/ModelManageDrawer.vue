@@ -327,7 +327,7 @@
                   @drop="handleBindingDrop"
                 >
                   <div v-if="boundFields.length === 0" class="field-binding-empty">
-                    <el-empty description="将右侧字段拖拽到此处进行绑定" />
+                    <el-empty description="将右侧字段拖拽到此处进行绑定"  />
                   </div>
                   <div v-else class="bound-fields-form">
                     <h4 class="section-subtitle">已绑定字段
@@ -607,7 +607,7 @@
 
                 <!-- 右侧：字段池 -->
                 <div class="template-model-field-pool">
-                  <el-card shadow="never" class="panel-card">
+                  <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
                     <template #header>
                       <div class="card-header">
                         <div class="card-title">字段池</div>
@@ -647,7 +647,198 @@
                       </div>
                     </template>
 
-                    <div class="field-pool-container">
+                    <div 
+                      class="field-pool-container"
+                      @dragover="handleFieldPoolDragOver"
+                    >
+                      <!-- 分组列表 -->
+                      <div
+                        v-for="group in fieldGroupList"
+                        :key="group.id"
+                        class="field-item group-item"
+                        :class="{ 'is-drag-over': draggedOverGroupId === group.id }"
+                        @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                        @dragleave="handleGroupDragLeave(group.id, $event)"
+                        @drop="handleGroupDrop(group.id, $event)"
+                      >
+                        <div 
+                          class="field-info"
+                          @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                          @dragleave="handleGroupDragLeave(group.id, $event)"
+                          @drop="handleGroupDrop(group.id, $event)"
+                        >
+                          <div class="field-header">
+                            <!-- <el-icon class="folder-icon"><Folder /></el-icon> -->
+                            📁
+                            <div class="field-name">{{ group.name }}</div>
+                            <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
+                              ({{ fieldGroupFieldsMap[group.id].length }})
+                            </span>
+                          </div>
+                        </div>
+                        <!-- 分组下的字段列表 -->
+                        <div 
+                          v-if="fieldGroupFieldsMap[group.id]?.length" 
+                          class="group-fields"
+                          @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                          @dragleave="handleGroupDragLeave(group.id, $event)"
+                          @drop="handleGroupDrop(group.id, $event)"
+                        >
+                          <div
+                            v-for="field in fieldGroupFieldsMap[group.id]"
+                            :key="field.id"
+                            class="field-item group-field-item"
+                            :draggable="true"
+                            @dragstart.stop="handleFieldDragStart(field, $event)"
+                            @dragend="handleFieldDragEnd"
+                            @click="handleEditFieldFromPool(field)"
+                            @dragover="handleGroupFieldDragOver(group.id, $event)"
+                            @drop="handleGroupFieldDrop(group.id, $event)"
+                          >
+                            <el-button
+                              type="danger"
+                              link
+                              size="small"
+                              :icon="Delete"
+                              class="field-delete-btn"
+                              title="从分组中移除"
+                              @click.stop="handleRemoveFieldFromGroup(field.id, group.id)"
+                            >
+                              移除
+                            </el-button>
+                            <div class="field-info">
+                              <div class="field-header">
+                                <div class="field-name">
+                                  {{ field.name || field.fieldName }}
+                                </div>
+                                <div class="field-preview">
+                                  <!-- 字符串类型 -->
+                                  <el-input
+                                    v-if="field.type === 'STRING'"
+                                    v-model="field.previewValue"
+                                    placeholder="请输入"
+                                    size="small"
+                                    @click.stop
+                                  />
+                                  <!-- 整数类型 -->
+                                  <el-input-number
+                                    v-else-if="field.type === 'INTEGER'"
+                                    v-model="field.previewValue"
+                                    :min="0"
+                                    placeholder="请输入"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  />
+                                  <!-- 浮点数类型 -->
+                                  <el-input-number
+                                    v-else-if="field.type === 'FLOAT'"
+                                    v-model="field.previewValue"
+                                    :precision="2"
+                                    :min="0"
+                                    placeholder="请输入"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  />
+                                  <!-- 布尔值类型 -->
+                                  <el-switch
+                                    v-else-if="field.type === 'BOOLEAN'"
+                                    v-model="field.previewValue"
+                                    @click.stop
+                                  />
+                                  <!-- 日期类型 -->
+                                  <el-date-picker
+                                    v-else-if="field.type === 'DATE'"
+                                    v-model="field.previewValue"
+                                    type="date"
+                                    placeholder="选择日期"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  />
+                                  <!-- 日期时间类型 -->
+                                  <el-date-picker
+                                    v-else-if="field.type === 'DATETIME'"
+                                    v-model="field.previewValue"
+                                    type="datetime"
+                                    placeholder="选择日期时间"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  />
+                                  <!-- 文本类型 -->
+                                  <el-input
+                                    v-else-if="field.type === 'TEXT'"
+                                    v-model="field.previewValue"
+                                    type="textarea"
+                                    :rows="2"
+                                    placeholder="请输入"
+                                    size="small"
+                                    @click.stop
+                                  />
+                                  <!-- 枚举类型 -->
+                                  <el-select
+                                    v-else-if="field.type === 'ENUM'"
+                                    v-model="field.previewValue"
+                                    placeholder="请选择"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  >
+                                    <el-option
+                                      v-for="option in getEnumOptions(field)"
+                                      :key="option.value"
+                                      :label="option.label"
+                                      :value="option.value"
+                                    />
+                                  </el-select>
+                                  <!-- 数字类型 -->
+                                  <el-input-number
+                                    v-else-if="field.type === 'NUMBER'"
+                                    v-model="field.previewValue"
+                                    :min="0"
+                                    placeholder="请输入"
+                                    size="small"
+                                    style="width: 100%"
+                                    @click.stop
+                                  />
+                                  <!-- 默认输入框 -->
+                                  <el-input
+                                    v-else
+                                    v-model="field.previewValue"
+                                    placeholder="请输入"
+                                    size="small"
+                                    @click.stop
+                                  />
+                                </div>
+                                {{ field.unit || '' }}
+                              </div>
+                              <div class="field-desc" v-if="field.description">
+                                {{ field.description }}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <!-- 添加分组块 -->
+                      <div class="field-item add-group-item" @click="handleAddFieldGroup">
+                        <div class="field-info">
+                          <div class="field-header">
+                            <el-icon class="folder-icon"><Plus /></el-icon>
+                            <div class="field-name">添加分组
+                              <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段进行分组</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <!-- 分割线 -->
+                      <el-divider >未分组
+                        
+                      </el-divider>
+                      
                       <div
                         v-for="field in filteredFields"
                         :key="field.id"
@@ -656,6 +847,7 @@
                         @dragstart="handleFieldDragStart(field, $event)"
                         @dragend="handleFieldDragEnd"
                         @click="handleEditFieldFromPool(field)"
+                        @dragover="handleFieldPoolDragOver"
                       >
                         <el-button
                           type="danger"
@@ -802,13 +994,40 @@
 
     <!-- 字段创建/编辑对话框 -->
     <FieldDialog ref="fieldDialogRef" @success="handleFieldCreated" />
+    
+    <!-- 添加分组弹窗 -->
+    <el-dialog
+      v-model="fieldGroupDialogVisible"
+      title="添加分组"
+      width="500px"
+      @closed="handleFieldGroupDialogClosed"
+    >
+      <el-form
+        ref="fieldGroupFormRef"
+        :model="fieldGroupFormData"
+        :rules="fieldGroupFormRules"
+        label-width="80px"
+      >
+        <el-form-item label="分组名称" prop="name">
+          <el-input
+            v-model="fieldGroupFormData.name"
+            placeholder="请输入分组名称"
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="fieldGroupDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleCreateFieldGroup">确定</el-button>
+      </template>
+    </el-dialog>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Close } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Close, Folder } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
 import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
@@ -866,12 +1085,31 @@ const fieldList = ref<any[]>([])
 const fieldSearchKeyword = ref('')
 const fieldSearchExpanded = ref(false)
 const fieldDialogRef = ref()
+const fieldPoolCardRef = ref() // 字段池卡片引用，用于获取滚动容器
+
+// 字段分组相关状态
+const fieldGroupList = ref<any[]>([])
+const fieldGroupDialogVisible = ref(false)
+const fieldGroupFormRef = ref()
+const fieldGroupFormData = ref({
+  name: ''
+})
+const fieldGroupFormRules = reactive({
+  name: [{ required: true, message: '分组名称不能为空', trigger: 'blur' }]
+})
+const fieldGroupSubmitting = ref(false)
+const draggedOverGroupId = ref<number | null>(null) // 当前被拖拽悬停的分组ID
+const fieldGroupFieldsMap = ref<Record<number, any[]>>({}) // 每个分组下的字段列表
 
 // 模型搜索相关状态
 const modelSearchKeyword = ref('')
 const modelSearchExpanded = ref(false)
 const draggedField = ref<any | null>(null)
 const isDraggingField = ref(false)
+// 自动滚动相关
+let autoScrollInterval: NodeJS.Timeout | null = null
+const autoScrollSpeed = 10 // 滚动速度（像素/次）
+const autoScrollThreshold = 50 // 触发自动滚动的距离阈值（像素）
 const draggedTemplate = ref<any | null>(null)
 const isDraggingTemplate = ref(false)
 const draggedModel = ref<any | null>(null)
@@ -915,6 +1153,19 @@ const closeDrawer = () => {
 // 字段搜索结果
 const filteredFields = computed(() => {
   let fields = fieldList.value || []
+
+  // 获取所有已分组的字段ID
+  const groupedFieldIds = new Set<number>()
+  Object.values(fieldGroupFieldsMap.value).forEach((groupFields: any[]) => {
+    groupFields.forEach((field: any) => {
+      if (field.id) {
+        groupedFieldIds.add(field.id)
+      }
+    })
+  })
+
+  // 过滤掉已分组的字段
+  fields = fields.filter((field: any) => !groupedFieldIds.has(field.id))
 
   if (fieldSearchKeyword.value) {
     const keyword = fieldSearchKeyword.value.toLowerCase()
@@ -1126,6 +1377,287 @@ const loadFieldList = async () => {
   } catch (error) {
     console.error('获取字段列表失败', error)
     fieldList.value = []
+  }
+}
+
+// 加载字段分组列表
+const loadFieldGroupList = async () => {
+  try {
+    const res: any = await FieldApi.getFieldGroupList({})
+    const list =
+      (Array.isArray(res) && res) ||
+      res?.list ||
+      res?.records ||
+      res?.data ||
+      []
+    fieldGroupList.value = list
+    // 加载每个分组的字段
+    for (const group of list) {
+      await loadFieldsByGroup(group.id)
+    }
+  } catch (error) {
+    console.error('获取字段分组列表失败', error)
+    fieldGroupList.value = []
+  }
+}
+
+// 加载分组下的字段
+const loadFieldsByGroup = async (groupId: number) => {
+  try {
+    const fieldIdsRes: any = await FieldApi.getFieldIdsByGroup(groupId)
+    const fieldIds = Array.isArray(fieldIdsRes) ? fieldIdsRes : (fieldIdsRes?.data || fieldIdsRes?.list || [])
+    
+    if (fieldIds.length === 0) {
+      fieldGroupFieldsMap.value[groupId] = []
+      return
+    }
+    
+    // 根据字段ID从fieldList中获取字段详情
+    let fields = fieldList.value.filter((field: any) => fieldIds.includes(field.id))
+    
+    // 如果fieldList中没有某些字段，需要单独获取
+    const missingFieldIds = fieldIds.filter((id: number) => !fields.find((f: any) => f.id === id))
+    if (missingFieldIds.length > 0) {
+      for (const fieldId of missingFieldIds) {
+        try {
+          const fieldDetail = await FieldApi.getField(fieldId)
+          const field = Array.isArray(fieldDetail) ? fieldDetail[0] : (fieldDetail?.data || fieldDetail)
+          if (field) {
+            fields.push(initFieldPreviewValue(field))
+          }
+        } catch (error) {
+          console.error(`获取字段 ${fieldId} 详情失败`, error)
+        }
+      }
+    }
+    
+    // 为字段初始化预览值
+    fieldGroupFieldsMap.value[groupId] = fields.map((field: any) => initFieldPreviewValue(field))
+  } catch (error) {
+    console.error(`获取分组 ${groupId} 的字段失败`, error)
+    fieldGroupFieldsMap.value[groupId] = []
+  }
+}
+
+// 打开添加分组弹窗
+const handleAddFieldGroup = () => {
+  fieldGroupDialogVisible.value = true
+}
+
+// 创建字段分组
+const handleCreateFieldGroup = async () => {
+  const valid = await fieldGroupFormRef.value?.validate()
+  if (!valid) return
+
+  fieldGroupSubmitting.value = true
+  try {
+    const res: any = await FieldApi.createFieldGroup({
+      name: fieldGroupFormData.value.name
+    })
+    const groupId = res?.data || res
+    ElMessage.success('创建分组成功')
+    fieldGroupDialogVisible.value = false
+    await loadFieldGroupList()
+    // 初始化新分组的字段列表
+    if (groupId) {
+      fieldGroupFieldsMap.value[groupId] = []
+    }
+  } catch (error: any) {
+    console.error('创建分组失败', error)
+    ElMessage.error(error?.message || '创建分组失败')
+  } finally {
+    fieldGroupSubmitting.value = false
+  }
+}
+
+// 分组弹窗关闭时的处理
+const handleFieldGroupDialogClosed = () => {
+  fieldGroupFormRef.value?.resetFields()
+  fieldGroupFormData.value.name = ''
+}
+
+// 分组拖拽悬停
+const handleGroupDragOver = (groupId: number, event: DragEvent) => {
+  // 检查是否正在拖拽字段（而不是模板或模型）
+  // 允许拖拽字段到分组，即使draggedField可能还没设置（从dataTransfer获取）
+  const isDraggingFieldFromData = event.dataTransfer?.types?.includes('application/field')
+  if (!draggedField.value && !isDraggingField.value && !isDraggingFieldFromData) {
+    return
+  }
+  
+  // 如果拖拽的是分组内的字段，不处理（避免冲突）
+  if (draggedField.value) {
+    const existingFields = fieldGroupFieldsMap.value[groupId] || []
+    if (existingFields.find((f: any) => f.id === draggedField.value?.id)) {
+      return
+    }
+  }
+  
+  // 更新鼠标位置用于自动滚动
+  if (event.clientY !== undefined) {
+    lastDragMouseY.value = event.clientY
+  }
+  
+  event.preventDefault()
+  event.stopPropagation()
+  draggedOverGroupId.value = groupId
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move'
+  }
+}
+
+// 分组拖拽离开
+const handleGroupDragLeave = (groupId: number, event: DragEvent) => {
+  // 检查是否真的离开了分组元素（而不是进入子元素）
+  const relatedTarget = event.relatedTarget as HTMLElement | null
+  const currentTarget = event.currentTarget as HTMLElement | null
+  if (relatedTarget && currentTarget?.contains(relatedTarget)) {
+    return
+  }
+  if (draggedOverGroupId.value === groupId) {
+    draggedOverGroupId.value = null
+  }
+}
+
+// 分组拖拽放置
+const handleGroupDrop = async (groupId: number, event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+  draggedOverGroupId.value = null
+  
+  // 尝试从draggedField获取字段，如果没有则从dataTransfer获取
+  let field = draggedField.value
+  if (!field && event.dataTransfer) {
+    try {
+      const fieldData = event.dataTransfer.getData('application/field')
+      if (fieldData) {
+        field = JSON.parse(fieldData)
+      }
+    } catch (e) {
+      console.error('解析拖拽数据失败', e)
+    }
+  }
+  
+  // 检查是否正在拖拽字段
+  if (!field) {
+    console.warn('没有检测到拖拽的字段')
+    return
+  }
+  
+  const fieldId = field.id
+  
+  // 检查字段是否已经在该分组中
+  const existingFields = fieldGroupFieldsMap.value[groupId] || []
+  if (existingFields.find((f: any) => f.id === fieldId)) {
+    ElMessage.warning('该字段已在此分组中')
+    draggedField.value = null
+    isDraggingField.value = false
+    return
+  }
+  
+  try {
+    // 调用API关联字段到分组
+    await FieldApi.associateFieldToGroup(fieldId, groupId)
+    ElMessage.success(`已将字段"${field.name || field.fieldName}"添加到分组`)
+    
+    // 重新加载该分组的字段
+    await loadFieldsByGroup(groupId)
+    
+    // 重新加载字段列表（因为字段可能从"未分组"中移除）
+    await loadFieldList()
+  } catch (error: any) {
+    console.error('添加字段到分组失败', error)
+    ElMessage.error(error?.message || '添加字段到分组失败')
+  } finally {
+    draggedField.value = null
+    isDraggingField.value = false
+  }
+}
+
+// 字段池容器的拖拽悬停处理（用于更新鼠标位置以支持自动滚动）
+const handleFieldPoolDragOver = (event: DragEvent) => {
+  // 检查是否正在拖拽字段
+  const isDraggingFieldFromData = event.dataTransfer?.types?.includes('application/field')
+  if (isDraggingFieldFromData || isDraggingField.value) {
+    // 更新鼠标位置用于自动滚动
+    if (event.clientY !== undefined) {
+      lastDragMouseY.value = event.clientY
+    }
+  }
+}
+
+// 分组内字段项的拖拽悬停处理（用于区分是外部拖拽还是内部字段拖拽）
+const handleGroupFieldDragOver = (groupId: number, event: DragEvent) => {
+  // 更新鼠标位置用于自动滚动
+  if (event.clientY !== undefined) {
+    lastDragMouseY.value = event.clientY
+  }
+  // 如果是外部字段拖拽到分组，让事件冒泡到分组项
+  const isDraggingFieldFromData = event.dataTransfer?.types?.includes('application/field')
+  if (isDraggingFieldFromData && (draggedField.value || isDraggingField.value)) {
+    // 检查拖拽的字段是否已经在当前分组中
+    if (draggedField.value) {
+      const existingFields = fieldGroupFieldsMap.value[groupId] || []
+      const isFieldInGroup = existingFields.find((f: any) => f.id === draggedField.value?.id)
+      // 如果是外部字段拖拽，不阻止事件冒泡
+      if (!isFieldInGroup) {
+        return // 让事件冒泡到父元素（分组项）
+      }
+    } else {
+      return // 让事件冒泡到父元素（分组项）
+    }
+  }
+  // 如果是分组内字段自己的拖拽，阻止事件
+  event.stopPropagation()
+}
+
+// 分组内字段项的拖拽放置处理
+const handleGroupFieldDrop = (groupId: number, event: DragEvent) => {
+  // 如果是外部字段拖拽到分组，让事件冒泡到分组项
+  const isDraggingFieldFromData = event.dataTransfer?.types?.includes('application/field')
+  if (isDraggingFieldFromData && (draggedField.value || isDraggingField.value)) {
+    // 检查拖拽的字段是否已经在当前分组中
+    if (draggedField.value) {
+      const existingFields = fieldGroupFieldsMap.value[groupId] || []
+      const isFieldInGroup = existingFields.find((f: any) => f.id === draggedField.value?.id)
+      // 如果是外部字段拖拽，不阻止事件冒泡
+      if (!isFieldInGroup) {
+        return // 让事件冒泡到父元素（分组项）
+      }
+    } else {
+      return // 让事件冒泡到父元素（分组项）
+    }
+  }
+  // 如果是分组内字段自己的拖拽，阻止事件
+  event.stopPropagation()
+}
+
+// 从分组中移除字段
+const handleRemoveFieldFromGroup = async (fieldId: number, groupId: number) => {
+  try {
+    await ElMessageBox.confirm(
+      '确定要从分组中移除该字段吗？',
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    await FieldApi.disassociateFieldFromGroup(fieldId, groupId)
+    ElMessage.success('已从分组中移除字段')
+    
+    // 重新加载该分组的字段
+    await loadFieldsByGroup(groupId)
+    
+    // 重新加载字段列表
+    await loadFieldList()
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('从分组移除字段失败', error)
+      ElMessage.error(error?.message || '从分组移除字段失败')
+    }
   }
 }
 
@@ -1493,18 +2025,115 @@ const handleFieldDragStart = (field: any, event: DragEvent) => {
   draggedField.value = field
   isDraggingField.value = true
   if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.effectAllowed = 'all' // 允许 copy 和 move 操作
     event.dataTransfer.setData('application/field', JSON.stringify(field))
+  }
+  // 记录初始鼠标位置
+  if (event.clientY !== undefined) {
+    lastDragMouseY.value = event.clientY
+  }
+  // 添加全局 dragover 监听以持续更新鼠标位置
+  document.addEventListener('dragover', handleGlobalDragOver)
+  // 启动自动滚动监听
+  startAutoScroll()
+}
+
+// 全局 dragover 监听，用于持续更新鼠标位置
+const handleGlobalDragOver = (event: DragEvent) => {
+  if (isDraggingField.value && event.clientY !== undefined) {
+    lastDragMouseY.value = event.clientY
   }
 }
 
 // 字段拖拽结束
 const handleFieldDragEnd = () => {
+  // 停止自动滚动
+  stopAutoScroll()
+  // 移除全局 dragover 监听
+  document.removeEventListener('dragover', handleGlobalDragOver)
+  // 延迟清除，确保drop事件能够正确触发
   setTimeout(() => {
     draggedField.value = null
     isDraggingField.value = false
-  }, 100)
+    lastDragMouseY.value = null
+  }, 200)
 }
+
+// 启动自动滚动
+const startAutoScroll = () => {
+  // 清除之前的定时器
+  stopAutoScroll()
+  
+  // 创建自动滚动定时器
+  autoScrollInterval = setInterval(() => {
+    if (!isDraggingField.value) {
+      stopAutoScroll()
+      return
+    }
+    
+    // 获取滚动容器
+    const scrollContainer = getFieldPoolScrollContainer()
+    if (!scrollContainer) return
+    
+    const rect = scrollContainer.getBoundingClientRect()
+    const scrollTop = scrollContainer.scrollTop
+    const scrollHeight = scrollContainer.scrollHeight
+    const clientHeight = scrollContainer.clientHeight
+    
+    // 获取当前鼠标位置（从全局事件获取）
+    // 注意：这里我们需要在 dragover 事件中更新鼠标位置
+    // 暂时使用一个全局变量来存储鼠标位置
+    if (lastDragMouseY.value === null) return
+    
+    const mouseY = lastDragMouseY.value
+    const relativeY = mouseY - rect.top
+    
+    // 计算是否需要滚动
+    let shouldScroll = false
+    let scrollDirection = 0 // 1: 向下, -1: 向上
+    
+    // 检查是否靠近顶部边缘
+    if (relativeY < autoScrollThreshold && scrollTop > 0) {
+      shouldScroll = true
+      scrollDirection = -1 // 向上滚动
+    }
+    // 检查是否靠近底部边缘
+    else if (relativeY > rect.height - autoScrollThreshold && scrollTop < scrollHeight - clientHeight) {
+      shouldScroll = true
+      scrollDirection = 1 // 向下滚动
+    }
+    
+    if (shouldScroll) {
+      // 计算滚动距离，距离边缘越近，滚动越快
+      const distanceFromEdge = scrollDirection === -1 
+        ? relativeY 
+        : rect.height - relativeY
+      const scrollAmount = Math.max(1, Math.floor((autoScrollThreshold - distanceFromEdge) / autoScrollThreshold * autoScrollSpeed))
+      
+      scrollContainer.scrollTop += scrollDirection * scrollAmount
+    }
+  }, 16) // 约60fps
+}
+
+// 停止自动滚动
+const stopAutoScroll = () => {
+  if (autoScrollInterval) {
+    clearInterval(autoScrollInterval)
+    autoScrollInterval = null
+  }
+  lastDragMouseY.value = null
+}
+
+// 获取字段池滚动容器
+const getFieldPoolScrollContainer = (): HTMLElement | null => {
+  if (!fieldPoolCardRef.value) return null
+  // 获取 el-card__body 元素
+  const cardBody = fieldPoolCardRef.value.$el?.querySelector('.el-card__body')
+  return cardBody || null
+}
+
+// 存储最后拖拽时的鼠标Y坐标
+const lastDragMouseY = ref<number | null>(null)
 
 // 模板拖拽开始
 const handleTemplateDragStart = (template: any, event: DragEvent) => {
@@ -2331,6 +2960,7 @@ const open = async (_businessType?: string | number) => {
   await loadTemplateTree()
   await loadModelTree()
   await loadFieldList()
+  await loadFieldGroupList()
 }
 
 // 窗口大小变化处理函数
@@ -2352,6 +2982,10 @@ onBeforeUnmount(() => {
     clearTimeout(hideTimer)
     hideTimer = null
   }
+  // 清理自动滚动定时器
+  stopAutoScroll()
+  // 移除全局 dragover 监听
+  document.removeEventListener('dragover', handleGlobalDragOver)
   
   // 移除窗口大小监听
   window.removeEventListener('resize', handleWindowResize)
@@ -2591,6 +3225,29 @@ defineExpose({ open })
   align-items: center;
   justify-content: center;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+  
+  :deep(.el-empty) {
+    padding: 12px 0;
+    flex-shrink: 1;
+    min-height: 0;
+    
+    .el-empty__image {
+      width: 50px;
+      height: 50px;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+    
+    .el-empty__description {
+      font-size: 12px;
+      color: #909399;
+      margin-top: 0;
+      line-height: 1.4;
+    }
+  }
 }
 
 .bound-fields-form {
@@ -2874,6 +3531,77 @@ defineExpose({ open })
         color: #909399;
         line-height: 1.4;
         margin-top: 4px;
+      }
+    }
+    
+    &.add-group-item {
+      cursor: pointer;
+      
+      .folder-icon {
+        font-size: 16px;
+        color: #409eff;
+      }
+      
+      .field-header {
+        justify-content: flex-start;
+      }
+      
+      &:hover {
+        background-color: #ecf5ff;
+      }
+    }
+    
+    &.group-item {
+      .folder-icon {
+        font-size: 16px;
+        color: #409eff;
+      }
+      
+      .field-header {
+        justify-content: flex-start;
+      }
+      
+      &.is-drag-over {
+        background-color: #ecf5ff;
+        border-color: #409eff;
+        border-width: 2px;
+      }
+      
+      .field-count {
+        font-size: 12px;
+        color: #909399;
+        margin-left: 8px;
+      }
+      
+      .group-fields {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #e4e7ed;
+        min-height: 20px; // 确保有足够的区域接收拖拽
+        
+        .group-field-item {
+          margin-bottom: 8px;
+          margin-left: 24px;
+          
+          // 当外部字段拖拽到分组时，分组内的字段项不应该阻止事件
+          // 但保持自己的拖拽功能
+        }
+      }
+      
+      // 确保分组项本身可以接收拖拽，即使有子元素
+      position: relative;
+      
+      // 分组头部区域应该可以接收拖拽
+      .field-info {
+        pointer-events: auto;
+      }
+      
+      // 确保分组项可以接收拖拽
+      cursor: default;
+      
+      // 当有字段被拖拽时，显示可放置的样式
+      &:has(+ .is-dragging) {
+        background-color: #ecf5ff;
       }
     }
   }

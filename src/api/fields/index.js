@@ -59,6 +59,31 @@ export const createUnit = (data) => {
   return request.post({ url: '/system/field/units', data })
 }
 
+// 创建字段分组
+export const createFieldGroup = (data) => {
+  return request.post({ url: '/system/field-group/create', data })
+}
+
+// 获取字段分组列表
+export const getFieldGroupList = (params) => {
+  return request.get({ url: '/system/field-group/list', params })
+}
+
+// 关联字段到分组
+export const associateFieldToGroup = (fieldId, fieldGroupId) => {
+  return request.post({ url: '/system/field-group/associate-field', params: { fieldId, fieldGroupId } })
+}
+
+// 取消字段与分组的关联
+export const disassociateFieldFromGroup = (fieldId, fieldGroupId) => {
+  return request.post({ url: '/system/field-group/disassociate-field', params: { fieldId, fieldGroupId } })
+}
+
+// 获取分组中的字段ID列表
+export const getFieldIdsByGroup = (fieldGroupId) => {
+  return request.get({ url: '/system/field-group/get-field-ids', params: { fieldGroupId } })
+}
+
 
 
 // // 获取字段所属的分类列表（已废弃）
