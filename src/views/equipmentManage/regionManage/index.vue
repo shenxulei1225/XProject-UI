@@ -509,7 +509,7 @@ import { TemplateModelApi } from '@/api/template'
 
 // 业务类型
 const businessTypeOptions = ref([])
-const currentBusinessType = ref(6) // 固定为4
+const currentBusinessType = ref('Region') // 固定为 Region 业务类型
 
 // 字典缓存
 const dictStore = useDictStoreWithOut()
@@ -684,13 +684,13 @@ const normalizeTreeData = (nodes) => {
 // 加载模板/模型树（替换原分类树）
 const loadCategoryTree = async () => {
   try {
-    const businessCode = String(currentBusinessType.value || 4)
-    const res = await TemplateModelApi.getModelTree(businessCode)
+    const businessCode = String(currentBusinessType.value || 'Region')
+    const res = await CategoryApi.getCategoryTree({ businessTypeCode: businessCode })
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
     categoryTree.value = normalizeTreeData(treeData)
   } catch (error) {
-    console.error('获取模板/模型树失败', error)
+    console.error('获取分类树失败', error)
     categoryTree.value = []
   }
 }
@@ -699,7 +699,7 @@ const loadCategoryTree = async () => {
 const loadModelList = async () => {
   try {
     const params = {
-      businessTypeCode: 4 
+      businessTypeCode: 'Region' 
     }
     const res = await BusinessModelApi.getBusinessModelList(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
@@ -1262,7 +1262,7 @@ const handleTemplateTreeAdd = (data) => {
     templateFormRef.value.open('createChild', data.id)
   } else {
     // 创建普通模型，业务类型用当前固定业务类型
-    const businessTypeCode = String(currentBusinessType.value || 6)
+    const businessTypeCode = String(currentBusinessType.value || 'Region')
     templateFormRef.value.open('create', undefined, businessTypeCode, false)
   }
 }

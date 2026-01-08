@@ -165,6 +165,7 @@ import { treeToString } from '@/utils/tree'
 import download from '@/utils/download'
 import TemplateModelForm from '@/views/template/templateList/TemplateModelForm.vue'
 import { TemplateModelApi } from '@/api/template'
+import { BusinessTypeApi } from '@/api/system/businessType'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 
@@ -452,18 +453,11 @@ const formatFieldValue = (value) => {
   return String(value)
 }
 
-// 加载业务类型
+// 加载业务类型（从 system_businesstype 表获取）
 const loadBusinessTypes = async () => {
   try {
-    const params = {
-      pageNo: 1,
-      pageSize: 100,
-      label: '',
-      dictType: 'business_type'
-    }
-    const res = await getDictDataPage(params)
-    const records = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    businessTypeOptions.value = records.map((item) => ({
+    const res = await BusinessTypeApi.getList()
+    businessTypeOptions.value = res.map((item) => ({
       label: item.label,
       value: item.value
     }))
@@ -471,7 +465,7 @@ const loadBusinessTypes = async () => {
       currentBusinessType.value = businessTypeOptions.value[0].value
     }
   } catch (error) {
-    console.error('获取业务类型字典失败', error)
+    console.error('获取业务类型列表失败', error)
   }
 }
 
@@ -957,8 +951,6 @@ const handleCreateBusinessType = () => {
 
 // 业务类型创建成功回调
 const handleBusinessTypeCreated = async () => {
-  // 刷新字典缓存，重新从服务器加载字典数据
-  await dictStore.resetDict()
   // 重新加载业务类型下拉数据
   await loadBusinessTypes()
   // 根据当前选中的业务类型刷新分类树、模型列表和实体列表

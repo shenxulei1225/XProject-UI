@@ -216,8 +216,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
@@ -228,8 +228,8 @@ import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
 
 // 当前业务类型（从路由 meta.query 中获取，与 classIndex 保持一致）
-const { currentRoute } = useRouter()
-const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query)
+const route = useRoute()
+const currentBusinessType = computed(() => (route.meta as any)?.query?.query)
 
 // 选择设备类型弹窗引用
 const deviceTypeSelectDialogRef = ref<any>(null)
@@ -649,9 +649,17 @@ const handleEntitySaveSuccess = async () => {
 
 // 初始化
 onMounted(async () => {
+  // 调试：打印路由信息
+  console.log('路由信息:', {
+    path: route.path,
+    fullPath: route.fullPath,
+    meta: route.meta,
+    query: route.query
+  })
+  
   // 检查业务类型是否有值
   if (!currentBusinessType.value) {
-    console.warn('业务类型未设置，无法加载数据。当前路由信息:', currentRoute.value.meta)
+    console.warn('业务类型未设置，无法加载数据。当前路由 meta:', route.meta)
     ElMessage.warning('业务类型未设置，请检查路由参数')
     return
   }

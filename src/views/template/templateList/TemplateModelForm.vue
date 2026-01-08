@@ -565,6 +565,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Delete, Close } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO } from '@/api/template'
+import { BusinessTypeApi } from '@/api/system/businessType'
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import * as FieldApi from '@/api/fields'
 import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
@@ -583,30 +584,22 @@ const mustBeTemplate = ref(false) // 是否必须创建模板
 const parentTemplateName = ref('') // 父模板名称
 const formRef = ref()
 
-// 业务类型选项（使用字典）
+// 业务类型选项（从 system_businesstype 表获取）
 const businessTypeOptions = ref<any[]>([])
 
 // 加载业务类型选项
 const loadBusinessTypeOptions = async () => {
   try {
-    // 先尝试从字典获取
-    const dictOptions = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE)
-    if (dictOptions && dictOptions.length > 0) {
-      businessTypeOptions.value = dictOptions
-    } else {
-      // 如果字典没有数据，尝试从API获取
-      const res = await TemplateModelApi.getBusinessTypeList()
-      if (res && res.data && res.data.length > 0) {
-        businessTypeOptions.value = res.data.map((item: any) => ({
-          label: item.name,
-          value: item.code
-        }))
-      }
-    }
+    // 从 system_businesstype 表获取业务类型
+    const res = await BusinessTypeApi.getList()
+    const records = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    businessTypeOptions.value = records.map((item: any) => ({
+      label: item.label || item.name,
+      value: item.value || item.code
+    }))
   } catch (error) {
     console.error('加载业务类型失败:', error)
-    // 如果都失败了，使用字典作为后备
-    businessTypeOptions.value = getIntDictOptions(DICT_TYPE.BUSINESS_TYPE) || []
+    businessTypeOptions.value = []
   }
 }
 

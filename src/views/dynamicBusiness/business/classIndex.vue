@@ -288,9 +288,6 @@ import { Edit, Delete, Document, Plus, Folder } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
-import { getDictDataPage } from '@/api/system/dict/dict.data'
-import { DICT_TYPE } from '@/utils/dict'
-import { useDictStoreWithOut } from '@/store/modules/dict'
 // import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 // import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from './BusinessEntityDetailDrawer.vue'
@@ -305,26 +302,19 @@ import download from '@/utils/download'
 import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
-import { useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
-const { currentRoute } = useRouter() 
+const route = useRoute() 
 // 通过 meta.query 获取到参数
-// 业务类型
-const businessTypeOptions = ref<Array<{ label: string; value: any }>>([])
-const currentBusinessType = ref((currentRoute.value.meta as any)?.query?.query) // 业务类型
+// 业务类型（从路由参数获取，不再使用字典）
+const currentBusinessType = computed(() => (route.meta as any)?.query?.query)
 
 // 是否显示分类树（从路由参数中获取）
-const routeQuery = (currentRoute.value.meta as any)?.query || {}
-const showCategoryTree = ref(routeQuery.showCategoryTree !== '0') // 默认为 true，如果明确传了 '0' 则为 false
+const routeQuery = computed(() => (route.meta as any)?.query || {})
+const showCategoryTree = computed(() => routeQuery.value.showCategoryTree !== '0') // 默认为 true，如果明确传了 '0' 则为 false
 const categoryColumnLabel = computed(
   () => `模型${showCategoryTree.value ? '(拖拽到分类绑定)' : ''}`
 )
-
-// 字典缓存
-const dictStore = useDictStoreWithOut()
-
-// 字典数据表单
-const dictDataFormRef = ref<any>(null)
 
 // 分类树（用于左侧显示）
 const categoryTree = ref<any[]>([])
@@ -632,29 +622,6 @@ const formatFieldValue = (value) => {
   }
   
   return String(value)
-}
-
-// 加载业务类型
-const loadBusinessTypes = async () => {
-  try {
-    const params = {
-      pageNo: 1,
-      pageSize: 100,
-      label: '',
-      dictType: 'business_type'
-    }
-    const res = await getDictDataPage(params)
-    const records = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    businessTypeOptions.value = records.map((item) => ({
-      label: item.label,
-      value: item.value
-    }))
-    if (businessTypeOptions.value.length && !currentBusinessType.value) {
-      currentBusinessType.value = businessTypeOptions.value[0].value
-    }
-  } catch (error) {
-    console.error('获取业务类型字典失败', error)
-  }
 }
 
 // 规范化树节点数据，将 null 的 children 转换为 undefined
@@ -1450,7 +1417,7 @@ watch(
 onMounted(async () => {
   // 检查业务类型是否有值
   if (!currentBusinessType.value) {
-    console.warn('业务类型未设置，无法加载数据。当前路由信息:', currentRoute.value.meta)
+    console.warn('业务类型未设置，无法加载数据。当前路由信息:', route.meta)
     ElMessage.warning('业务类型未设置，请检查路由参数')
     return
   }
@@ -1485,25 +1452,6 @@ onMounted(async () => {
     }, 300)
   }
 })
-
-// 新增业务类型
-const handleCreateBusinessType = () => {
-  if (dictDataFormRef.value) {
-    dictDataFormRef.value.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
-  }
-}
-
-// 业务类型创建成功回调
-const handleBusinessTypeCreated = async () => {
-  // 刷新字典缓存，重新从服务器加载字典数据
-  await dictStore.resetDict()
-  // 重新加载业务类型下拉数据
-  await loadBusinessTypes()
-  // 根据当前选中的业务类型刷新分类树、模板模型树、模型列表和实体列表
-  if (currentBusinessType.value) {
-    await Promise.all([loadCategoryTree(), loadTemplateModelTree(), loadModelList(), loadEntityList()])
-  }
-}
 
 // ==================== 实体拖拽到分类功能 ====================
 
