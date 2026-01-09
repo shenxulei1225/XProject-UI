@@ -222,6 +222,25 @@
           </el-select>
           <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
         </div>
+        <!-- 关联字段类型（ENTITY_REF） -->
+        <div v-else-if="field.field.type === 'ENTITY_REF'" class="field-input-wrapper">
+          <el-select
+            v-model="formData.customFields[field.field.id]"
+            :placeholder="`请选择${field.field.name}`"
+            filterable
+            clearable
+            :loading="entityRefOptionsLoading[field.field.id]"
+            style="width: 100%"
+            @focus="loadEntityRefOptions(field)"
+          >
+            <el-option
+              v-for="option in entityRefOptions[field.field.id] || []"
+              :key="option.id"
+              :label="option.displayName || option.name"
+              :value="option.id"
+            />
+          </el-select>
+        </div>
         <!-- 其他类型 -->
         <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
           <el-input
@@ -283,6 +302,14 @@ interface ModelField {
   required?: boolean
   defaultValue?: any
   validationRules?: string
+  // 关联字段专用属性（ENTITY_REF 类型）
+  refLibraryId?: number
+  targetBusinessType?: string
+  targetBusinessTypeName?: string
+  targetModelCode?: string
+  targetModelName?: string
+  displayFieldCode?: string
+  targetNameFieldCode?: string
 }
 
 const props = withDefaults(
@@ -325,6 +352,12 @@ const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
 const categoryTreePopoverVisible = ref(false)
+
+// ========== 关联字段（ENTITY_REF）相关状态 ==========
+// 关联字段选项缓存：key 为字段 ID，value 为可选实体列表
+const entityRefOptions = ref<Record<number, any[]>>({})
+// 关联字段选项加载状态
+const entityRefOptionsLoading = ref<Record<number, boolean>>({})
 
 // 统一控制是否展示分类相关内容：
 // - 优先使用 showCategoryTree
@@ -488,6 +521,119 @@ const getEnumOptions = (field: any) => {
   }
   
   return []
+}
+
+// ========== 关联字段（ENTITY_REF）相关方法 ==========
+
+/**
+ * 加载关联字段的可选实体列表
+ * 根据字段的 targetBusinessType 和 targetModelCode 获取可选实体
+ */
+const loadEntityRefOptions = async (fieldAssignment: any) => {
+  const fieldId = fieldAssignment.field?.id
+  console.log('loadEntityRefOptions 被调用:', {
+    fieldId,
+    fieldAssignment: JSON.stringify(fieldAssignment, null, 2),
+    targetBusinessType: fieldAssignment.targetBusinessType,
+    targetModelCode: fieldAssignment.targetModelCode,
+    // 尝试从 field 对象中获取
+    fieldTargetBusinessType: fieldAssignment.field?.targetBusinessType,
+    fieldRefModelCodes: fieldAssignment.field?.refModelCodes
+  })
+  if (!fieldId) return
+  
+  // 如果已经加载过且有数据，不重复加载
+  // 注意：如果之前加载返回空数组，允许重新加载
+  if (entityRefOptions.value[fieldId] !== undefined && entityRefOptions.value[fieldId]?.length > 0) {
+    console.log('已有缓存数据，跳过加载')
+    return
+  }
+  
+  // 如果正在加载中，不重复请求
+  if (entityRefOptionsLoading.value[fieldId]) {
+    console.log('正在加载中，跳过重复请求')
+    return
+  }
+  
+  // 获取关联目标信息（从字段分配数据中获取）
+  const targetBusinessType = fieldAssignment.targetBusinessType
+  const targetModelCode = fieldAssignment.targetModelCode
+  const displayFieldCode = fieldAssignment.displayFieldCode || fieldAssignment.targetNameFieldCode
+  
+  if (!targetBusinessType) {
+    console.warn('关联字段缺少 targetBusinessType:', fieldAssignment)
+    return
+  }
+  
+  entityRefOptionsLoading.value[fieldId] = true
+  
+  try {
+    // 调用 API 获取目标业务类型下的实体列表
+    const params: any = {
+      businessTypeCode: targetBusinessType,
+      status: 1 // 只获取启用状态的实体
+    }
+    
+    // 如果指定了目标 Model，添加过滤条件
+    if (targetModelCode) {
+      // 需要先获取 modelId
+      console.log('查询目标 Model:', targetBusinessType, targetModelCode)
+      const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
+      console.log('获取到的 modelsRes:', modelsRes)
+      // 兼容不同的返回格式：直接数组 或 { data: [...] } 或 { list: [...] }
+      const models = (Array.isArray(modelsRes) && modelsRes) || modelsRes?.data || modelsRes?.list || []
+      console.log('解析后的 models 数组:', models)
+      const targetModel = models?.find((m: any) => m.code === targetModelCode)
+      console.log('找到的目标 Model:', targetModel)
+      if (targetModel) {
+        params.modelId = targetModel.id
+      }
+    }
+    
+    console.log('查询实体列表参数:', params)
+    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    console.log('获取到的实体列表:', res)
+    const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    console.log('解析后的实体数组:', entities)
+    
+    // 处理实体列表，提取显示名称
+    const options = entities.map((entity: any) => {
+      let displayName = entity.name // 默认使用 name 字段
+      
+      // 如果指定了展示字段，尝试从 customFields 中获取
+      if (displayFieldCode && entity.customFields) {
+        const customFields = typeof entity.customFields === 'string' 
+          ? JSON.parse(entity.customFields) 
+          : entity.customFields
+        // 尝试通过字段编码查找值
+        const displayValue = Object.values(customFields).find((v: any) => v !== null && v !== undefined)
+        if (displayValue) {
+          displayName = String(displayValue)
+        }
+      }
+      
+      return {
+        id: entity.id,
+        name: entity.name,
+        displayName: displayName
+      }
+    })
+    
+    entityRefOptions.value[fieldId] = options
+  } catch (error) {
+    console.error('加载关联实体选项失败:', error)
+    entityRefOptions.value[fieldId] = []
+  } finally {
+    entityRefOptionsLoading.value[fieldId] = false
+  }
+}
+
+/**
+ * 清除关联字段选项缓存
+ */
+const clearEntityRefOptions = () => {
+  entityRefOptions.value = {}
+  entityRefOptionsLoading.value = {}
 }
 
 // 获取字段单位
@@ -691,6 +837,8 @@ const resetForm = () => {
   originalCategoryId.value = null
   modelFields.value = []
   categoryTreePopoverVisible.value = false
+  // 清除关联字段选项缓存
+  clearEntityRefOptions()
   // 清除字段相关的验证规则
   Object.keys(formRules).forEach(key => {
     if (key.startsWith('customFields.')) {

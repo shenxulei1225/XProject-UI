@@ -146,6 +146,8 @@
         :prop="`customFields.${field?.field?.id}`"
         :required="field?.required"
       >
+        <!-- 调试信息：显示字段类型 -->
+        <span style="color: red; font-size: 10px;">类型: {{ field?.field?.type }}</span>
         <!-- 字符串和文本类型 -->
         <div v-if="field.field.type === 'STRING' || field.field.type === 'TEXT'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
           <el-input
@@ -222,6 +224,25 @@
           </el-select>
           <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
         </div>
+        <!-- 关联字段类型（ENTITY_REF） -->
+        <div v-else-if="field.field.type === 'ENTITY_REF'" class="field-input-wrapper">
+          <el-select
+            v-model="formData.customFields[field.field.id]"
+            :placeholder="`请选择${field.field.name}`"
+            filterable
+            clearable
+            :loading="entityRefOptionsLoading[field.field.id]"
+            style="width: 100%"
+            @focus="loadEntityRefOptions(field)"
+          >
+            <el-option
+              v-for="option in entityRefOptions[field.field.id] || []"
+              :key="option.id"
+              :label="option.displayName || option.name"
+              :value="option.id"
+            />
+          </el-select>
+        </div>
         <!-- 其他类型 -->
         <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
           <el-input
@@ -283,6 +304,14 @@ interface ModelField {
   required?: boolean
   defaultValue?: any
   validationRules?: string
+  // 关联字段专用属性（ENTITY_REF 类型）
+  refLibraryId?: number
+  targetBusinessType?: string
+  targetBusinessTypeName?: string
+  targetModelCode?: string
+  targetModelName?: string
+  displayFieldCode?: string
+  targetNameFieldCode?: string
 }
 
 const props = withDefaults(
@@ -325,6 +354,12 @@ const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
 const categoryTreePopoverVisible = ref(false)
+
+// ========== 关联字段（ENTITY_REF）相关状态 ==========
+// 关联字段选项缓存：key 为字段 ID，value 为可选实体列表
+const entityRefOptions = ref<Record<number, any[]>>({})
+// 关联字段选项加载状态
+const entityRefOptionsLoading = ref<Record<number, boolean>>({})
 
 const formData = ref<BusinessEntityFormModel>({
   id: undefined,
@@ -482,6 +517,97 @@ const getEnumOptions = (field: any) => {
   return []
 }
 
+// ========== 关联字段（ENTITY_REF）相关方法 ==========
+
+/**
+ * 加载关联字段的可选实体列表
+ * 根据字段的 targetBusinessType 和 targetModelCode 获取可选实体
+ */
+const loadEntityRefOptions = async (fieldAssignment: any) => {
+  const fieldId = fieldAssignment.field?.id
+  console.log('loadEntityRefOptions 被调用:', {
+    fieldId,
+    fieldAssignment,
+    targetBusinessType: fieldAssignment.targetBusinessType,
+    targetModelCode: fieldAssignment.targetModelCode
+  })
+  if (!fieldId) return
+  
+  // 如果已经加载过，不重复加载
+  if (entityRefOptions.value[fieldId]?.length > 0) return
+  
+  // 获取关联目标信息（从字段分配数据中获取）
+  const targetBusinessType = fieldAssignment.targetBusinessType
+  const targetModelCode = fieldAssignment.targetModelCode
+  const displayFieldCode = fieldAssignment.displayFieldCode || fieldAssignment.targetNameFieldCode
+  
+  if (!targetBusinessType) {
+    console.warn('关联字段缺少 targetBusinessType:', fieldAssignment)
+    return
+  }
+  
+  entityRefOptionsLoading.value[fieldId] = true
+  
+  try {
+    // 调用 API 获取目标业务类型下的实体列表
+    const params: any = {
+      businessTypeCode: targetBusinessType,
+      status: 1 // 只获取启用状态的实体
+    }
+    
+    // 如果指定了目标 Model，添加过滤条件
+    if (targetModelCode) {
+      // 需要先获取 modelId
+      const models = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
+      const targetModel = models?.find((m: any) => m.code === targetModelCode)
+      if (targetModel) {
+        params.modelId = targetModel.id
+      }
+    }
+    
+    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    
+    // 处理实体列表，提取显示名称
+    const options = entities.map((entity: any) => {
+      let displayName = entity.name // 默认使用 name 字段
+      
+      // 如果指定了展示字段，尝试从 customFields 中获取
+      if (displayFieldCode && entity.customFields) {
+        const customFields = typeof entity.customFields === 'string' 
+          ? JSON.parse(entity.customFields) 
+          : entity.customFields
+        // 尝试通过字段编码查找值
+        const displayValue = Object.values(customFields).find((v: any) => v !== null && v !== undefined)
+        if (displayValue) {
+          displayName = String(displayValue)
+        }
+      }
+      
+      return {
+        id: entity.id,
+        name: entity.name,
+        displayName: displayName
+      }
+    })
+    
+    entityRefOptions.value[fieldId] = options
+  } catch (error) {
+    console.error('加载关联实体选项失败:', error)
+    entityRefOptions.value[fieldId] = []
+  } finally {
+    entityRefOptionsLoading.value[fieldId] = false
+  }
+}
+
+/**
+ * 清除关联字段选项缓存
+ */
+const clearEntityRefOptions = () => {
+  entityRefOptions.value = {}
+  entityRefOptionsLoading.value = {}
+}
+
 // 获取字段单位
 const getFieldUnit = (field: any) => {
   const unit = field?.unit
@@ -569,6 +695,19 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
     const fields = (Array.isArray(fieldsRes) && fieldsRes) || fieldsRes?.list || fieldsRes?.records || fieldsRes?.data || []
     console.log('加载的模型字段数据:', fields)
     console.log('模型ID:', modelId)
+    // 调试：打印 ENTITY_REF 类型字段的详细信息
+    fields.forEach((f: any) => {
+      if (f?.field?.type === 'ENTITY_REF') {
+        console.log('发现 ENTITY_REF 字段:', {
+          fieldId: f.field?.id,
+          fieldName: f.field?.name,
+          fieldType: f.field?.type,
+          targetBusinessType: f.targetBusinessType,
+          targetModelCode: f.targetModelCode,
+          targetModelName: f.targetModelName
+        })
+      }
+    })
     
     // 过滤并验证字段数据，确保数据结构正确
     const validFields = fields.filter((field: any) => {
@@ -688,6 +827,8 @@ const resetForm = () => {
   parentId.value = null
   modelFields.value = []
   categoryTreePopoverVisible.value = false
+  // 清除关联字段选项缓存
+  clearEntityRefOptions()
   // 清除字段相关的验证规则
   Object.keys(formRules).forEach(key => {
     if (key.startsWith('customFields.')) {
@@ -824,6 +965,16 @@ const openForEdit = async (entity: any) => {
             }
           }
         })
+      }
+      
+      // 6. 预加载关联字段（ENTITY_REF）的选项，确保编辑时能正确显示已选值
+      const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF')
+      for (const field of entityRefFields) {
+        const fieldId = field.field.id
+        // 如果该字段有值，预加载选项
+        if (formData.value.customFields[fieldId]) {
+          await loadEntityRefOptions(field)
+        }
       }
     }
   } catch (error) {
