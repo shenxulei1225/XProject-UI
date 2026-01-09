@@ -85,14 +85,11 @@ defineOptions({ name: 'Category' })
 import { formatDate } from '@/utils/formatTime'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
-import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { useDictStoreWithOut } from '@/store/modules/dict'
+import { DICT_TYPE, getDictOptions } from '@/utils/dict'
 import * as CategoryApi from '@/api/system/category'
 import CategoryDrawer from './CategoryDrawer.vue'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import { Plus } from '@element-plus/icons-vue'
-import { BusinessTypeApi } from '@/api/system/businessType'
-import type { BusinessTypeRespVO } from '@/api/system/businessType'
 
 interface CategoryVO {
   id?: number
@@ -126,16 +123,14 @@ const queryParams = reactive<{
   status: ''
 })
 
-const dictStore = useDictStoreWithOut()
-const statusOptions = getIntDictOptions(DICT_TYPE.COMMON_STATUS)
-// 业务类型选项（从 system_businesstype 表获取）
+// 业务类型选项（从字典中获取 dictType=business_type 的数据）
 const businessTypeOptions = ref<any[]>([])
 
-// 加载业务类型选项（从 system_businesstype 表获取）
+// 加载业务类型选项（从字典中获取 dictType=business_type 的数据）
 const loadBusinessTypeOptions = async () => {
   try {
-    const res = await BusinessTypeApi.getList()
-    businessTypeOptions.value = res.map((item: BusinessTypeRespVO) => ({
+    const dictOptions = getDictOptions(DICT_TYPE.BUSINESS_TYPE)
+    businessTypeOptions.value = dictOptions.map((item) => ({
       label: item.label,
       value: item.value
     }))

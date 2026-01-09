@@ -298,7 +298,7 @@
   <!-- 分类管理抽屉 -->
   <CategoryDrawer
     ref="categoryDrawerRef"
-    :fixed-business-type-code="1"
+    :fixed-business-type-code="'plan_type'"
     @success="handleCategoryManageSuccess"
   />
 </template>

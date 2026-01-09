@@ -89,7 +89,7 @@
   <!-- 分类管理抽屉 -->
   <CategoryDrawer
     ref="categoryDrawerRef"
-    :fixed-business-type-code="1"
+    :fixed-business-type-code="'plan_type'"
     @success="handleCategoryManageSuccess"
   />
 
@@ -169,10 +169,10 @@ const treeRef = ref()
 // 展开的节点 keys
 const expandedKeys = ref<string[]>(['all'])
 
-/** 获取预案分类树数据（使用业务分类 businessTypeCode = 1） */
+/** 获取预案分类树数据（使用业务分类 businessTypeCode = 'plan_type'） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'plan_type' })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {

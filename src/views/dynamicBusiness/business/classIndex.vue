@@ -38,6 +38,26 @@
         >
           <!-- 左侧树面板插槽 -->
           <template v-if="showCategoryTree" #left-panel>
+            <!-- 当存在关联业务时，在左侧树上方展示业务类型切换 Tab -->
+            <el-tabs
+              v-if="hasRelatedBusiness"
+              v-model="activeBusinessTypeCode"
+              type="card"
+              size="small"
+              class="business-type-tabs"
+            >
+              <el-tab-pane
+                :label="'当前业务'"
+                :name="String(currentBusinessType || '')"
+              />
+              <el-tab-pane
+                v-for="rel in relatedBusinessRelations"
+                :key="rel.id"
+                :label="rel.targetBusinessTypeName || rel.targetBusinessTypeCode"
+                :name="rel.targetBusinessTypeCode"
+              />
+            </el-tabs>
+
             <div class="header-title">
               <div class="header-title-left" :class="{ 'search-expanded': categorySearchExpanded }">
                 <el-button type="primary" plain @click="handleAddCategory" size="small" class="add-category-btn">
@@ -93,14 +113,23 @@
               :expand-on-click-node="false"
               node-key="id"
               @node-click="handleCategoryNodeClick"
+              class="category-tree-with-divider"
             >
               <template #default="{ node, data }">
+                <!-- 分割线节点 -->
+                <div v-if="data.isDivider" class="tree-divider">
+                  <!-- <div class="divider-line"></div> -->
+                   <el-divider >未分类模型</el-divider>
+                </div>
+                <!-- 普通节点 -->
                 <div 
+                  v-else
                   class="tree-node-content"
                   :class="{ 
                     'is-leaf': isLeafNode(data), 
                     'drag-over-category': dragOverCategoryId === data.id,
-                    'is-model-node': data.isModel
+                    'is-model-node': data.isModel,
+                    'is-entity-node': !data.isModel && data.modelId && !data.id?.toString().startsWith('model_') && activeBusinessTypeCode !== String(currentBusinessType || '')
                   }"
                   :draggable="data.isModel"
                   @dragstart="handleTreeNodeDragStart($event, data)"
@@ -120,18 +149,23 @@
                     <!-- <el-icon v-else class="category-icon" style="margin-right: 4px; color: #67c23a;">
                       <Folder />
                     </el-icon> -->
-                    <span class="node-label" :class="{ 'model-label': data.isModel }">
+                    <span class="node-label" :class="{ 'model-label': data.isModel, 'entity-label': !data.isModel && data.modelId && !data.id?.toString().startsWith('model_') && activeBusinessTypeCode !== String(currentBusinessType || '') }">
                       <el-tag v-if="data.isModel" type="primary" size="small" style="margin: 0;">
                         <i class="iconfont" style="font-size: 12px;margin-right: 4px;">&#xe615;</i>
                         {{ node.label }}
                       </el-tag>
+                      <template v-else-if="!data.isModel && data.modelId && !data.id?.toString().startsWith('model_') && activeBusinessTypeCode !== String(currentBusinessType || '')">
+                        <!-- 实体节点显示 -->
+                        <el-icon style="margin-right: 4px; color: #909399;"><Document /></el-icon>
+                        {{ node.label }}
+                      </template>
                       <template v-else>
                         {{ node.label }}
                       </template>
                     </span>
                   </span>
-                  <!-- 模型节点的解除绑定操作 -->
-                  <div class="tree-node-actions model-unbind-action" @click.stop v-if="data.isModel">
+                  <!-- 模型节点的解除绑定操作（仅当前业务显示） -->
+                  <div class="tree-node-actions model-unbind-action" @click.stop v-if="data.isModel && activeBusinessTypeCode === String(currentBusinessType || '')">
                     <span 
                       class="unbind-text" 
                       @click.stop="handleUnbindModel(data)"
@@ -140,8 +174,8 @@
                       解除绑定
                     </span>
                   </div>
-                  <!-- 分类节点的操作按钮 -->
-                  <div class="tree-node-actions" @click.stop v-if="!data.isModel">
+                  <!-- 分类节点的操作按钮（仅当前业务显示） -->
+                  <div class="tree-node-actions" @click.stop v-if="!data.isModel && !data.modelId && activeBusinessTypeCode === String(currentBusinessType || '')">
                     <el-button
                       type="primary"
                       link
@@ -367,11 +401,39 @@ import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRoute } from 'vue-router'
+import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO } from '@/api/system/businessType'
 
 const route = useRoute() 
 // 通过 meta.query 获取到参数
 // 业务类型（从路由参数获取，不再使用字典）
 const currentBusinessType = computed(() => (route.meta as any)?.query?.query)
+
+// 当前激活的业务类型编码（用于支持“关联业务” Tab 切换）
+const activeBusinessTypeCode = ref<string>(currentBusinessType.value ? String(currentBusinessType.value) : '')
+
+// 业务类型关联关系（以当前业务类型为源）
+const relatedBusinessRelations = ref<BusinessTypeRelationRespVO[]>([])
+const hasRelatedBusiness = computed(() => relatedBusinessRelations.value.length > 0)
+
+// 加载当前业务类型的关联业务列表
+const loadBusinessRelations = async () => {
+  if (!currentBusinessType.value) {
+    relatedBusinessRelations.value = []
+    return
+  }
+  try {
+    const res = await BusinessTypeRelationApi.getRelationsBySourceCode(String(currentBusinessType.value))
+    const list =
+      (Array.isArray(res) && res) ||
+      // 兼容可能的 { data: [] } 结构
+      (res as any)?.data ||
+      []
+    relatedBusinessRelations.value = Array.isArray(list) ? list : []
+  } catch (error) {
+    console.error('加载业务类型关联关系失败', error)
+    relatedBusinessRelations.value = []
+  }
+}
 
 // 是否显示分类树（从路由参数中获取）
 const routeQuery = computed(() => (route.meta as any)?.query || {})
@@ -400,8 +462,19 @@ const filteredCategoryTree = computed(() => {
     // 递归过滤树节点
     const filterTree = (nodes: any[]): any[] => {
       return nodes.map((node: any) => {
+        // 分割线节点始终保留
+        if (node.isDivider) {
+          return node
+        }
+        
         // 模型节点只检查名称匹配
         if (node.isModel) {
+          const matches = node.name?.toLowerCase().includes(keyword)
+          return matches ? node : null
+        }
+        
+        // 实体节点检查名称匹配
+        if (node.modelId && !node.isModel && !node.id?.toString().startsWith('model_')) {
           const matches = node.name?.toLowerCase().includes(keyword)
           return matches ? node : null
         }
@@ -427,6 +500,27 @@ const filteredCategoryTree = computed(() => {
       }).filter((node: any) => node !== null)
     }
     tree = filterTree(tree)
+    
+    // 过滤后，如果只剩下分割线节点，移除它
+    // 或者如果分割线前后的节点都被过滤掉了，也移除分割线
+    const filteredResult: any[] = []
+    for (let i = 0; i < tree.length; i++) {
+      const node = tree[i]
+      if (node.isDivider) {
+        // 检查分割线前后是否有未分类模型节点
+        const hasUngroupedModelBefore = i > 0 && tree[i - 1]?.id?.toString().includes('ungrouped')
+        const hasUngroupedModelAfter = i < tree.length - 1 && tree[i + 1]?.id?.toString().includes('ungrouped')
+        
+        // 只有当分割线前后都有未分类模型时才保留分割线
+        if (hasUngroupedModelBefore || hasUngroupedModelAfter) {
+          filteredResult.push(node)
+        }
+        // 否则跳过分割线
+      } else {
+        filteredResult.push(node)
+      }
+    }
+    tree = filteredResult
   }
 
   return tree
@@ -441,8 +535,10 @@ const categoryDrawerRef = ref<any>(null)
 // 消息提示
 const message = useMessage()
 
-// 模型列表（用于选择设备型号）
+// 模型列表（用于选择设备型号和右侧操作）
 const modelList = ref<any[]>([])
+// 左侧树专用的模型列表（切换tab时不影响右侧的modelList）
+const leftTreeModelList = ref<any[]>([])
 
 // 实体列表
 const entityList = ref<any[]>([])
@@ -753,9 +849,30 @@ const normalizeTreeData = (nodes) => {
 }
 
 // 将模型数据添加到分类树中
-const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
+const addModelsToCategoryTree = (treeData: any[], models: any[], entities: any[] = [], includeEntities: boolean = false) => {
   // 创建一个映射，key 是 categoryId，value 是该分类下的模型列表
   const categoryModelMap = new Map()
+  // 创建一个映射，key 是 modelId，value 是该模型下的实体列表
+  const modelEntityMap = new Map()
+  
+  // 如果有实体数据且需要包含实体，按模型ID分组实体
+  if (includeEntities && entities && entities.length > 0) {
+    const groupEntitiesByModel = (entityList: any[]): void => {
+      entityList.forEach(entity => {
+        if (entity.modelId) {
+          if (!modelEntityMap.has(entity.modelId)) {
+            modelEntityMap.set(entity.modelId, [])
+          }
+          modelEntityMap.get(entity.modelId).push(entity)
+        }
+        // 递归处理子实体
+        if (entity.children && entity.children.length > 0) {
+          groupEntitiesByModel(entity.children)
+        }
+      })
+    }
+    groupEntitiesByModel(entities)
+  }
   
   models.forEach(model => {
     // 支持 categoryIds 数组（多个分类）
@@ -766,15 +883,22 @@ const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
         if (!categoryModelMap.has(categoryId)) {
           categoryModelMap.set(categoryId, [])
         }
-        categoryModelMap.get(categoryId).push({
+        
+        // 获取该模型下的实体列表
+        const modelEntities = includeEntities ? (modelEntityMap.get(model.id) || []) : []
+        
+        // 构建模型节点，如果包含实体，则添加实体子节点
+        const modelNode = {
           ...model,
           id: `model_${model.id}_${categoryId}`, // 使用特殊前缀避免与分类ID冲突，包含分类ID以支持同一模型出现在多个分类
           originalModelId: model.id, // 保存原始模型ID，方便后续使用
           name: model.name,
           isModel: true, // 标记为模型节点
-          children: undefined, // 模型节点没有子节点
-          categoryId: categoryId // 保存当前分类ID，用于解绑时识别
-        })
+          categoryId: categoryId, // 保存当前分类ID，用于解绑时识别
+          children: includeEntities && modelEntities.length > 0 ? modelEntities : undefined // 如果有实体，添加为子节点
+        }
+        
+        categoryModelMap.get(categoryId).push(modelNode)
       }
     })
   })
@@ -796,7 +920,7 @@ const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
     // 递归处理子节点
     if (processedNode.children && processedNode.children.length > 0) {
       processedNode.children = processedNode.children.map((child: any) => {
-        // 如果是模型节点，直接返回
+        // 如果是模型节点，直接返回（实体已经作为模型的子节点添加了）
         if (child.isModel) {
           return child
         }
@@ -815,14 +939,14 @@ const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
 const loadCategoryTree = async () => {
   try {
     // 检查业务类型是否有值
-    if (!currentBusinessType.value) {
+    if (!activeBusinessTypeCode.value) {
       console.warn('业务类型未设置，无法加载分类树')
       categoryTree.value = []
       return
     }
     
     const params = {
-      businessTypeCode: currentBusinessType.value
+      businessTypeCode: activeBusinessTypeCode.value
     }
     const res = await CategoryApi.getCategoryTree(params)
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
@@ -832,9 +956,101 @@ const loadCategoryTree = async () => {
     // 保存原始分类树（不包含模型节点）
     originalCategoryTree.value = normalizedTree
     
-    // 加载模型列表并添加到分类树中
-    if (modelList.value && modelList.value.length > 0) {
-      normalizedTree = addModelsToCategoryTree(normalizedTree, modelList.value)
+    // 判断是否是当前业务，如果不是当前业务，需要加载实体数据并构建完整的树形结构
+    const isCurrentBusiness = activeBusinessTypeCode.value === String(currentBusinessType.value)
+    
+    let entities: any[] = []
+    if (!isCurrentBusiness) {
+      // 非当前业务，加载实体数据
+      try {
+        const entityParams: any = {
+          businessTypeCode: activeBusinessTypeCode.value
+        }
+        const entityRes = await BusinessEntityApi.getBusinessEntityTree(entityParams)
+        const entityList = (Array.isArray(entityRes) && entityRes) || entityRes?.list || entityRes?.records || entityRes?.data || []
+        // 规范化实体数据
+        entities = normalizeTreeData(entityList)
+      } catch (error) {
+        console.error('获取实体列表失败', error)
+        entities = []
+      }
+    }
+    
+    // 加载模型列表并添加到分类树中（使用左侧树专用的模型列表）
+    if (leftTreeModelList.value && leftTreeModelList.value.length > 0) {
+      // 如果不是当前业务，需要包含实体数据
+      normalizedTree = addModelsToCategoryTree(normalizedTree, leftTreeModelList.value, entities, !isCurrentBusiness)
+    }
+    
+    // 如果不是当前业务，需要处理没有挂分类的模型
+    if (!isCurrentBusiness && leftTreeModelList.value && leftTreeModelList.value.length > 0 && entities && entities.length > 0) {
+      // 记录当前是否存在分类节点（用于决定是否显示分割线）
+      const hasCategoryNodes = Array.isArray(normalizedTree) && normalizedTree.length > 0
+
+      // 找出所有已挂分类的模型ID
+      const modelsWithCategory = new Set()
+      leftTreeModelList.value.forEach(model => {
+        const categoryIds = model.categoryIds || (model.categoryId ? [model.categoryId] : [])
+        if (categoryIds.length > 0) {
+          modelsWithCategory.add(model.id)
+        }
+      })
+      
+      // 找出没有挂分类的模型
+      const modelsWithoutCategory = leftTreeModelList.value.filter(model => !modelsWithCategory.has(model.id))
+      
+      if (modelsWithoutCategory.length > 0) {
+        // 为没有分类的模型创建分组节点，并将实体添加到对应模型下
+        const ungroupedModels: any[] = []
+        
+        modelsWithoutCategory.forEach(model => {
+          // 获取该模型下的实体
+          const getEntitiesByModel = (entityList: any[], targetModelId: number | string): any[] => {
+            const result: any[] = []
+            entityList.forEach(entity => {
+              if (entity.modelId && String(entity.modelId) === String(targetModelId)) {
+                result.push(entity)
+              }
+              // 递归处理子实体
+              if (entity.children && entity.children.length > 0) {
+                const childEntities = getEntitiesByModel(entity.children, targetModelId)
+                result.push(...childEntities)
+              }
+            })
+            return result
+          }
+          
+          const modelEntities = getEntitiesByModel(entities, model.id)
+          
+          // 即使模型没有实体，也显示模型节点（如果模型有实体，实体作为子节点）
+          ungroupedModels.push({
+            ...model,
+            id: `model_${model.id}_ungrouped`,
+            originalModelId: model.id,
+            name: model.name,
+            isModel: true,
+            children: modelEntities.length > 0 ? modelEntities : undefined,
+            categoryId: null // 没有分类
+          })
+        })
+        
+        // 将没有分类的模型分组添加到树的最下方
+        if (ungroupedModels.length > 0) {
+          // 只有当“又有分类又有未绑定分类的模型”时才显示分割线
+          if (hasCategoryNodes) {
+            const dividerNode = {
+              id: 'ungrouped_models_divider',
+              name: '',
+              isDivider: true,
+              children: undefined
+            }
+            normalizedTree = [...normalizedTree, dividerNode, ...ungroupedModels]
+          } else {
+            // 只有未绑定分类的模型时，不显示分割线，直接追加模型
+            normalizedTree = [...normalizedTree, ...ungroupedModels]
+          }
+        }
+      }
     }
     
     categoryTree.value = normalizedTree
@@ -871,11 +1087,18 @@ const loadCategoryTree = async () => {
 //   }
 // }
 
-// 加载模型列表（用于选择设备型号）
+// 加载模型列表（用于选择设备型号和右侧操作）
 const loadModelList = async () => {
   try {
+    // 使用当前业务类型，而不是激活的业务类型编码（确保右侧操作不受影响）
+    const businessTypeCode = currentBusinessType.value
+    if (!businessTypeCode) {
+      console.warn('业务类型未设置，无法加载模型列表')
+      modelList.value = []
+      return
+    }
     const params = {
-      businessTypeCode: currentBusinessType.value
+      businessTypeCode: businessTypeCode
     }
     const res = await BusinessModelApi.getBusinessModelList(params)
     const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
@@ -883,6 +1106,28 @@ const loadModelList = async () => {
   } catch (error) {
     console.error('获取模型列表失败', error)
     modelList.value = []
+  }
+}
+
+// 加载左侧树专用的模型列表（切换tab时使用，不影响右侧的modelList）
+const loadLeftTreeModelList = async () => {
+  try {
+    // 使用当前激活的业务类型编码
+    const businessTypeCode = activeBusinessTypeCode.value
+    if (!businessTypeCode) {
+      console.warn('业务类型未设置，无法加载左侧树模型列表')
+      leftTreeModelList.value = []
+      return
+    }
+    const params = {
+      businessTypeCode: businessTypeCode
+    }
+    const res = await BusinessModelApi.getBusinessModelList(params)
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    leftTreeModelList.value = list
+  } catch (error) {
+    console.error('获取左侧树模型列表失败', error)
+    leftTreeModelList.value = []
   }
 }
 
@@ -971,9 +1216,12 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
 const loadEntityList = async (modelId: string | number | null = null, categoryId: string | number | null = null) => {
   entityLoading.value = true
   try {
+    // 判断是否是当前业务，如果是非当前业务且树中已包含实体，不需要加载到右侧表格
+    const isCurrentBusiness = activeBusinessTypeCode.value === String(currentBusinessType.value)
+    
     const params: any = {
-      // 按当前业务类型加载实体列表
-      businessTypeCode: currentBusinessType.value
+      // 使用当前激活的业务类型编码，而不是固定的当前业务类型
+      businessTypeCode: isCurrentBusiness ? currentBusinessType.value : activeBusinessTypeCode.value
     }
 
     // 传了 modelId 就作为筛选条件；不传也可以正常加载
@@ -1004,8 +1252,21 @@ const loadEntityList = async (modelId: string | number | null = null, categoryId
 
 // 判断是否为叶子节点
 const isLeafNode = (data) => {
-  // 模型节点始终是叶子节点
+  // 分割线节点始终是叶子节点
+  if (data.isDivider) {
+    return true
+  }
+  // 实体节点（有modelId但没有isModel标记的节点）始终是叶子节点
+  if (data.modelId && !data.isModel && !data.id?.toString().startsWith('model_')) {
+    return true
+  }
+  // 模型节点始终是叶子节点（除非它有实体子节点，但实体子节点本身会被识别为叶子节点）
   if (data.isModel) {
+    // 如果模型节点有子节点，检查是否是实体节点
+    if (data.children && data.children.length > 0) {
+      // 有子节点，不是叶子节点
+      return false
+    }
     return true
   }
   // 分类节点：如果没有子节点（包括子分类和模型），则是叶子节点
@@ -1038,16 +1299,24 @@ const handleViewTypeChange = async (type) => {
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
   selectedModelId.value = null
-  // 重新加载数据
+  // 重新加载数据（右侧和左侧都需要刷新）
   await loadModelList()
-  await loadCategoryTree()
+  if (showCategoryTree.value) {
+    await loadLeftTreeModelList()
+    await loadCategoryTree()
+  }
   await loadEntityList()
 }
 
-// 业务类型切换（已固定为3，此方法保留但不再使用）
+// 业务类型切换（已废弃，现在使用 watch 监听 activeBusinessTypeCode）
 const handleBusinessTypeChange = async (value) => {
-  await loadCategoryTree()
+  activeBusinessTypeCode.value = value ? String(value) : ''
+  // 重新加载数据（右侧和左侧都需要刷新）
   await loadModelList()
+  if (showCategoryTree.value) {
+    await loadLeftTreeModelList()
+    await loadCategoryTree()
+  }
   await loadEntityList()
   selectedCategoryId.value = null
   selectedCategoryName.value = ''
@@ -1129,22 +1398,56 @@ const handleDeleteCategory = async (row) => {
 
 // 分类刷新
 const handleCategoryRefresh = async () => {
-  // 先重新加载模型列表，再加载分类树（分类树会合并模型数据）
+  // 先重新加载模型列表（右侧和左侧都需要刷新）
   await loadModelList()
-  await loadCategoryTree()
+  if (showCategoryTree.value) {
+    await loadLeftTreeModelList()
+    await loadCategoryTree()
+  }
 }
 
 
 // 分类节点点击
 const handleCategoryNodeClick = async (data: any, node?: any) => {
+  // 分割线节点不响应点击
+  if (data.isDivider) {
+    return
+  }
+  
+  // 判断是否是当前业务
+  const isCurrentBusiness = activeBusinessTypeCode.value === String(currentBusinessType.value)
+  
+  // 判断是否是实体节点（非当前业务时，实体节点有modelId但没有isModel标记）
+  const isEntityNode = !isCurrentBusiness && data.modelId && !data.isModel && !data.id?.toString().startsWith('model_')
+  
+  // 如果是实体节点，显示实体详情
+  if (isEntityNode) {
+    selectedModelId.value = null
+    selectedCategoryId.value = null
+    selectedCategoryName.value = ''
+    // 显示实体详情
+    if (businessEntityDetailDrawerRef.value && data.id) {
+      businessEntityDetailDrawerRef.value.open(data)
+    }
+    return
+  }
+  
   // 如果是模型节点，选中该模型并加载该模型下的实体
   if (data.isModel && data.originalModelId) {
     selectedModelId.value = data.originalModelId
     selectedCategoryId.value = null
     selectedCategoryName.value = ''
     entityQueryParams.pageNo = 1
-    // 根据模型ID加载实体列表
-    await loadEntityList(data.originalModelId, null)
+    
+    // 如果是当前业务，加载实体列表到右侧表格
+    // 如果不是当前业务，实体已经在树中显示，不需要再加载到右侧表格
+    if (isCurrentBusiness) {
+      // 根据模型ID加载实体列表
+      await loadEntityList(data.originalModelId, null)
+    } else {
+      // 非当前业务时，清空右侧实体列表（因为实体已经显示在树中）
+      entityList.value = []
+    }
     return
   }
   
@@ -1154,8 +1457,16 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
   selectedModelId.value = null
   // 重置分页
   entityQueryParams.pageNo = 1
-  // 根据分类ID加载实体列表
-  await loadEntityList(null, data.id)
+  
+  // 如果是当前业务，根据分类ID加载实体列表到右侧表格
+  // 如果不是当前业务，实体已经在树中显示，不需要再加载到右侧表格
+  if (isCurrentBusiness) {
+    // 根据分类ID加载实体列表
+    await loadEntityList(null, data.id)
+  } else {
+    // 非当前业务时，清空右侧实体列表（因为实体已经显示在树中）
+    entityList.value = []
+  }
 }
 
 // 创建实体
@@ -1249,8 +1560,9 @@ const handleEntitySaveSuccess = async () => {
   await loadEntityList()
   // 重新初始化拖拽
   if (showCategoryTree.value) {
-    // 先重新加载模型列表，再加载分类树（分类树会合并模型数据）
+    // 先重新加载模型列表（右侧和左侧都需要刷新）
     await loadModelList()
+    await loadLeftTreeModelList()
     await loadCategoryTree()
     setTimeout(() => {
       initTableRowDrag()
@@ -1346,6 +1658,9 @@ const handleOpenModelManage = () => {
     modelManageDrawerRef.value.open(currentBusinessType.value)
   }
 }
+
+// 业务类型 Tab 切换已改为使用 watch 监听 activeBusinessTypeCode 的变化
+// 这样更可靠，避免 @tab-change 事件和 v-model 更新顺序问题
 
 
 // 从树数据中查找节点
@@ -1554,6 +1869,68 @@ watch(
   }
 )
 
+// 监听业务类型切换（使用 watch 而不是 @tab-change，避免事件触发顺序问题）
+const isSwitchingBusinessType = ref(false)
+watch(
+  () => activeBusinessTypeCode.value,
+  async (newCode, oldCode) => {
+    // 防止初始化时触发
+    if (!oldCode || !newCode) {
+      return
+    }
+    
+    // 防止重复触发
+    if (isSwitchingBusinessType.value) {
+      return
+    }
+    
+    // 检查值是否真的有变化
+    if (newCode === oldCode) {
+      return
+    }
+    
+    console.log('业务类型Tab切换（watch）：', oldCode, '->', newCode)
+    
+    // 设置切换标志，防止重复触发
+    isSwitchingBusinessType.value = true
+    
+    try {
+      // 清除左侧分类树的选中样式（不影响右侧数据）
+      if (categoryTreeRef.value && typeof categoryTreeRef.value.setCurrentKey === 'function') {
+        categoryTreeRef.value.setCurrentKey(null)
+      }
+
+      console.log('业务类型Tab切换：仅加载左侧树，不影响右侧数据')
+
+      // 仅重新加载左侧分类树，不影响右侧数据
+      if (showCategoryTree.value) {
+        // 先加载左侧树专用的模型列表，再加载分类树（分类树依赖模型列表）
+        // 注意：这里加载的模型列表仅用于构建左侧树，不会影响右侧的业务类型和操作
+        console.log('业务类型Tab切换：开始加载左侧树模型列表')
+        await loadLeftTreeModelList()
+        console.log('业务类型Tab切换：左侧树模型列表加载完成，开始加载分类树')
+        await loadCategoryTree()
+        console.log('业务类型Tab切换：分类树加载完成')
+      }
+      
+      // 不修改右侧的任何数据：
+      // - 不重置 selectedCategoryId、selectedModelId（保持右侧的筛选状态）
+      // - 不修改 entityList（保持右侧的实体列表）
+      // - 不修改 entityQueryParams（保持右侧的查询条件）
+      // - 不修改 currentBusinessType（保持右侧的业务类型）
+      
+      console.log('业务类型Tab切换：完成（仅更新左侧树）')
+    } catch (error: any) {
+      console.error('业务类型Tab切换失败', error)
+      ElMessage.error('切换业务类型失败：' + (error?.message || '未知错误'))
+    } finally {
+      // 重置切换标志
+      isSwitchingBusinessType.value = false
+    }
+  },
+  { immediate: false }
+)
+
 // 初始化
 onMounted(async () => {
   // 检查业务类型是否有值
@@ -1563,8 +1940,14 @@ onMounted(async () => {
     return
   }
   
+  // 初始化激活业务类型为当前路由携带的业务类型
+  activeBusinessTypeCode.value = String(currentBusinessType.value)
+
   console.log('初始化，业务类型:', currentBusinessType.value)
   console.log('是否显示分类树:', showCategoryTree.value)
+  
+  // 加载当前业务类型的关联业务
+  await loadBusinessRelations()
   
   // 根据路由参数决定是否加载分类树
   // 注意：需要先加载模型列表，再加载分类树（因为分类树会合并模型数据）
@@ -1572,12 +1955,13 @@ onMounted(async () => {
     // loadTemplateModelTree()
   ]
   
-  // 如果需要显示分类树，先加载模型列表，再加载分类树
+  // 加载右侧操作使用的模型列表（始终使用当前业务类型）
+  await loadModelList()
+  
+  // 如果需要显示分类树，先加载左侧树专用的模型列表，再加载分类树
   if (showCategoryTree.value) {
-    await loadModelList() // 先加载模型列表
+    await loadLeftTreeModelList() // 先加载左侧树专用的模型列表
     await loadCategoryTree() // 再加载分类树（会合并模型）
-  } else {
-    await loadModelList()
   }
 
   // 首次进入页面默认拉取实体列表（不传 modelId 也能加载）
@@ -1806,10 +2190,13 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     const displayName = entityToBind?.name || modelDetail?.name || '该模型'
     ElMessage.success(`已将实体/模型"${displayName}"绑定到分类"${targetCategoryName}"`)
     
-    // 刷新模型列表和实体列表
+    // 刷新模型列表和实体列表（右侧和左侧都需要刷新）
     await loadModelList()
-    // 刷新分类树（会重新合并模型数据）
-    await loadCategoryTree()
+    if (showCategoryTree.value) {
+      await loadLeftTreeModelList()
+      // 刷新分类树（会重新合并模型数据）
+      await loadCategoryTree()
+    }
     await loadEntityList(selectedModelId.value, selectedCategoryId.value)
     
     // 更新选中状态（如果当前选中的分类就是目标分类）
@@ -1877,9 +2264,12 @@ const handleUnbindModel = async (modelData: any) => {
     await BusinessModelApi.updateBusinessModel(updateData)
     ElMessage.success(`已解除模型"${modelData.name}"与分类的绑定`)
     
-    // 刷新模型列表和分类树
+    // 刷新模型列表和分类树（右侧和左侧都需要刷新）
     await loadModelList()
-    await loadCategoryTree()
+    if (showCategoryTree.value) {
+      await loadLeftTreeModelList()
+      await loadCategoryTree()
+    }
     
     // 如果当前选中的是该模型，清除选中状态
     if (selectedModelId.value === modelData.originalModelId) {
@@ -1963,6 +2353,42 @@ onUnmounted(() => {
     &.is-expanded {
       .category-search-input {
         width: 200px;
+      }
+    }
+  }
+}
+
+// 分割线节点样式
+:deep(.category-tree-with-divider) {
+  // 隐藏分割线节点的展开图标
+  .el-tree-node__content {
+    .tree-divider {
+      width: 100%;
+      pointer-events: none;
+      padding: 8px 0;
+      margin-left: -8px;
+      
+      .divider-line {
+        width: calc(100% + 16px);
+        height: 1px;
+        background-color: #e4e7ed;
+        margin: 0;
+      }
+    }
+    
+    // 如果包含分割线，调整样式
+    &:has(.tree-divider) {
+      padding-left: 8px !important;
+      height: auto !important;
+      min-height: auto !important;
+      
+      .el-tree-node__expand-icon {
+        display: none !important;
+      }
+      
+      .el-tree-node__label {
+        width: 100% !important;
+        padding: 0 !important;
       }
     }
   }

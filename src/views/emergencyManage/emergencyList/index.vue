@@ -148,7 +148,7 @@ const eventLevelOptions = computed(() => {
 
 const getEventLevelOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 1 })
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'plan_type' })
     // console.log('获取分类树数据成功:', data)
     eventTypeOptionsRaw.value = data || []
    } catch (error) {
