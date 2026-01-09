@@ -202,7 +202,29 @@
             </el-tag>
           </template>
           <template #categoryToModelPath="{ row }">
-            <span v-if="row.categoryToModelPath" style="color: #606266;">
+            <div v-if="row.categoryToModelPaths && row.categoryToModelPaths.length > 0" style="color: #606266;">
+              <div 
+                v-for="(path, index) in row.categoryToModelPaths" 
+                :key="index"
+                style="margin-bottom: 4px;"
+              >
+                <template v-if="path.includes(' > ')">
+                  <span>{{ path.split(' > ')[0] }}</span>
+                  <span style="margin: 0 4px;">></span>
+                  <el-tag type="primary" size="small" style="margin-left: 0;">
+                    <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                    {{ path.split(' > ')[1] }}
+                  </el-tag>
+                </template>
+                <template v-else>
+                  <el-tag type="primary" size="small">
+                    <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                    {{ path }}
+                  </el-tag>
+                </template>
+              </div>
+            </div>
+            <span v-else-if="row.categoryToModelPath" style="color: #606266;">
               <template v-if="row.categoryToModelPath.includes(' > ')">
                 <span>{{ row.categoryToModelPath.split(' > ')[0] }}</span>
                 <span style="margin: 0 4px;">></span>
@@ -221,25 +243,38 @@
             <span v-else style="color: #909399;">-</span>
           </template>
           <template #customFields="{ row }">
-            <div v-if="row.customFields" class="custom-fields-display">
-              <div 
-                v-for="(value, fieldId) in getParsedCustomFields(row.customFields)" 
-                :key="fieldId"
-                class="custom-field-row"
-              >
-                <el-tooltip
-                  :content="getFieldDisplayValue(row, fieldId, value)"
-                  placement="top"
-                  effect="dark"
+            <el-tooltip
+              v-if="row.customFields"
+              placement="top"
+              effect="dark"
+            >
+              <template #content>
+                <div class="tooltip-content">
+                  <div 
+                    v-for="(value, fieldId) in getParsedCustomFields(row.customFields)" 
+                    :key="fieldId"
+                    class="tooltip-field-item"
+                  >
+                    <span class="tooltip-field-label">{{ getFieldName(row, fieldId) }}：</span>
+                    <span class="tooltip-field-value">{{ formatFieldValue(value) }}</span>
+                    <span v-if="getFieldUnit(row, fieldId)" class="tooltip-field-unit">{{ getFieldUnit(row, fieldId) }}</span>
+                  </div>
+                </div>
+              </template>
+              <div class="custom-fields-display">
+                <div 
+                  v-for="(value, fieldId) in getParsedCustomFields(row.customFields)" 
+                  :key="fieldId"
+                  class="custom-field-row"
                 >
                   <span class="field-text">
                     <span class="field-label">{{ getFieldName(row, fieldId) }}：</span>
                     <span class="field-value">{{ formatFieldValue(value) }}</span>
                     <span v-if="getFieldUnit(row, fieldId)" class="field-unit">{{ getFieldUnit(row, fieldId) }}</span>
                   </span>
-                </el-tooltip>
+                </div>
               </div>
-            </div>
+            </el-tooltip>
             <span v-else>-</span>
           </template>
           <template #action="{ row }">
@@ -495,7 +530,8 @@ const entityColumns = ref<ProColumn[]>([
   {
     prop: 'customFields',
     label: '自定义字段',
-    minWidth: 300
+    minWidth: 300,
+    showOverflowTooltip: false
   },
   {
     prop: 'action',
@@ -722,19 +758,25 @@ const addModelsToCategoryTree = (treeData: any[], models: any[]) => {
   const categoryModelMap = new Map()
   
   models.forEach(model => {
-    if (model.categoryId) {
-      if (!categoryModelMap.has(model.categoryId)) {
-        categoryModelMap.set(model.categoryId, [])
+    // 支持 categoryIds 数组（多个分类）
+    const categoryIds = model.categoryIds || (model.categoryId ? [model.categoryId] : [])
+    
+    categoryIds.forEach(categoryId => {
+      if (categoryId) {
+        if (!categoryModelMap.has(categoryId)) {
+          categoryModelMap.set(categoryId, [])
+        }
+        categoryModelMap.get(categoryId).push({
+          ...model,
+          id: `model_${model.id}_${categoryId}`, // 使用特殊前缀避免与分类ID冲突，包含分类ID以支持同一模型出现在多个分类
+          originalModelId: model.id, // 保存原始模型ID，方便后续使用
+          name: model.name,
+          isModel: true, // 标记为模型节点
+          children: undefined, // 模型节点没有子节点
+          categoryId: categoryId // 保存当前分类ID，用于解绑时识别
+        })
       }
-      categoryModelMap.get(model.categoryId).push({
-        ...model,
-        id: `model_${model.id}`, // 使用特殊前缀避免与分类ID冲突
-        originalModelId: model.id, // 保存原始模型ID，方便后续使用
-        name: model.name,
-        isModel: true, // 标记为模型节点
-        children: undefined // 模型节点没有子节点
-      })
-    }
+    })
   })
   
   // 递归处理树节点，将模型添加到对应分类的 children 中
@@ -863,8 +905,8 @@ const getCategoryToModelPath = (categoryId: number | string | null | undefined, 
 const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
   const processNode = async (node: any): Promise<any> => {
     let modelName = ''
-    let modelCategoryId: number | string | null = null
-    let categoryToModelPath = ''
+    let modelCategoryIds: (number | string)[] = []
+    let categoryToModelPaths: string[] = []
     let fieldMap = {} as Record<string, { name: string; unit: string }>
 
     // 为当前节点加载模型名称和字段配置
@@ -873,13 +915,16 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
         const modelRes = await BusinessModelApi.getBusinessModel(node.modelId)
         const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
         modelName = model.name || ''
-        modelCategoryId = model.categoryId || null
+        // 支持 categoryIds 数组
+        modelCategoryIds = model.categoryIds || (model.categoryId ? [model.categoryId] : [])
 
-        // 如果模型绑定了分类，获取分类到模型的路径
-        if (modelCategoryId && modelName) {
-          categoryToModelPath = getCategoryToModelPath(modelCategoryId, modelName)
+        // 如果模型绑定了分类，获取所有分类到模型的路径
+        if (modelCategoryIds.length > 0 && modelName) {
+          categoryToModelPaths = modelCategoryIds.map(categoryId => 
+            getCategoryToModelPath(categoryId, modelName)
+          ).filter(path => path) // 过滤掉空路径
         } else {
-          categoryToModelPath = modelName
+          categoryToModelPaths = modelName ? [modelName] : []
         }
 
         try {
@@ -907,7 +952,9 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
     }
 
     // 处理当前节点
-    const enrichedNode = { ...node, modelName, categoryToModelPath, fieldMap }
+    // 为了兼容性，保留 categoryToModelPath（使用第一个路径），同时添加 categoryToModelPaths
+    const categoryToModelPath = categoryToModelPaths.length > 0 ? categoryToModelPaths[0] : ''
+    const enrichedNode = { ...node, modelName, categoryToModelPath, categoryToModelPaths, fieldMap }
 
     // 递归处理子节点
     if (node.children && Array.isArray(node.children) && node.children.length > 0) {
@@ -1656,8 +1703,11 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     const modelDetailRes = await BusinessModelApi.getBusinessModel(bindingModelId)
     const modelDetail = modelDetailRes?.data || modelDetailRes || {}
     
+    // 支持 categoryIds 数组，兼容旧的 categoryId
+    const currentCategoryIds = modelDetail.categoryIds || (modelDetail.categoryId ? [modelDetail.categoryId] : [])
+    
     // 检查模型是否已经绑定到该分类
-    if (modelDetail.categoryId === targetCategoryId) {
+    if (currentCategoryIds.includes(targetCategoryId)) {
       ElMessage.info('该实体的模型已绑定到该分类')
       draggedEntity.value = null
       draggedModelNode.value = null
@@ -1665,20 +1715,17 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
       return
     }
     
-    // 保存旧分类ID，用于移动操作
-    const oldCategoryId = modelDetail.categoryId
+    // 添加到 categoryIds 数组
+    const newCategoryIds = [...currentCategoryIds, targetCategoryId]
     
     // 构建完整的更新数据
-    // 如果有旧分类ID，则传递 oldCategoryId 实现移动操作（删除旧关联，添加新关联）
-    // 如果没有旧分类ID，则只传递 categoryId 实现新增关联操作
     const updateData = {
       id: bindingModelId,
       name: modelDetail.name || '',
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      categoryId: targetCategoryId,
-      oldCategoryId: oldCategoryId || null  // 传递旧分类ID，用于移动操作
+      categoryIds: newCategoryIds  // 使用 categoryIds 数组
     }
     
     // 调用接口更新模型的分类绑定
@@ -1736,14 +1783,20 @@ const handleUnbindModel = async (modelData: any) => {
     const modelDetailRes = await BusinessModelApi.getBusinessModel(modelData.originalModelId)
     const modelDetail = modelDetailRes?.data || modelDetailRes || {}
     
-    // 单个解绑：只传 oldCategoryId，不传 categoryId
+    // 支持 categoryIds 数组，兼容旧的 categoryId
+    const currentCategoryIds = modelDetail.categoryIds || (modelDetail.categoryId ? [modelDetail.categoryId] : [])
+    
+    // 从 categoryIds 数组中移除当前分类ID
+    const newCategoryIds = currentCategoryIds.filter(id => String(id) !== String(currentCategoryId))
+    
+    // 构建更新数据
     const updateData = {
       id: modelData.originalModelId,
       name: modelDetail.name || modelData.name || '',
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      oldCategoryId: currentCategoryId  // 单个解绑
+      categoryIds: newCategoryIds  // 使用更新后的 categoryIds 数组
     }
     
     // 调用接口解除绑定
@@ -1937,6 +1990,40 @@ onUnmounted(() => {
 
       .field-unit {
         color: #909399;
+        margin-left: 2px;
+      }
+    }
+  }
+}
+
+// Tooltip 内容换行样式
+:deep(.el-tooltip__popper) {
+  .tooltip-content {
+    max-width: 300px;
+    line-height: 1.8;
+    
+    .tooltip-field-item {
+      display: block;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      
+      &:last-child {
+        margin-bottom: 0;
+      }
+      
+      .tooltip-field-label {
+        color: #909399;
+        margin-right: 4px;
+      }
+      
+      .tooltip-field-value {
+        color: #ffffff;
+      }
+      
+      .tooltip-field-unit {
+        color: #c0c4cc;
         margin-left: 2px;
       }
     }
