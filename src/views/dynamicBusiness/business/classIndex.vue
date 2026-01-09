@@ -1597,6 +1597,8 @@ onMounted(async () => {
 // 左侧树模型节点拖拽开始
 const handleTreeNodeDragStart = (event: DragEvent, nodeData: any) => {
   if (!nodeData?.isModel || !nodeData.originalModelId) return
+  console.log('开始拖拽模型节点，nodeData:', nodeData)
+  console.log('模型节点的categoryId:', nodeData.categoryId)
   draggedModelNode.value = nodeData
   draggedEntity.value = null // 保证两种拖拽互斥
   dragOverCategoryId.value = null
@@ -1662,7 +1664,11 @@ const handleCategoryTreeDragLeave = (event: DragEvent, nodeData: any) => {
 
 // 分类树节点放置（实体拖拽到分类）
 const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
-  if (!draggedEntity.value && !draggedModelNode.value) {
+  // 在函数开始时就保存引用，避免后续被清空
+  const savedDraggedModelNode = draggedModelNode.value
+  const savedDraggedEntity = draggedEntity.value
+  
+  if (!savedDraggedEntity && !savedDraggedModelNode) {
     return
   }
   
@@ -1678,12 +1684,16 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
   if (!nodeData || nodeData.isModel) {
     ElMessage.warning('不能拖拽到模型节点')
     draggedEntity.value = null
+    draggedModelNode.value = null
     dragOverCategoryId.value = null
     return
   }
   
+  // 判断是拖动模型节点还是拖动实体（使用保存的引用）
+  const isDraggingModel = !!savedDraggedModelNode
+  
   // 检查实体是否有 modelId
-  const modelId = draggedEntity.value?.modelId || draggedModelNode.value?.originalModelId
+  const modelId = savedDraggedEntity?.modelId || savedDraggedModelNode?.originalModelId
   if (!modelId) {
     ElMessage.warning('该实体没有关联模型，无法绑定分类')
     draggedEntity.value = null
@@ -1693,7 +1703,7 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
   }
   
   // 保存实体引用，避免在异步操作中被清空
-  const entityToBind = draggedEntity.value || draggedModelNode.value
+  const entityToBind = savedDraggedEntity || savedDraggedModelNode
   const targetCategoryId = nodeData.id
   const targetCategoryName = nodeData.name
   const bindingModelId = modelId
@@ -1706,17 +1716,79 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
     // 支持 categoryIds 数组，兼容旧的 categoryId
     const currentCategoryIds = modelDetail.categoryIds || (modelDetail.categoryId ? [modelDetail.categoryId] : [])
     
-    // 检查模型是否已经绑定到该分类
-    if (currentCategoryIds.includes(targetCategoryId)) {
-      ElMessage.info('该实体的模型已绑定到该分类')
-      draggedEntity.value = null
-      draggedModelNode.value = null
-      dragOverCategoryId.value = null
-      return
-    }
+    console.log('拖动模型节点 - 判断结果:', isDraggingModel)
+    console.log('拖动模型节点 - savedDraggedModelNode:', savedDraggedModelNode)
     
-    // 添加到 categoryIds 数组
-    const newCategoryIds = [...currentCategoryIds, targetCategoryId]
+    // 如果是拖动模型节点，移除源分类，保留其他分类，添加目标分类
+    // 如果是拖动实体，使用增量添加模式（保留原有分类，添加新分类）
+    let newCategoryIds: (number | string)[]
+    let replaceCategories = false
+    
+    if (isDraggingModel) {
+      // 拖动模型：移除源分类，保留其他分类，添加目标分类
+      const sourceCategoryId = savedDraggedModelNode?.categoryId
+      
+      console.log('拖动模型节点 - 源分类ID:', sourceCategoryId)
+      console.log('拖动模型节点 - savedDraggedModelNode:', savedDraggedModelNode)
+      console.log('拖动模型节点 - 当前分类IDs:', currentCategoryIds)
+      console.log('拖动模型节点 - 目标分类ID:', targetCategoryId)
+      
+      // 如果目标分类已存在，提示并返回
+      if (currentCategoryIds.includes(targetCategoryId)) {
+        ElMessage.info('该模型已绑定到该分类')
+        draggedEntity.value = null
+        draggedModelNode.value = null
+        dragOverCategoryId.value = null
+        return
+      }
+      
+      // 从当前分类列表中移除源分类，保留其他分类
+      // 确保类型一致，都转换为数字进行比较
+      let updatedCategoryIds: (number | string)[]
+      
+      if (sourceCategoryId !== undefined && sourceCategoryId !== null) {
+        // 如果源分类ID存在，则移除它
+        // 统一转换为数字进行比较，避免类型不匹配
+        const sourceIdNum = Number(sourceCategoryId)
+        updatedCategoryIds = currentCategoryIds.filter(
+          id => {
+            const idNum = Number(id)
+            const shouldKeep = idNum !== sourceIdNum
+            if (!shouldKeep) {
+              console.log(`移除源分类ID: ${sourceIdNum} (匹配到 ${idNum})`)
+            }
+            return shouldKeep
+          }
+        )
+      } else {
+        // 如果源分类ID不存在，保留所有现有分类
+        console.warn('源分类ID不存在，保留所有现有分类')
+        updatedCategoryIds = [...currentCategoryIds]
+      }
+      
+      console.log('拖动模型节点 - 移除源分类后的分类IDs:', updatedCategoryIds)
+      
+      // 添加目标分类（如果不存在）
+      if (!updatedCategoryIds.includes(targetCategoryId)) {
+        updatedCategoryIds.push(targetCategoryId)
+      }
+      
+      console.log('拖动模型节点 - 最终分类IDs:', updatedCategoryIds)
+      
+      newCategoryIds = updatedCategoryIds
+      replaceCategories = true
+    } else {
+      // 拖动实体：增量添加，保留原有分类
+      if (currentCategoryIds.includes(targetCategoryId)) {
+        ElMessage.info('该实体的模型已绑定到该分类')
+        draggedEntity.value = null
+        draggedModelNode.value = null
+        dragOverCategoryId.value = null
+        return
+      }
+      newCategoryIds = [...currentCategoryIds, targetCategoryId]
+      replaceCategories = false
+    }
     
     // 构建完整的更新数据
     const updateData = {
@@ -1725,7 +1797,8 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      categoryIds: newCategoryIds  // 使用 categoryIds 数组
+      categoryIds: newCategoryIds,  // 使用更新后的 categoryIds 数组
+      replaceCategories: replaceCategories  // 拖动模型时完全替换，拖动实体时增量添加
     }
     
     // 调用接口更新模型的分类绑定
