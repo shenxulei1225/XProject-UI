@@ -3,8 +3,15 @@
 <head>
   <meta charset="utf-8">
 </head>
+<style>
+  .circular-chart {
+    width: 100%;
+    height: 100%;
+    /* border: 1px solid red; */
+  }
+</style>
 <body style="height: 100%; margin: 0">
-  <div id="container" style="height: 100%"></div>
+  <div id="container" style="height: 100%" class="circular-chart"></div>
 
   
   <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
@@ -29,34 +36,38 @@
 
     var colors = ["#455687", "#3D5DA8", "#4A70D4", "#5081FF"];
 
-    // 计算响应式字体大小
-    var getResponsiveSize = function(baseSize) {
-      var baseWidth = 1920;
-      var currentWidth = window.innerWidth;
-      return Math.round((baseSize * currentWidth) / baseWidth);
-    };
-
-    var fontSize = getResponsiveSize(60);
-    var dotSize = getResponsiveSize(6);
+    var fontSize = 10;
 
     option = {
       tooltip: {
         trigger: "item",
         formatter: "{b}: {c} ({d}%)",
-        textStyle: { fontSize: fontSize }
+        textStyle: { 
+          fontSize: 12,
+          color: "#fff"
+        },
+        backgroundColor: "rgba(0, 0, 0, 0.7)",
+        borderColor: "transparent",
+        borderWidth: 0,
+        padding: [6, 10],
+        extraCssText: "box-shadow: 0 2px 4px rgba(0,0,0,0.2);"
       },
       series: [
         {
           name: "离线设备",
           type: "pie",
-          radius: ["55%", "70%"],
+          radius: ["25%", "40%"],
           center: ["50%", "50%"],
           padAngle: 2,
+          minAngle: 0,
           avoidLabelOverlap: false,
           label: {
             show: true,
+            showMinAngle: 0,
             position: "outside",
-            distance: getResponsiveSize(16),
+            distance: 10,//字体距离,
+            lineHeight: 12,//字体行高
+            fontSize: fontSize,//字体大小
             formatter: function(params) {
               return [
                 "{name|" + params.name + "}",
@@ -70,15 +81,17 @@
               value: {
                 color: "#fff",
                 // color: "red",
-                fontSize: getResponsiveSize(75),
+                fontSize: 15,
                 align: "left",
-                padding: [getResponsiveSize(16),0, 0, 0, ]
+                padding: [16,0, 0, 0, ]
               }
             }
           },
           labelLine: {
-            length: getResponsiveSize(46),
-            length2: getResponsiveSize(42),
+            show: true,
+            showAbove: true,
+            length: 16,
+            length2: 12,
             lineStyle: { color: "#5081FF" }
           },
           data: deviceData.map(function(item, idx) {
@@ -97,12 +110,6 @@
     }
 
     window.addEventListener('resize', function() {
-      fontSize = getResponsiveSize(26);
-      option.tooltip.textStyle.fontSize = fontSize;
-      option.series[0].label.fontSize = fontSize;
-      option.series[0].label.distance = getResponsiveSize(16);
-      option.series[0].labelLine.length = getResponsiveSize(46);
-      option.series[0].labelLine.length2 = getResponsiveSize(22);
       myChart.setOption(option);
       myChart.resize();
     });

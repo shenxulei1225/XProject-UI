@@ -33,21 +33,14 @@
 
     var maxUsage = Math.max.apply(null, usageData.map(function(d) { return d.value; }));
 
-    // 计算响应式尺寸
-    var getResponsiveSize = function(baseSize) {
-      var baseWidth = 1920;
-      var currentWidth = window.innerWidth;
-      return Math.round((baseSize * currentWidth) / baseWidth);
-    };
-
-    var fontSize = getResponsiveSize(40);
+    var fontSize = 10;
 
     option = {
       grid: { 
-        left: getResponsiveSize(40), 
-        right: getResponsiveSize(120), 
-        top: getResponsiveSize(10), 
-        bottom: getResponsiveSize(10), 
+        left: 10, 
+        right: 30, 
+        top: 10, 
+        bottom: 0, 
         containLabel: true 
       },
       xAxis: {
@@ -79,7 +72,7 @@
         {
           type: "bar",
           data: usageData.map(function(d) { return d.value; }),
-          barWidth: getResponsiveSize(30),
+          barWidth: 5,
           barCategoryGap: "3%",
           barGap: "2%",
           itemStyle: {
@@ -95,7 +88,7 @@
         {
           type: "bar",
           data: usageData.map(function() { return 100; }),
-          barWidth: getResponsiveSize(16),
+          barWidth: 10,
           barCategoryGap: "3%",
           barGap: "-100%",
           itemStyle: { color: "transparent" },

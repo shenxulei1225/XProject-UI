@@ -809,25 +809,25 @@ const loadCategoryTree = async () => {
 }
 
 // 加载模板模型树（保留用于新增实体时选择模型）
-const loadTemplateModelTree = async () => {
-  try {
-    // 检查业务类型是否有值
-    if (!currentBusinessType.value) {
-      console.warn('业务类型未设置，无法加载模板模型树')
-      templateModelTree.value = []
-      return
-    }
+// const loadTemplateModelTree = async () => {
+//   try {
+//     // 检查业务类型是否有值
+//     if (!currentBusinessType.value) {
+//       console.warn('业务类型未设置，无法加载模板模型树')
+//       templateModelTree.value = []
+//       return
+//     }
     
-    const businessCode = String(currentBusinessType.value)
-    const res = await TemplateModelApi.getModelTree(businessCode)
-    const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    // 规范化数据，确保 children 不会是 null
-    templateModelTree.value = normalizeTreeData(treeData)
-  } catch (error) {
-    console.error('获取模板模型树失败', error)
-    templateModelTree.value = []
-  }
-}
+//     const businessCode = String(currentBusinessType.value)
+//     const res = await TemplateModelApi.getModelTree(businessCode)
+//     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+//     // 规范化数据，确保 children 不会是 null
+//     templateModelTree.value = normalizeTreeData(treeData)
+//   } catch (error) {
+//     console.error('获取模板模型树失败', error)
+//     templateModelTree.value = []
+//   }
+// }
 
 // 加载模型列表（用于选择设备型号）
 const loadModelList = async () => {
@@ -1522,7 +1522,7 @@ onMounted(async () => {
   // 根据路由参数决定是否加载分类树
   // 注意：需要先加载模型列表，再加载分类树（因为分类树会合并模型数据）
   const loadPromises = [
-    loadTemplateModelTree()
+    // loadTemplateModelTree()
   ]
   
   // 如果需要显示分类树，先加载模型列表，再加载分类树

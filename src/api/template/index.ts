@@ -139,10 +139,19 @@ export const TemplateModelApi = {
     return await request.get({ url: '/system/business/models/search', params })
   },
 
-  // 按业务类型获取模型与模板树
+  // 按业务类型获取模型列表（已废弃，使用 listModelsByBusinessType 代替）
+  // 保留此方法以便兼容，但内部调用新的接口
   getModelTree: async (businessTypeCode: string) => {
     return await request.get({
-      url: '/system/business/models/tree',
+      url: '/system/business/models/list-by-business-type',
+      params: { businessTypeCode }
+    })
+  },
+
+  // 按业务类型获取模型列表（新接口，返回扁平列表）
+  listModelsByBusinessType: async (businessTypeCode: string) => {
+    return await request.get({
+      url: '/system/business/models/list-by-business-type',
       params: { businessTypeCode }
     })
   },

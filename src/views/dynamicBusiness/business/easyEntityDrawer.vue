@@ -446,10 +446,13 @@ const loadCategoryTree = async () => {
 // 加载模型树
 const loadModelTree = async () => {
   try {
-    const res = await TemplateModelApi.getModelTree(props.defaultBusinessTypeCode)
+    const res = await TemplateModelApi.listModelsByBusinessType(props.defaultBusinessTypeCode)
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    // 规范化数据，确保 children 不会是 null
-    const normalizedTreeData = normalizeTreeData(treeData)
+    // 规范化数据，确保 children 不会是 null，同时确保 isTemplate 字段存在（如果不存在则默认为 false）
+    const normalizedTreeData = normalizeTreeData(treeData.map((item: any) => ({
+      ...item,
+      isTemplate: item.isTemplate ?? false
+    })))
     modelTreeData.value = normalizedTreeData
   } catch (error) {
     console.error('获取模型树失败', error)

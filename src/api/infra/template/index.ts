@@ -127,3 +127,9 @@ export const deleteFileTemplateList = (ids: number[]) => {
 
 
 
+
+
+
+
+
+
