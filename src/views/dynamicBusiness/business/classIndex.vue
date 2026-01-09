@@ -1796,7 +1796,8 @@ const handleUnbindModel = async (modelData: any) => {
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      categoryIds: newCategoryIds  // 使用更新后的 categoryIds 数组
+      categoryIds: newCategoryIds,  // 使用更新后的 categoryIds 数组
+      replaceCategories: true  // 设置为 true 表示完全替换，而不是增量添加
     }
     
     // 调用接口解除绑定
