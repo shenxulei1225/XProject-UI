@@ -22,8 +22,14 @@ export const updateBusinessEntity = (data) => {
 }
 
 // 删除业务实体
-export const deleteBusinessEntity = (id) => {
-  return request.delete({ url: '/system/business/entities/delete', params: { id } })
+// id 实体编号（必填）
+// businessTypeCode 业务类型编码（可选，用于路由到正确的存储策略）
+// forceDelete 是否强制删除（可选，同时删除所有关联关系）
+export const deleteBusinessEntity = (id, businessTypeCode, forceDelete) => {
+  const params = { id }
+  if (businessTypeCode) params.businessTypeCode = businessTypeCode
+  if (forceDelete !== undefined) params.forceDelete = forceDelete
+  return request.delete({ url: '/system/business/entities/delete', params })
 }
 
 // 获取业务实体详情
@@ -91,7 +97,21 @@ export const getBusinessEntityTree = (params) => {
 // 获取关联到指定实体的其他实体列表（反向查询）
 // id 目标实体ID（必填）
 // modelCode 过滤条件：只返回指定 Model 的关联 Entity（可选）
-export const getRelatedEntities = (id, modelCode) => {
-  const params = modelCode ? { modelCode } : {}
+// businessTypeCode 目标 Entity 的业务类型编码（可选，用于路由到正确的存储策略）
+export const getRelatedEntities = (id, modelCode, businessTypeCode) => {
+  const params = {}
+  if (modelCode) params.modelCode = modelCode
+  if (businessTypeCode) params.businessTypeCode = businessTypeCode
   return request.get({ url: `/system/entity/${id}/related`, params })
+}
+
+// 统计关联到指定实体的其他实体数量
+// id 目标实体ID（必填）
+// modelCode 过滤条件：只统计指定 Model 的关联 Entity（可选）
+// businessTypeCode 目标 Entity 的业务类型编码（可选，用于路由到正确的存储策略）
+export const countRelatedEntities = (id, modelCode, businessTypeCode) => {
+  const params = {}
+  if (modelCode) params.modelCode = modelCode
+  if (businessTypeCode) params.businessTypeCode = businessTypeCode
+  return request.get({ url: `/system/entity/${id}/related/count`, params })
 }

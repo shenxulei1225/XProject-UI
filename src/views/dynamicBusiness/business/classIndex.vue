@@ -1471,7 +1471,12 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
     // 调用关联实体接口
     if (data.id) {
       try {
-        const relatedResult = await BusinessEntityApi.getRelatedEntities(data.id)
+        // 传入 businessTypeCode 以支持动态表存储策略
+        const relatedResult = await BusinessEntityApi.getRelatedEntities(
+          data.id, 
+          null, // modelCode - 不过滤特定模型
+          activeBusinessTypeCode.value // businessTypeCode - 用于路由到正确的存储策略
+        )
         console.log('关联实体查询结果:', relatedResult)
       } catch (error) {
         console.error('获取关联实体失败:', error)
@@ -1597,7 +1602,7 @@ const handleDeleteEntity = async (entity) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await BusinessEntityApi.deleteBusinessEntity(entity.id)
+    await BusinessEntityApi.deleteBusinessEntity(entity.id, activeBusinessTypeCode.value)
     ElMessage.success('删除成功')
     await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   } catch (error) {
