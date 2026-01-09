@@ -195,11 +195,56 @@
       ],
       tooltip: {
         trigger: "axis",
-        axisPointer: { type: "line" },
-        textStyle: { fontSize: fontSize },
+        triggerOn: 'mousemove',  // 鼠标移动时触发
+        axisPointer: { 
+          type: "line",
+          label: {
+            show: false  // 不显示轴指针标签，避免干扰
+          }
+        },
+        textStyle: { 
+          fontSize: fontSize,
+          lineHeight: 18
+        },
         backgroundColor: 'rgba(0, 0, 0, 0.8)',
         borderColor: '#0e74fd',
         borderWidth: 1,
+        padding: [8, 12],
+        confine: true,  // 确保 tooltip 不超出容器边界
+        appendToBody: false,  // tooltip 附加到图表容器内
+        position: function(point, params, dom, rect, size) {
+          // 智能定位：在小窗口中自动调整位置
+          var containerWidth = size.viewSize[0];
+          var containerHeight = size.viewSize[1];
+          var tooltipWidth = size.contentSize[0];
+          var tooltipHeight = size.contentSize[1];
+          
+          // 默认位置在鼠标上方
+          var x = point[0];
+          var y = point[1] - tooltipHeight - 10;
+          
+          // 如果右侧空间不足，显示在左侧
+          if (x + tooltipWidth > containerWidth) {
+            x = point[0] - tooltipWidth - 10;
+          }
+          
+          // 如果左侧空间不足，显示在右侧
+          if (x < 0) {
+            x = point[0] + 10;
+          }
+          
+          // 如果上方空间不足，显示在下方
+          if (y < 0) {
+            y = point[1] + 10;
+          }
+          
+          // 如果下方空间也不足，显示在鼠标位置
+          if (y + tooltipHeight > containerHeight) {
+            y = point[1] - tooltipHeight / 2;
+          }
+          
+          return [x, y];
+        },
         formatter: function(params) {
           var time = params[0].name;
           var value = params[0].value;
@@ -233,6 +278,12 @@
               color: '#154255',
               width: 1,
               type: 'solid'
+            },
+            emphasis: {
+              lineStyle: {
+                color: '#154255',  // 保持颜色不变
+                opacity: 1  // 保持完全不透明
+              }
             },
             data: [
               { yAxis: yAxisMin }, // 绘制最小值的横线
@@ -275,7 +326,7 @@
             }
           },
           emphasis: {
-            focus: 'series'
+            focus: 'none'  // 禁用 focus 效果，避免其他元素变淡
           },
           z: 1 // 线的层级，低于点
         },
@@ -303,7 +354,7 @@
             offset: [0, -8] // 标签偏移量，向上偏移8像素
           },
           emphasis: {
-            focus: 'series',
+            focus: 'none',  // 禁用 focus 效果，避免其他元素变淡
             itemStyle: {
               color: '#3594e8',
               shadowBlur: 10,
@@ -322,6 +373,13 @@
             color: '#154255',
             width: 1,
             type: 'solid'
+          },
+          emphasis: {
+            focus: 'none',  // 禁用 focus 效果
+            lineStyle: {
+              color: '#154255',  // 保持颜色不变
+              opacity: 1  // 保持完全不透明
+            }
           },
           z: 100
         }

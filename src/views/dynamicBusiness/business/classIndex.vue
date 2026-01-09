@@ -218,6 +218,7 @@
               {{ categorySearchKeyword ? '请尝试其他关键词' : '点击上方按钮添加分类' }}
             </span>
             </el-empty>
+            
           </template>
           <template #toolbar-left>
             <!-- <el-button type="primary" @click="handleBatchImportEntity">
@@ -402,6 +403,7 @@ import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRoute } from 'vue-router'
 import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO } from '@/api/system/businessType'
+import { DICT_TYPE, getDictOptions } from '@/utils/dict'
 
 const route = useRoute() 
 // 通过 meta.query 获取到参数
@@ -414,6 +416,46 @@ const activeBusinessTypeCode = ref<string>(currentBusinessType.value ? String(cu
 // 业务类型关联关系（以当前业务类型为源）
 const relatedBusinessRelations = ref<BusinessTypeRelationRespVO[]>([])
 const hasRelatedBusiness = computed(() => relatedBusinessRelations.value.length > 0)
+
+// 是否显示业务类型提示框（只在切换到非当前业务时显示）
+const showBusinessTypeTip = computed(() => {
+  return activeBusinessTypeCode.value !== String(currentBusinessType.value || '')
+})
+
+// 获取当前激活业务类型的名称
+const activeBusinessTypeName = computed(() => {
+  if (!activeBusinessTypeCode.value) return ''
+  
+  // 先从关联关系中查找（如果是关联业务）
+  const relation = relatedBusinessRelations.value.find(
+    rel => rel.targetBusinessTypeCode === activeBusinessTypeCode.value
+  )
+  if (relation?.targetBusinessTypeName) {
+    return relation.targetBusinessTypeName
+  }
+  
+  // 如果当前激活的就是当前业务类型，从字典中获取
+  if (activeBusinessTypeCode.value === String(currentBusinessType.value || '')) {
+    try {
+      const dictOptions = getDictOptions(DICT_TYPE.BUSINESS_TYPE)
+      const option = dictOptions.find((item: any) => String(item.value) === String(currentBusinessType.value))
+      return option?.label || String(currentBusinessType.value || '')
+    } catch (error) {
+      console.error('获取业务类型名称失败', error)
+      return String(currentBusinessType.value || '')
+    }
+  }
+  
+  // 否则从字典中获取
+  try {
+    const dictOptions = getDictOptions(DICT_TYPE.BUSINESS_TYPE)
+    const option = dictOptions.find((item: any) => String(item.value) === String(activeBusinessTypeCode.value))
+    return option?.label || activeBusinessTypeCode.value
+  } catch (error) {
+    console.error('获取业务类型名称失败', error)
+    return activeBusinessTypeCode.value
+  }
+})
 
 // 加载当前业务类型的关联业务列表
 const loadBusinessRelations = async () => {
@@ -1425,6 +1467,17 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
     selectedModelId.value = null
     selectedCategoryId.value = null
     selectedCategoryName.value = ''
+    
+    // 调用关联实体接口
+    if (data.id) {
+      try {
+        const relatedResult = await BusinessEntityApi.getRelatedEntities(data.id)
+        console.log('关联实体查询结果:', relatedResult)
+      } catch (error) {
+        console.error('获取关联实体失败:', error)
+      }
+    }
+    
     // 显示实体详情
     if (businessEntityDetailDrawerRef.value && data.id) {
       businessEntityDetailDrawerRef.value.open(data)
@@ -2558,6 +2611,29 @@ onUnmounted(() => {
   &.is-model-node {
     &:hover {
       background-color: #f5f7fa;
+    }
+  }
+}
+
+// 业务类型提示框样式
+.business-type-tip {
+  margin-top: 16px;
+  padding: 12px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+  
+  .tip-content {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #606266;
+    white-space: pre;
+    word-break: break-all;
+    
+    .tip-line {
+      margin: 0;
+      padding: 0;
+      white-space: pre;
     }
   }
 }

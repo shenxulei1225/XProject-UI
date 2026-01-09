@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+  <title>设备利用率</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .pie-chart-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .pie-chart-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+ 
+    #utilizationChart {
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="pie-chart-container">
+    <div class="pie-chart-card">
+      <div id="utilizationChart"></div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function initUtilizationChart() {
+      if (typeof echarts === 'undefined') {
+        setTimeout(initUtilizationChart, 100);
+        return;
+      }
+
+      const chartDom = document.getElementById('utilizationChart');
+      if (!chartDom) {
+        return;
+      }
+
+      if (chartDom.offsetWidth === 0 || chartDom.offsetHeight === 0) {
+        chartDom.style.width = '100%';
+        chartDom.style.height = '100%';
+        setTimeout(initUtilizationChart, 50);
+        return;
+      }
+
+      try {
+        chartInstance = echarts.init(chartDom, null, {
+          renderer: 'canvas',
+          useDirtyRect: false
+        });
+
+        if (!chartInstance) {
+          return;
+        }
+      } catch (error) {
+        console.error('ECharts初始化错误:', error);
+        return;
+      }
+      
+      // 时间轴数据 - 6个月
+      const timeLabels = ['1月', '2月', '3月', '4月', '5月', '6月'];
+      
+      // 六条设备利用率的假数据
+      const deviceData = [
+        {
+          name: '设备A',
+          data: [85, 88, 92, 95, 93, 90],
+          color: '#418bd0'
+        },
+        {
+          name: '设备B',
+          data: [75, 78, 82, 71, 83, 80],
+          color: '#52c41a'
+        },
+        {
+          name: '设备C',
+          data: [55, 68, 72, 70, 73, 70],
+          color: '#faad14'
+        },
+        {
+          name: '设备D',
+          data: [55, 58, 62, 60, 63, 60],
+          color: '#e36161'
+        },
+        {
+          name: '设备E',
+          data: [45, 48, 52, 55, 53, 50],
+          color: '#722ed1'
+        },
+        {
+          name: '设备F',
+          data: [15, 38, 42, 25, 23, 20],
+          color: '#13c2c2'
+        }
+      ];
+
+      // 构建系列数据
+      const series = deviceData.map(device => ({
+        name: device.name,
+        type: 'line',
+        areaStyle: {
+          opacity: 0.3
+        },
+        data: device.data,
+        itemStyle: {
+          color: device.color
+        },
+        lineStyle: {
+          color: device.color,
+          width: 2
+        },
+        symbol: 'circle',
+        symbolSize: 6,
+        smooth: true
+      }));
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: {
+            type: 'cross',
+            crossStyle: {
+              color: '#999'
+            }
+          },
+          formatter: function(params) {
+            let result = params[0].name + '<br/>';
+            params.forEach(function(item) {
+              result += item.marker + item.seriesName + ': ' + item.value + '%<br/>';
+            });
+            return result;
+          },
+          textStyle: {
+            color: '#cad5e2'
+          },
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          borderColor: '#418bd0',
+          borderWidth: 1
+        },
+        legend: {
+          data: deviceData.map(d => d.name),
+          top: 0,
+          left: 20,
+          textStyle: {
+            color: '#cad5e2',
+            fontSize: 11
+          },
+          itemGap: 20
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          top: '15%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          boundaryGap: false,
+          data: timeLabels,
+          axisLabel: {
+            color: '#cad5e2',
+            fontSize: 10
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          }
+        },
+        yAxis: {
+          type: 'value',
+          name: '利用率（%）',
+          max: 100,
+          axisLabel: {
+            formatter: '{value}%',
+            color: '#cad5e2',
+            fontSize: 12
+          },
+          nameTextStyle: {
+            color: '#cad5e2',
+            fontSize: 10
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          },
+          splitLine: {
+            lineStyle: {
+              color: '#2a2f3a',
+              type: 'dashed'
+            }
+          }
+        },
+        series: series
+      };
+
+      try {
+        chartInstance.setOption(option);
+      } catch (error) {
+        console.error('设置图表选项时出错:', error);
+      }
+    }
+
+    window.addEventListener('resize', function () {
+      if (chartInstance) {
+        chartInstance.resize();
+      }
+    });
+
+    window.addEventListener('load', function() {
+      if (!chartInstance && typeof echarts !== 'undefined') {
+        setTimeout(initUtilizationChart, 100);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+  <title>设备在线率</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .chart-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .chart-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #deviceOnlineRateChart {
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="chart-container">
+    <div class="chart-card">
+      <div id="deviceOnlineRateChart"></div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function initBarChart() {
+      if (typeof echarts === 'undefined') {
+        setTimeout(initBarChart, 100);
+        return;
+      }
+
+      const chartDom = document.getElementById('deviceOnlineRateChart');
+      if (!chartDom) {
+        return;
+      }
+
+      if (chartDom.offsetWidth === 0 || chartDom.offsetHeight === 0) {
+        chartDom.style.width = '100%';
+        chartDom.style.height = '100%';
+        setTimeout(initBarChart, 50);
+        return;
+      }
+
+      try {
+        chartInstance = echarts.init(chartDom, null, {
+          renderer: 'canvas',
+          useDirtyRect: false
+        });
+
+        if (!chartInstance) {
+          return;
+        }
+      } catch (error) {
+        console.error('ECharts初始化错误:', error);
+        return;
+      }
+      
+      // 10种设备数据：照明、通风、环境、排水、消防各2种
+      const deviceData = [
+        { name: '照明设备1', value: 95 },
+        { name: '照明设备2', value: 92 },
+        { name: '通风设备1', value: 88 },
+        { name: '通风设备2', value: 90 },
+        { name: '环境设备1', value: 85 },
+        { name: '环境设备2', value: 87 },
+        { name: '排水设备1', value: 93 },
+        { name: '排水设备2', value: 91 },
+        { name: '消防设备1', value: 98 },
+        { name: '消防设备2', value: 96 }
+      ];
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: {
+            type: 'shadow'
+          },
+          formatter: function(params) {
+            return params[0].name + '<br/>在线率: ' + params[0].value + '%';
+          },
+          textStyle: {
+            color: '#cad5e2'
+          }
+        },
+        grid: {
+          left: '3%',
+          right: '3%',
+          bottom: '3%',
+          top: '15%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: deviceData.map(item => item.name),
+          axisLabel: {
+            color: '#cad5e2',
+            fontSize: 12,
+            rotate: 45,
+            interval: 0
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          },
+          axisTick: {
+            alignWithLabel: true
+          }
+        },
+        yAxis: {
+          type: 'value',
+          name: '在线率(%)',
+          nameTextStyle: {
+            color: '#cad5e2',
+            fontSize: 12
+          },
+          min: 0,
+          max: 100,
+          axisLabel: {
+            color: '#cad5e2',
+            fontSize: 12,
+            formatter: '{value}%'
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          },
+          splitLine: {
+            show: false
+          }
+        },
+        series: [
+          {
+            name: '设备在线率',
+            type: 'bar',
+            data: deviceData.map(item => item.value),
+            itemStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 1,
+                x2: 0,
+                y2: 0,
+                colorStops: [{
+                  offset: 0,
+                  color: 'rgba(65, 139, 208, 0.3)'
+                }, {
+                  offset: 1,
+                  color: '#418bd0'
+                }]
+              },
+              borderRadius: [4, 4, 0, 0]
+            },
+            label: {
+              show: true,
+              position: 'top',
+              formatter: '{c}%',
+              color: '#cad5e2',
+              fontSize: 11
+            },
+            emphasis: {
+              itemStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 1,
+                  x2: 0,
+                  y2: 0,
+                  colorStops: [{
+                    offset: 0,
+                    color: 'rgba(91, 160, 224, 0.4)'
+                  }, {
+                    offset: 1,
+                    color: '#5ba0e0'
+                  }]
+                }
+              }
+            },
+            animationDelay: function (idx) {
+              return idx * 50;
+            }
+          }
+        ]
+      };
+
+      try {
+        chartInstance.setOption(option);
+      } catch (error) {
+        console.error('设置图表选项时出错:', error);
+      }
+    }
+
+    window.addEventListener('resize', function () {
+      if (chartInstance) {
+        chartInstance.resize();
+      }
+    });
+
+    window.addEventListener('load', function() {
+      if (!chartInstance && typeof echarts !== 'undefined') {
+        setTimeout(initBarChart, 100);
+      }
+    });
+  </script>
+</body>
+</html>

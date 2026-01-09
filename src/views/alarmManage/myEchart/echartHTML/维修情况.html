@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+  <title>设备维修情况</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .pie-chart-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .pie-chart-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+ 
+    #utilizationChart {
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="pie-chart-container">
+    <div class="pie-chart-card">
+      <div id="utilizationChart"></div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function initUtilizationChart() {
+      if (typeof echarts === 'undefined') {
+        setTimeout(initUtilizationChart, 100);
+        return;
+      }
+
+      const chartDom = document.getElementById('utilizationChart');
+      if (!chartDom) {
+        return;
+      }
+
+      if (chartDom.offsetWidth === 0 || chartDom.offsetHeight === 0) {
+        chartDom.style.width = '100%';
+        chartDom.style.height = '100%';
+        setTimeout(initUtilizationChart, 50);
+        return;
+      }
+
+      try {
+        chartInstance = echarts.init(chartDom, null, {
+          renderer: 'canvas',
+          useDirtyRect: false
+        });
+
+        if (!chartInstance) {
+          return;
+        }
+      } catch (error) {
+        console.error('ECharts初始化错误:', error);
+        return;
+      }
+      
+      // 颜色配置变量（方便修改）
+      const colors = [
+        '#c53a50',  // 照明系统
+        '#f5ae4d',  // 通风系统
+        '#2d9692',  // 环境系统
+        '#34a4cc',  // 排水系统
+        '#06427e'   // 消防系统
+      ];
+      
+      // 时间轴数据 - 6个月
+      const timeLabels = ['1月', '2月', '3月', '4月', '5月', '6月'];
+      
+      // 五个系统的维修次数数据（增加变化幅度，使数据更不均衡）
+      const systemData = [
+        {
+          name: '照明系统',
+          data: [8, 22, 15, 6, 19, 11],
+          color: colors[0]
+        },
+        {
+          name: '通风系统',
+          data: [15, 5, 12, 18, 7, 14],
+          color: colors[1]
+        },
+        {
+          name: '环境系统',
+          data: [3, 12, 8, 15, 4, 10],
+          color: colors[2]
+        },
+        {
+          name: '排水系统',
+          data: [10, 3, 6, 9, 12, 5],
+          color: colors[3]
+        },
+        {
+          name: '消防系统',
+          data: [2, 8, 4, 1, 6, 3],
+          color: colors[4]
+        }
+      ];
+
+      // 计算每个月每个系统的占比
+      function calculatePercentages() {
+        const percentages = [];
+        const monthCount = timeLabels.length;
+        
+        for (let month = 0; month < monthCount; month++) {
+          // 计算该月总维修次数
+          let total = 0;
+          systemData.forEach(system => {
+            total += system.data[month];
+          });
+          
+          // 计算每个系统在该月的占比
+          const monthPercentages = [];
+          systemData.forEach(system => {
+            const value = system.data[month];
+            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+            monthPercentages.push(percentage + '%');
+          });
+          percentages.push(monthPercentages);
+        }
+        return percentages;
+      }
+
+      const percentages = calculatePercentages();
+
+      // 构建堆叠柱状图系列数据
+      const series = systemData.map((system, systemIndex) => ({
+        name: system.name,
+        type: 'bar',
+        stack: '维修次数',
+        data: system.data.map((value, monthIndex) => ({
+          value: value,
+          label: {
+            show: true,
+            position: 'inside',
+            formatter: percentages[monthIndex][systemIndex],
+            color: '#ffffff',
+            fontSize: 11,
+            fontWeight: 'bold'
+          }
+        })),
+        itemStyle: {
+          color: system.color
+        }
+      }));
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: {
+            type: 'shadow'
+          },
+          formatter: function(params) {
+            let result = '<div style="font-size: 11px; line-height: 1.4;">' + params[0].name + '<br/>';
+            let total = 0;
+            params.forEach(function(item) {
+              result += item.marker + item.seriesName + ': ' + item.value + '次<br/>';
+              total += item.value;
+            });
+            result += '<span style="font-weight: bold;">总计: ' + total + '次</span></div>';
+            return result;
+          },
+          textStyle: {
+            color: '#cad5e2',
+            fontSize: 10
+          },
+          backgroundColor: 'rgba(0, 0, 0, 0.85)',
+          borderColor: colors[0],
+          borderWidth: 1,
+          padding: [8, 10],
+          confine: true,
+          position: function(point, params, dom, rect, size) {
+            // 智能定位：优先显示在鼠标上方，如果空间不够则显示在下方
+            const viewWidth = size.viewSize[0];
+            const viewHeight = size.viewSize[1];
+            const tooltipWidth = size.contentSize[0];
+            const tooltipHeight = size.contentSize[1];
+            
+            // 默认显示在鼠标上方
+            let x = point[0] - tooltipWidth / 2;
+            let y = point[1] - tooltipHeight - 10;
+            
+            // 如果上方空间不够，显示在下方
+            if (y < 0) {
+              y = point[1] + 10;
+            }
+            
+            // 确保不超出左右边界
+            if (x < 5) {
+              x = 5;
+            } else if (x + tooltipWidth > viewWidth - 5) {
+              x = viewWidth - tooltipWidth - 5;
+            }
+            
+            return [x, y];
+          },
+          extraCssText: 'box-shadow: 0 2px 8px rgba(0,0,0,0.3); max-width: 200px; word-wrap: break-word;'
+        },
+        legend: {
+          data: systemData.map(d => d.name),
+          top: 0,
+          left: 20,
+          textStyle: {
+            color: '#cad5e2',
+            fontSize: 11
+          },
+          itemGap: 20
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          top: '15%',
+          containLabel: true
+        },
+        xAxis: {
+          type: 'category',
+          data: timeLabels,
+          axisLabel: {
+            color: '#cad5e2',
+            fontSize: 10
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          }
+        },
+        yAxis: {
+          type: 'value',
+          name: '维修次数（次）',
+          axisLabel: {
+            formatter: '{value}',
+            color: '#cad5e2',
+            fontSize: 12
+          },
+          nameTextStyle: {
+            color: '#cad5e2',
+            fontSize: 10
+          },
+          axisLine: {
+            lineStyle: {
+              color: '#68778e'
+            }
+          },
+          splitLine: {
+            lineStyle: {
+              color: '#2a2f3a',
+              type: 'dashed'
+            }
+          }
+        },
+        series: series
+      };
+
+      try {
+        chartInstance.setOption(option);
+      } catch (error) {
+        console.error('设置图表选项时出错:', error);
+      }
+    }
+
+    window.addEventListener('resize', function () {
+      if (chartInstance) {
+        chartInstance.resize();
+      }
+    });
+
+    window.addEventListener('load', function() {
+      if (!chartInstance && typeof echarts !== 'undefined') {
+        setTimeout(initUtilizationChart, 100);
+      }
+    });
+  </script>
+</body>
+</html>

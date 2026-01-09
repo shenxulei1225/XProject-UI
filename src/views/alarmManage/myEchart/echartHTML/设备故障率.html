@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+  <title>设备故障率</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .pie-chart-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .pie-chart-card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #faultRateChart {
+      width: 100%;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="pie-chart-container">
+    <div class="pie-chart-card">
+      <div id="faultRateChart"></div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function initFaultRateChart() {
+      if (typeof echarts === 'undefined') {
+        setTimeout(initFaultRateChart, 100);
+        return;
+      }
+
+      const chartDom = document.getElementById('faultRateChart');
+      if (!chartDom) {
+        return;
+      }
+
+      if (chartDom.offsetWidth === 0 || chartDom.offsetHeight === 0) {
+        chartDom.style.width = '100%';
+        chartDom.style.height = '100%';
+        setTimeout(initFaultRateChart, 50);
+        return;
+      }
+
+      try {
+        chartInstance = echarts.init(chartDom, null, {
+          renderer: 'canvas',
+          useDirtyRect: false
+        });
+
+        if (!chartInstance) {
+          return;
+        }
+      } catch (error) {
+        console.error('ECharts初始化错误:', error);
+        return;
+      }
+      
+      // 示例数据：12个月的故障数和故障率
+      const months = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+      const faultCounts = [45, 52, 38, 61, 55, 48, 67, 59, 43, 56, 49, 53]; // 故障数
+      const faultRates = [3.2, 3.7, 2.7, 4.3, 3.9, 3.4, 4.8, 4.2, 3.1, 4.0, 3.5, 3.8]; // 故障率（%）
+      
+      // 计算故障数的最大值，用于设置Y轴最大值
+      const maxFaultCount = Math.max(...faultCounts);
+
+      const option = {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: {
+            type: 'cross',
+            crossStyle: {
+              color: '#999'
+            }
+          },
+          formatter: function(params) {
+            let result = params[0].name + '<br/>';
+            params.forEach(function(item) {
+              if (item.seriesName === '故障数') {
+                result += item.marker + item.seriesName + ': ' + item.value + ' 次<br/>';
+              } else if (item.seriesName === '故障率') {
+                result += item.marker + item.seriesName + ': ' + item.value + '%<br/>';
+              }
+            });
+            return result;
+          },
+          textStyle: {
+            color: '#cad5e2'
+          },
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          borderColor: '#418bd0',
+          borderWidth: 1
+        },
+        legend: {
+          data: ['故障数', '故障率'],
+          top: 10,
+          textStyle: {
+            color: '#cad5e2',
+            fontSize: 14
+          },
+          itemGap: 20
+        },
+        grid: {
+          left: '3%',
+          right: '4%',
+          bottom: '3%',
+          top: '15%',
+          containLabel: true
+        },
+        xAxis: [
+          {
+            type: 'category',
+            data: months,
+            axisPointer: {
+              type: 'shadow'
+            },
+            axisLabel: {
+              color: '#cad5e2',
+              fontSize: 12
+            },
+            axisLine: {
+              lineStyle: {
+                color: '#68778e'
+              }
+            }
+          }
+        ],
+        yAxis: [
+          {
+            type: 'value',
+            name: '故障数',
+            position: 'left',
+            max: maxFaultCount + 30,
+            axisLabel: {
+              formatter: '{value}',
+              color: '#cad5e2',
+              fontSize: 12
+            },
+            nameTextStyle: {
+              color: '#cad5e2',
+              fontSize: 12
+            },
+            axisLine: {
+              lineStyle: {
+                color: '#68778e'
+              }
+            },
+            splitLine: {
+              lineStyle: {
+                color: '#2a2f3a',
+                type: 'dashed'
+              }
+            }
+          },
+          {
+            type: 'value',
+            name: '故障率（%）',
+            position: 'right',
+            axisLabel: {
+              formatter: '{value}%',
+              color: '#cad5e2',
+              fontSize: 12
+            },
+            nameTextStyle: {
+              color: '#cad5e2',
+              fontSize: 12
+            },
+            axisLine: {
+              lineStyle: {
+                color: '#68778e'
+              }
+            },
+            splitLine: {
+              show: false
+            }
+          }
+        ],
+        series: [
+          {
+            name: '故障数',
+            type: 'bar',
+            data: faultCounts,
+            itemStyle: {
+              color: '#418bd0'
+            },
+            barWidth: '40%',
+            label: {
+              show: true,
+              position: 'top',
+              color: '#cad5e2',
+              fontSize: 11
+            }
+          },
+          {
+            name: '故障率',
+            type: 'line',
+            yAxisIndex: 1,
+            data: faultRates,
+            itemStyle: {
+              color: '#e36161'
+            },
+            lineStyle: {
+              color: '#e36161',
+              width: 3
+            },
+            symbol: 'circle',
+            symbolSize: 8,
+            label: {
+              show: true,
+              position: 'top',
+              formatter: '{c}%',
+              color: '#e36161',
+              fontSize: 11
+            },
+            smooth: true
+          }
+        ]
+      };
+
+      try {
+        chartInstance.setOption(option);
+      } catch (error) {
+        console.error('设置图表选项时出错:', error);
+      }
+    }
+
+    window.addEventListener('resize', function () {
+      if (chartInstance) {
+        chartInstance.resize();
+      }
+    });
+
+    window.addEventListener('load', function() {
+      if (!chartInstance && typeof echarts !== 'undefined') {
+        setTimeout(initFaultRateChart, 100);
+      }
+    });
+  </script>
+</body>
+</html>
