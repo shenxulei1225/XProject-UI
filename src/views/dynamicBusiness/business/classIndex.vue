@@ -1528,12 +1528,10 @@ onMounted(async () => {
   // 如果需要显示分类树，先加载模型列表，再加载分类树
   if (showCategoryTree.value) {
     await loadModelList() // 先加载模型列表
-    loadPromises.push(loadCategoryTree()) // 再加载分类树（会合并模型）
+    await loadCategoryTree() // 再加载分类树（会合并模型）
   } else {
-    loadPromises.push(loadModelList())
+    await loadModelList()
   }
-  
-  await Promise.all(loadPromises)
 
   // 首次进入页面默认拉取实体列表（不传 modelId 也能加载）
   await loadEntityList()
@@ -1667,14 +1665,20 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
       return
     }
     
-    // 构建完整的更新数据，只修改 categoryId
+    // 保存旧分类ID，用于移动操作
+    const oldCategoryId = modelDetail.categoryId
+    
+    // 构建完整的更新数据
+    // 如果有旧分类ID，则传递 oldCategoryId 实现移动操作（删除旧关联，添加新关联）
+    // 如果没有旧分类ID，则只传递 categoryId 实现新增关联操作
     const updateData = {
       id: bindingModelId,
       name: modelDetail.name || '',
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      categoryId: targetCategoryId
+      categoryId: targetCategoryId,
+      oldCategoryId: oldCategoryId || null  // 传递旧分类ID，用于移动操作
     }
     
     // 调用接口更新模型的分类绑定
@@ -1702,17 +1706,24 @@ const handleCategoryTreeDrop = async (event: DragEvent, nodeData: any) => {
   }
 }
 
-// 解除模型与分类的绑定
+// 解除模型与当前分类的绑定（单个解绑）
 const handleUnbindModel = async (modelData: any) => {
   if (!modelData || !modelData.originalModelId) {
     ElMessage.warning('模型数据无效')
     return
   }
   
+  // 获取当前分类ID（从树节点数据中获取）
+  const currentCategoryId = modelData.categoryId
+  if (!currentCategoryId) {
+    ElMessage.warning('无法获取当前分类信息')
+    return
+  }
+  
   try {
     // 确认解除绑定
     await ElMessageBox.confirm(
-      `确定要解除模型"${modelData.name}"与分类的绑定吗？`,
+      `确定要解除模型"${modelData.name}"与当前分类的绑定吗？`,
       '提示',
       {
         confirmButtonText: '确定',
@@ -1725,20 +1736,14 @@ const handleUnbindModel = async (modelData: any) => {
     const modelDetailRes = await BusinessModelApi.getBusinessModel(modelData.originalModelId)
     const modelDetail = modelDetailRes?.data || modelDetailRes || {}
     
-    // 检查模型是否已经绑定分类
-    if (!modelDetail.categoryId) {
-      ElMessage.info('该模型未绑定分类')
-      return
-    }
-    
-    // 构建更新数据，将 categoryId 设置为 null 来解除绑定
+    // 单个解绑：只传 oldCategoryId，不传 categoryId
     const updateData = {
       id: modelData.originalModelId,
       name: modelDetail.name || modelData.name || '',
       businessTypeCode: modelDetail.businessTypeCode || currentBusinessType.value,
       description: modelDetail.description || '',
       status: modelDetail.status !== undefined ? modelDetail.status : 1,
-      categoryId: null // 设置为 null 解除绑定
+      oldCategoryId: currentCategoryId  // 单个解绑
     }
     
     // 调用接口解除绑定
@@ -1754,7 +1759,7 @@ const handleUnbindModel = async (modelData: any) => {
       selectedModelId.value = null
     }
     
-    // 刷新实体列表（根据当前选中状态刷新）
+    // 刷新实体列表
     await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   } catch (error: any) {
     if (error !== 'cancel') {
