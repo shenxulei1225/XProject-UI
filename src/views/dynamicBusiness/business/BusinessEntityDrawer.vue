@@ -32,7 +32,6 @@
               readonly
               class="category-tree-input"
               :clearable="true"
-              :disabled="categoryTree.length === 0"
               @clear="handleClearCategory"
             >
               <template #suffix>
@@ -571,7 +570,7 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     // 调用 API 获取目标业务类型下的实体列表
     const params: any = {
       businessTypeCode: targetBusinessType,
-      status: 1 // 只获取启用状态的实体
+      status: '1' // 只获取启用状态的实体
     }
     
     // 如果指定了目标 Model，添加过滤条件

@@ -352,6 +352,7 @@ import * as MenuApi from '@/api/system/menu'
 import * as DynamicTableApi from '@/api/system/dynamicTable'
 import { TemplateModelApi, type BusinessTypeCreateReqVO } from '@/api/template'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
+import { ElLoading } from 'element-plus'
 
 const { wsCache } = useCache()
 const message = useMessage()
@@ -472,7 +473,14 @@ const handleNext = async () => {
   }
 
   submitLoading.value = true
+  let loadingInstance: ReturnType<typeof ElLoading.service> | null = null
   try {
+    loadingInstance = ElLoading.service({
+      lock: true,
+      text: '正在创建业务，请稍候...',
+      background: 'rgba(0, 0, 0, 0.35)'
+    })
+
     // 1. 创建业务类型
     // 先获取业务类型列表以计算排序值
     let maxSort = 0
@@ -519,7 +527,7 @@ const handleNext = async () => {
     // 创建业务类型，如果失败则停止执行
     try {
       await TemplateModelApi.createBusinessType(businessTypeData)
-      message.success('业务类型创建成功')
+      loadingInstance?.setText('正在创建菜单...')
     } catch (error: any) {
       console.error('业务类型创建失败:', error)
       message.error(error?.msg || error?.message || '业务类型创建失败，请重试')
@@ -614,7 +622,7 @@ const handleNext = async () => {
         type: SystemMenuTypeEnum.MENU,
         visible: true
       } as unknown as MenuApi.MenuVO)
-      message.success('菜单创建成功')
+      loadingInstance?.setText('正在创建业务配置...')
     } catch (error: any) {
       console.error('菜单创建失败:', error)
       message.error(error?.msg || error?.message || '菜单创建失败，请重试')
@@ -632,22 +640,23 @@ const handleNext = async () => {
       
       await DynamicTableApi.createBusinessTypeConfig({
         businessTypeCode: dictValue,
-        name: formData.businessName.trim(),
+        name: formData.businessName.trim(), 
         storageType: 'DEDICATED_DYNAMIC',
         dedicatedTableName: tableName,
         description: formData.businessName.trim() + ' - 动态业务',
         status: 1,
         showCategoryTree: showCategoryTree ? 1 : 0 // 添加配置项：1-显示分类树，0-不显示
       })
-      message.success('业务类型配置创建成功')
+      loadingInstance?.setText('正在刷新菜单...')
     } catch (error: any) {
       console.error('创建业务类型配置失败:', error)
       message.warning('业务类型配置创建失败: ' + (error?.msg || error?.message || '未知错误'))
       // 不阻止后续流程，继续执行
+      loadingInstance?.setText('正在刷新菜单...')
     }
 
     // 4. 刷新菜单并跳转
-    message.success('菜单创建成功，正在刷新菜单...')
+    loadingInstance?.setText('正在刷新菜单...')
     
     // 删除菜单缓存
     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
@@ -687,6 +696,7 @@ const handleNext = async () => {
     console.log('准备跳转到:', fullPath, '参数:', queryParams)
     
     // 跳转到新创建的菜单
+    loadingInstance?.setText('正在跳转...')
     message.success('业务创建成功，正在跳转...')
     
     // 先尝试跳转，如果失败则刷新页面
@@ -732,6 +742,7 @@ const handleNext = async () => {
     console.error('创建业务失败:', error)
     message.error(error?.msg || '创建业务失败，请重试')
   } finally {
+    loadingInstance?.close()
     submitLoading.value = false
   }
 }
@@ -762,12 +773,12 @@ const emit = defineEmits<{
   .title {
     font-size: 20px;
     font-weight: 600;
-    margin-bottom: 30px;
+    margin-bottom: 15px;
     color: #333;
   }
 
   .form-item {
-    margin-bottom: 30px;
+    margin-bottom: 15px;
 
     .label {
       display: inline-block;
@@ -785,7 +796,7 @@ const emit = defineEmits<{
     .question-label {
       font-size: 14px;
       color: #333;
-      margin-bottom: 20px;
+      margin-bottom: 10px;
     }
 
     .radio-options {
@@ -1113,7 +1124,7 @@ const emit = defineEmits<{
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    margin-top: 40px;
+    margin-top: 20px;
     padding-top: 20px;
     border-top: 1px solid #e0e0e0;
   }

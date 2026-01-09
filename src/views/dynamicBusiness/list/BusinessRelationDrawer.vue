@@ -224,15 +224,16 @@ const handleAddRelation = () => {
 /** 目标业务类型变化 */
 const handleTargetChange = (targetCode: string) => {
   // 根据目标业务类型编码获取目标业务类型名称
-  const target = availableTargets.value.find(t => t.businessTypeCode === targetCode)
-  if (target && !addFormData.relationName) {
-    // 自动生成关联名称
-    addFormData.relationName = `关联${target.businessTypeName}`
-  }
-  if (target && !addFormData.defaultFieldName) {
-    // 自动生成默认字段名称
-    addFormData.defaultFieldName = `所属${target.businessTypeName}`
-  }
+  // const target = availableTargets.value.find(t => t.businessTypeCode === targetCode)
+
+  // if (target && !addFormData.relationName) {
+  //   // 自动生成关联名称
+  //   addFormData.relationName = `关联${target.businessTypeName}`
+  // }
+  // if (target && !addFormData.defaultFieldName) {
+  //   // 自动生成默认字段名称
+  //   addFormData.defaultFieldName = `关联${target.businessTypeName}`
+  // }
 }
 
 /** 提交添加关联 */
