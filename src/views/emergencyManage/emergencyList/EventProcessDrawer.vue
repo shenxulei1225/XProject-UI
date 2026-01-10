@@ -75,6 +75,27 @@
           >
             确认事件
           </el-button>
+          <el-button
+            v-if="canStartResponse"
+            type="success"
+            @click="openStartResponseDialog"
+          >
+            启动响应
+          </el-button>
+          <el-button
+            v-if="canUpgradeResponse"
+            type="warning"
+            @click="openUpgradeResponseDialog"
+          >
+            升级响应
+          </el-button>
+          <el-button
+            v-if="canCancelResponse"
+            type="danger"
+            @click="openCancelResponseDialog"
+          >
+            取消响应
+          </el-button>
           <el-button type="primary" @click="detailActiveTab = 'supplement'">
             追加上报
           </el-button>
@@ -171,30 +192,60 @@
 
       <!-- 事件研判 -->
       <el-tab-pane label="研判" name="judge">
+        <el-alert
+          v-if="!canJudgeEvent"
+          type="primary"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 20px"
+        >
+          <template #title>
+            <span>请先确认事件后才能发起研判</span>
+          </template>
+        </el-alert>
         <el-form
+          v-else
           ref="judgeFormRef"
           :model="judgeForm"
           :rules="judgeRules"
           label-width="110px"
         >
           <el-form-item label="建议响应级别" prop="responseLevel">
-            <el-input
+            <el-select
               v-model="judgeForm.responseLevel"
-              placeholder="请输入建议的响应级别（如 I、II、III 等）"
-            />
+              placeholder="请选择建议的响应级别"
+              style="width: 100%"
+              clearable
+            >
+              <el-option
+                v-for="dict in responseLevelOptions"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
           </el-form-item>
-          <el-form-item label="建议预案" prop="recommendedPlanLevel">
-            <el-input
+          <el-form-item label="建议预案级别" prop="recommendedPlanLevel">
+            <el-select
               v-model="judgeForm.recommendedPlanLevel"
-              placeholder="请输入建议启动的预案"
-            />
+              placeholder="请选择建议的预案级别（选填）"
+              style="width: 100%"
+              clearable
+            >
+              <el-option
+                v-for="dict in responseLevelOptions"
+                :key="dict.value"
+                :label="dict.label"
+                :value="dict.value"
+              />
+            </el-select>
           </el-form-item>
-          <el-form-item label="研判意见" prop="comment">
+          <el-form-item label="研判意见">
             <el-input
               v-model="judgeForm.comment"
               type="textarea"
               :rows="4"
-              placeholder="请输入本次研判的意见"
+              placeholder="请输入本次研判的意见（选填）"
             />
           </el-form-item>
           <el-form-item>
@@ -202,12 +253,63 @@
             <el-button type="primary" @click="submitJudge">确 定</el-button>
           </el-form-item>
         </el-form>
+
+        <!-- 研判记录 -->
+        <el-divider content-position="left">研判记录</el-divider>
+        <div v-loading="assessRecordsLoading" class="assess-records">
+          <el-empty
+            v-if="!assessRecordsLoading && assessRecords.length === 0"
+            description="暂无研判记录"
+            :image-size="100"
+          />
+          <div v-else class="assess-records-list">
+            <el-timeline>
+              <el-timeline-item
+                v-for="(record, index) in assessRecords"
+                :key="index"
+                :timestamp="formatDate(new Date(record.createTime || record.createdAt || ''))"
+                placement="top"
+                type="success"
+                size="large"
+              >
+                <el-card shadow="hover" class="assess-record-card">
+                  <div class="assess-record-header">
+                    <div class="assess-record-info">
+                      <span class="assess-record-label">建议响应级别：</span>
+                      <el-tag type="success" size="small">
+                        {{ record.responseLevel || '-' }}{{ record.responseLevel ? '级' : '' }}
+                      </el-tag>
+                    </div>
+                    <div v-if="record.recommendedPlanLevel" class="assess-record-info">
+                      <span class="assess-record-label">建议预案级别：</span>
+                      <el-tag type="info" size="small">
+                        {{ record.recommendedPlanLevel }}级
+                      </el-tag>
+                    </div>
+                  </div>
+                  <div v-if="record.comment" class="assess-record-comment">
+                    <div class="assess-record-label">研判意见：</div>
+                    <div class="assess-record-content">{{ record.comment }}</div>
+                  </div>
+                  <div v-if="record.creatorName || record.creator" class="assess-record-footer">
+                    <Icon icon="ep:user" class="mr-5px" />
+                    <span>{{ record.creatorName || record.creator || '-' }}</span>
+                  </div>
+                </el-card>
+              </el-timeline-item>
+            </el-timeline>
+          </div>
+        </div>
       </el-tab-pane>
 
       <!-- 时间轴 -->
       <el-tab-pane label="时间轴" name="timeline">
-        <EventTimeline v-if="props.event?.id" :event-id="props.event.id" :loading="timelineLoading" />
-        <el-empty v-else description="暂无事件数据" />
+        <EventTimeline 
+          v-if="detailActiveTab === 'timeline' && props.event?.id" 
+          :event-id="props.event.id" 
+          :loading="timelineLoading" 
+        />
+        <el-empty v-else-if="!props.event?.id" description="暂无事件数据" />
       </el-tab-pane>
     </el-tabs>
 
@@ -245,16 +347,177 @@
         <el-button type="primary" @click="submitConfirm">确 定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 启动响应对话框 -->
+    <el-dialog
+      v-model="startResponseDialogVisible"
+      title="启动应急响应"
+      width="600px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="startResponseFormRef"
+        :model="startResponseForm"
+        :rules="startResponseRules"
+        label-width="120px"
+      >
+        <el-form-item label="选择预案" prop="planId">
+          <el-select
+            v-model="startResponseForm.planId"
+            placeholder="请选择预案"
+            style="width: 100%"
+            filterable
+            clearable
+            :loading="planOptionsLoading"
+            @change="handlePlanChange"
+          >
+            <el-option
+              v-for="plan in planOptions"
+              :key="plan.id"
+              :label="plan.planName"
+              :value="plan.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="响应级别" prop="responseLevel">
+          <el-select
+            v-model="startResponseForm.responseLevel"
+            placeholder="请先选择预案"
+            style="width: 100%"
+            clearable
+            :disabled="!startResponseForm.planId"
+            :loading="planDetailLoading"
+          >
+            <el-option
+              v-for="level in availableResponseLevels"
+              :key="level.value"
+              :label="level.label"
+              :value="level.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="启动原因">
+          <el-input
+            v-model="startResponseForm.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入启动原因（选填）"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="startResponseDialogVisible = false">取 消</el-button>
+        <el-button type="primary" @click="submitStartResponse" :loading="startResponseLoading">确 定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 升级响应对话框 -->
+    <el-dialog
+      v-model="upgradeResponseDialogVisible"
+      title="升级应急响应"
+      width="600px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="upgradeResponseFormRef"
+        :model="upgradeResponseForm"
+        :rules="upgradeResponseRules"
+        label-width="120px"
+      >
+        <el-form-item label="当前响应级别">
+          <el-tag type="info">{{ currentResponseInfo?.responseLevel || '-' }}</el-tag>
+        </el-form-item>
+        <el-form-item label="新的响应级别" prop="newResponseLevel">
+          <el-select
+            v-model="upgradeResponseForm.newResponseLevel"
+            placeholder="请选择新的响应级别"
+            style="width: 100%"
+            clearable
+          >
+            <el-option
+              v-for="dict in responseLevelOptions"
+              :key="dict.value"
+              :label="dict.label"
+              :value="dict.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="新预案（可选）" prop="newPlanId">
+          <el-select
+            v-model="upgradeResponseForm.newPlanId"
+            placeholder="请选择新预案（可选）"
+            style="width: 100%"
+            filterable
+            clearable
+            :loading="planOptionsLoading"
+          >
+            <el-option
+              v-for="plan in planOptions"
+              :key="plan.id"
+              :label="plan.planName"
+              :value="plan.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="升级原因">
+          <el-input
+            v-model="upgradeResponseForm.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入升级原因（选填）"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="upgradeResponseDialogVisible = false">取 消</el-button>
+        <el-button type="primary" @click="submitUpgradeResponse" :loading="upgradeResponseLoading">确 定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 取消响应对话框 -->
+    <el-dialog
+      v-model="cancelResponseDialogVisible"
+      title="取消应急响应"
+      width="500px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="cancelResponseFormRef"
+        :model="cancelResponseForm"
+        :rules="cancelResponseRules"
+        label-width="100px"
+      >
+        <el-form-item label="响应编号">
+          <el-tag type="info">{{ currentResponseInfo?.responseNo || '-' }}</el-tag>
+        </el-form-item>
+        <el-form-item label="取消原因" prop="reason">
+          <el-input
+            v-model="cancelResponseForm.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入取消原因"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="cancelResponseDialogVisible = false">取 消</el-button>
+        <el-button type="danger" @click="submitCancelResponse" :loading="cancelResponseLoading">确 定</el-button>
+      </template>
+    </el-dialog>
   </el-drawer>
 </template>
 
 <script lang="ts" setup>
+import { nextTick } from 'vue'
 import { formatDate } from '@/utils/formatTime'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import { UploadFile } from '@/components/UploadFile'
 import * as EventApi from '@/api/emergency/event'
+import * as ResponseApi from '@/api/emergency/responses'
+import * as PlanApi from '@/api/emergency/plan'
 import EventTimeline from '../components/EventTimeline.vue'
+import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
 
 defineOptions({ name: 'EventProcessDrawer' })
 
@@ -279,12 +542,21 @@ interface EventBase {
   impactSummary?: string
   reportedBy?: string
   commandOrg?: string
+  response?: {
+    id?: number
+    responseNo?: string
+    responseLevel?: string
+    planId?: number
+    status?: string
+  }
 }
 
 const props = defineProps<{
   modelValue: boolean
   event: EventBase | null
   defaultTab?: TabName
+  autoOpenConfirm?: boolean
+  autoOpenStartResponse?: boolean
   getEventTypeName: (eventTypeId: string | number | undefined) => string
   getEventLevelLabel: (eventLevel: string | undefined) => string
 }>()
@@ -311,6 +583,37 @@ const timelineLoading = ref(false)
 const canConfirmEvent = computed(() => {
   const status = currentEventDetail.value?.status
   return status === 'pending' || status === undefined
+})
+
+// 是否可以研判（只有确认后（状态不是pending）才能研判）
+const canJudgeEvent = computed(() => {
+  const status = currentEventDetail.value?.status
+  return status && status !== 'pending' && status !== undefined
+})
+
+// 是否可以启动响应（事件已确认且未启动响应）
+const canStartResponse = computed(() => {
+  const status = currentEventDetail.value?.status
+  const hasResponse = currentEventDetail.value?.response
+  // 只有确认后（状态不是pending）且没有响应时才能启动
+  return status && status !== 'pending' && !hasResponse
+})
+
+// 是否可以升级响应（已有响应且状态为执行中）
+const canUpgradeResponse = computed(() => {
+  const response = currentEventDetail.value?.response
+  return response && response.status === 'executing'
+})
+
+// 是否可以取消响应（已有响应且状态为执行中）
+const canCancelResponse = computed(() => {
+  const response = currentEventDetail.value?.response
+  return response && response.status === 'executing'
+})
+
+// 当前响应信息
+const currentResponseInfo = computed(() => {
+  return currentEventDetail.value?.response || null
 })
 
 watch(
@@ -349,12 +652,37 @@ watch(
       if (props.event?.id) {
         supplementForm.eventId = props.event.id
         judgeForm.eventId = props.event.id
-        loadDetail()
+        loadDetail().then(() => {
+          // 如果设置了自动打开确认对话框，则在详情加载完成后自动打开
+          if (props.autoOpenConfirm && canConfirmEvent.value) {
+            // 使用 nextTick 确保抽屉完全打开后再显示对话框
+            nextTick(() => {
+              openConfirmDialog()
+            })
+          }
+          // 如果设置了自动打开启动响应对话框，则在详情加载完成后自动打开
+          if (props.autoOpenStartResponse && canStartResponse.value) {
+            // 使用 nextTick 确保抽屉完全打开后再显示对话框
+            nextTick(() => {
+              openStartResponseDialog()
+            })
+          }
+        })
+        console.log('props.event', props.event)
+        // 打开抽屉时加载预案列表数据
+        loadPlanOptions(props.event?.eventType)
+        // 如果默认tab是研判，加载研判记录
+        if (detailActiveTab.value === 'judge') {
+          loadAssessRecords()
+        }
       }
     } else {
       resetSupplementForm()
       resetJudgeForm()
       currentEventDetail.value = null
+      confirmDialogVisible.value = false
+      assessRecords.value = []
+      planOptions.value = []
     }
   }
 )
@@ -366,6 +694,16 @@ watch(
       supplementForm.eventId = props.event.id
       judgeForm.eventId = props.event.id
       loadDetail()
+    }
+  }
+)
+
+// 监听研判tab的切换，加载研判记录
+watch(
+  () => detailActiveTab.value,
+  (val) => {
+    if (val === 'judge' && props.event?.id) {
+      loadAssessRecords()
     }
   }
 )
@@ -427,9 +765,54 @@ const judgeForm = reactive<{
   comment: ''
 })
 
+// 响应级别选项（I/II/III/IV/V）- 根据后端接口要求，使用罗马数字
+const responseLevelOptions = computed(() => {
+  const dictOptions = getStrDictOptions(DICT_TYPE.ROMAN_NUMBER)
+  // ROMAN_NUMBER 字典返回的可能是数字值（1,2,3,4,5），需要转换为罗马数字（I,II,III,IV,V）
+  const romanMap: Record<string, { value: string; label: string }> = {
+    '1': { value: 'I', label: 'I级' },
+    '2': { value: 'II', label: 'II级' },
+    '3': { value: 'III', label: 'III级' },
+    '4': { value: 'IV', label: 'IV级' },
+    '5': { value: 'V', label: 'V级' },
+    'I': { value: 'I', label: 'I级' },
+    'II': { value: 'II', label: 'II级' },
+    'III': { value: 'III', label: 'III级' },
+    'IV': { value: 'IV', label: 'IV级' },
+    'V': { value: 'V', label: 'V级' }
+  }
+  
+  // 如果字典已经有值，尝试映射；否则直接使用罗马数字数组
+  if (dictOptions && dictOptions.length > 0) {
+    return dictOptions
+      .map(item => {
+        const numValue = String(item.value)
+        // 如果映射表中有对应的罗马数字，使用映射值
+        if (romanMap[numValue]) {
+          return romanMap[numValue]
+        }
+        // 如果已经是罗马数字（I-V），直接使用
+        if (['I', 'II', 'III', 'IV', 'V'].includes(numValue)) {
+          return { value: numValue, label: item.label || `${numValue}级` }
+        }
+        return null
+      })
+      .filter((item): item is { value: string; label: string } => item !== null)
+  }
+  
+  // 如果没有字典数据，直接返回罗马数字数组
+  return [
+    { value: 'I', label: 'I级' },
+    { value: 'II', label: 'II级' },
+    { value: 'III', label: 'III级' },
+    { value: 'IV', label: 'IV级' },
+    { value: 'V', label: 'V级' }
+  ]
+})
+
 const judgeRules = reactive<FormRules>({
-  responseLevel: [{ required: true, message: '建议响应级别不能为空', trigger: 'blur' }],
-  comment: [{ required: true, message: '研判意见不能为空', trigger: 'blur' }]
+  responseLevel: [{ required: true, message: '请选择建议响应级别', trigger: 'change' }]
+  // comment 和 recommendedPlanLevel 根据后端 EventAssessReqVO 均为可选字段
 })
 
 const resetJudgeForm = () => {
@@ -438,6 +821,46 @@ const resetJudgeForm = () => {
   judgeForm.recommendedPlanLevel = ''
   judgeForm.comment = ''
   judgeFormRef.value?.clearValidate()
+}
+
+/** 研判记录相关 */
+const assessRecords = ref<any[]>([])
+const assessRecordsLoading = ref(false)
+
+// 加载研判记录
+const loadAssessRecords = async () => {
+  if (!props.event?.id) {
+    assessRecords.value = []
+    return
+  }
+  
+  assessRecordsLoading.value = true
+  try {
+    const data: any = await EventApi.getEventAssessments(props.event.id, {})
+    // 兼容不同的数据结构
+    if (Array.isArray(data)) {
+      assessRecords.value = data
+    } else if (data?.list) {
+      assessRecords.value = data.list
+    } else if (data?.records) {
+      assessRecords.value = data.records
+    } else if (data?.data) {
+      assessRecords.value = Array.isArray(data.data) ? data.data : []
+    } else {
+      assessRecords.value = []
+    }
+    // 按时间倒序排列（最新的在前）
+    assessRecords.value.sort((a, b) => {
+      const timeA = new Date(a.createTime || a.createdAt || 0).getTime()
+      const timeB = new Date(b.createTime || b.createdAt || 0).getTime()
+      return timeB - timeA
+    })
+  } catch (error) {
+    console.error('加载研判记录失败:', error)
+    assessRecords.value = []
+  } finally {
+    assessRecordsLoading.value = false
+  }
 }
 
 const submitSupplement = async () => {
@@ -496,14 +919,26 @@ const submitJudge = async () => {
   }
 
   try {
-    await EventApi.assessEventById(judgeForm.eventId, {
-      responseLevel: judgeForm.responseLevel,
-      recommendedPlanLevel: judgeForm.recommendedPlanLevel,
-      comment: judgeForm.comment
-    })
+    const payload: {
+      responseLevel: string
+      recommendedPlanLevel?: string
+      comment?: string
+    } = {
+      responseLevel: judgeForm.responseLevel
+    }
+    // recommendedPlanLevel 和 comment 为可选字段，只有当有值时才传递（与后端 EventAssessReqVO 一致）
+    if (judgeForm.recommendedPlanLevel && judgeForm.recommendedPlanLevel.trim()) {
+      payload.recommendedPlanLevel = judgeForm.recommendedPlanLevel.trim()
+    }
+    if (judgeForm.comment && judgeForm.comment.trim()) {
+      payload.comment = judgeForm.comment.trim()
+    }
+    await EventApi.assessEventById(judgeForm.eventId, payload)
     ElMessage.success('研判提交成功')
     visible.value = false
     resetJudgeForm()
+    // 重新加载研判记录
+    await loadAssessRecords()
     emit('success')
   } catch (error) {
     ElMessage.error('研判提交失败，请稍后重试')
@@ -578,19 +1013,12 @@ const submitConfirm = async () => {
   }
 }
 
-/** 获取事件状态标签 */
+/** 获取事件状态标签 - 使用字典 */
 const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) return '待响应'
-  const map: Record<string, string> = {
-    pending: '待响应',
-    warning: '预警',
-    responding: '响应中',
-    processing: '处理中',
-    monitoring: '监控中',
-    closed: '已关闭',
-    cancelled: '已取消'
+  if (!status) {
+    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
   }
-  return map[status] || status
+  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
 }
 
 /** 获取事件状态标签类型 */
@@ -600,12 +1028,326 @@ const getEventStatusTagType = (status: string | undefined): 'success' | 'info' |
     pending: 'info',
     warning: 'warning',
     responding: 'warning',
-    processing: 'primary',
+    processing: 'info',
     monitoring: 'success',
     closed: 'success',
     cancelled: 'danger'
   }
   return map[status] || 'info'
+}
+
+/** 启动响应相关 */
+const startResponseDialogVisible = ref(false)
+const startResponseFormRef = ref<FormInstance>()
+const startResponseLoading = ref(false)
+const startResponseForm = reactive<{
+  eventId: number | null
+  responseLevel: string
+  planId: number | null
+  reason: string
+}>({
+  eventId: null,
+  responseLevel: '',
+  planId: null,
+  reason: ''
+})
+
+const startResponseRules = reactive<FormRules>({
+  responseLevel: [{ required: true, message: '请选择响应级别', trigger: 'change' }],
+  planId: [{ required: true, message: '请选择预案', trigger: 'change' }],
+  reason: [{ required: false, message: '请输入启动原因', trigger: 'blur' }]
+  // reason 根据后端 ResponseStartReqVO 为可选字段
+})
+
+// 筛选后的预案选项（用于显示）
+const planOptions = ref<Array<{ id: number; planName: string; planNo?: string }>>([])
+const planOptionsLoading = ref(false)
+const planDetailLoading = ref(false)
+
+// 可用的响应级别选项（根据选择的预案动态生成）
+const availableResponseLevels = ref<Array<{ value: string; label: string }>>([])
+
+// 罗马数字级别映射
+const romanLevels = ['I', 'II', 'III', 'IV', 'V']
+
+// 将数字级别数组转换为罗马数字选项
+const convertPlanLevelsToResponseOptions = (planLevels: number[] | string[] | null | undefined): Array<{ value: string; label: string }> => {
+  if (!planLevels || !Array.isArray(planLevels) || planLevels.length === 0) {
+    return []
+  }
+  
+  // 对级别进行排序，确保顺序正确
+  const sortedLevels = [...planLevels]
+    .map(level => {
+      // 如果是字符串（罗马数字），转换为数字
+      if (typeof level === 'string') {
+        const index = romanLevels.indexOf(level)
+        return index >= 0 ? index + 1 : null
+      }
+      // 如果是数字，直接使用
+      return Number(level)
+    })
+    .filter((level): level is number => level !== null && !isNaN(level) && level >= 1 && level <= 5)
+    .sort((a, b) => a - b)
+  
+  // 转换为选项格式
+  return sortedLevels.map(level => {
+    const roman = romanLevels[level - 1]
+    return {
+      value: roman,
+      label: `${roman}级`
+    }
+  })
+}
+
+// 处理预案变更
+const handlePlanChange = async (planId: number | null) => {
+  // 清空响应级别选择
+  startResponseForm.responseLevel = ''
+  
+  if (!planId) {
+    availableResponseLevels.value = []
+    return
+  }
+  
+  planDetailLoading.value = true
+  try {
+    const result: any = await PlanApi.getPlanById({ id: planId })
+    
+    // 提取 planLevels
+    let planLevels: number[] | string[] = []
+    if (Array.isArray(result?.planLevels)) {
+      planLevels = result.planLevels
+    } else if (typeof result?.planLevels === 'number') {
+      // 如果是单个数字，转换为数组（兼容旧数据）
+      planLevels = Array.from({ length: result.planLevels }, (_, i) => i + 1)
+    }
+    
+    // 转换为响应级别选项
+    availableResponseLevels.value = convertPlanLevelsToResponseOptions(planLevels)
+    
+    if (availableResponseLevels.value.length === 0) {
+      ElMessage.warning('该预案未配置响应流程，无法选择响应级别')
+    }
+  } catch (error) {
+    console.error('获取预案详情失败:', error)
+    ElMessage.error('获取预案详情失败，请稍后重试')
+    availableResponseLevels.value = []
+  } finally {
+    planDetailLoading.value = false
+  }
+}
+
+// 加载预案选项（分页列表）
+const loadPlanOptions = async (eventType?: string | number) => {
+
+  planOptionsLoading.value = true
+  try {
+    const params: any = {
+      pageNo: 1,
+      pageSize: 100,
+    }
+    
+    const data = await PlanApi.getPlanPage(params)
+    const list = Array.isArray(data) ? data : (data?.list || data?.records || [])
+    
+    if(eventType) {
+      planOptions.value = list.filter((item: any) => item.planType == eventType)
+    } else {
+      planOptions.value = list
+    }
+
+    console.log('planOptions.value', planOptions.value)
+  } catch (error) {
+    console.error('加载预案列表失败:', error)
+    planOptions.value = []
+  } finally {
+    planOptionsLoading.value = false
+  }
+}
+
+
+
+const openStartResponseDialog = () => {
+  if (!props.event?.id) {
+    ElMessage.error('缺少事件ID，无法启动响应')
+    return
+  }
+  startResponseForm.eventId = props.event.id
+  startResponseForm.responseLevel = ''
+  startResponseForm.planId = null
+  startResponseForm.reason = ''
+  availableResponseLevels.value = []
+  startResponseFormRef.value?.clearValidate()
+  startResponseDialogVisible.value = true
+}
+
+const submitStartResponse = async () => {
+  if (!startResponseFormRef.value) return
+  const valid = await startResponseFormRef.value.validate()
+  if (!valid) return
+  if (!startResponseForm.eventId) {
+    ElMessage.error('缺少事件ID，无法启动响应')
+    return
+  }
+
+  startResponseLoading.value = true
+  try {
+    const payload: {
+      eventId: number
+      responseLevel: string
+      planId: number
+      reason?: string
+    } = {
+      eventId: startResponseForm.eventId,
+      responseLevel: startResponseForm.responseLevel,
+      planId: startResponseForm.planId!
+    }
+    // reason 为可选字段，只有当有值时才传递（与后端 ResponseStartReqVO 一致）
+    if (startResponseForm.reason && startResponseForm.reason.trim()) {
+      payload.reason = startResponseForm.reason.trim()
+    }
+    
+    await ResponseApi.startResponse(payload)
+    ElMessage.success('应急响应启动成功')
+    startResponseDialogVisible.value = false
+    // 重新加载详情
+    await loadDetail()
+    emit('success')
+  } catch (error: any) {
+    ElMessage.error(error?.msg || '应急响应启动失败，请稍后重试')
+    console.error(error)
+  } finally {
+    startResponseLoading.value = false
+  }
+}
+
+/** 升级响应相关 */
+const upgradeResponseDialogVisible = ref(false)
+const upgradeResponseFormRef = ref<FormInstance>()
+const upgradeResponseLoading = ref(false)
+const upgradeResponseForm = reactive<{
+  responseNo: string
+  newResponseLevel: string
+  newPlanId: number | null
+  reason: string
+}>({
+  responseNo: '',
+  newResponseLevel: '',
+  newPlanId: null,
+  reason: ''
+})
+
+const upgradeResponseRules = reactive<FormRules>({
+  newResponseLevel: [{ required: true, message: '请选择新的响应级别', trigger: 'change' }]
+  // reason 和 newPlanId 根据后端 ResponseUpgradeReqVO 均为可选字段
+})
+
+const openUpgradeResponseDialog = () => {
+  const response = currentResponseInfo.value
+  if (!response?.responseNo) {
+    ElMessage.error('缺少响应编号，无法升级响应')
+    return
+  }
+  upgradeResponseForm.responseNo = response.responseNo
+  upgradeResponseForm.newResponseLevel = ''
+  upgradeResponseForm.newPlanId = null
+  upgradeResponseForm.reason = ''
+  upgradeResponseFormRef.value?.clearValidate()
+  upgradeResponseDialogVisible.value = true
+}
+
+const submitUpgradeResponse = async () => {
+  if (!upgradeResponseFormRef.value) return
+  const valid = await upgradeResponseFormRef.value.validate()
+  if (!valid) return
+  if (!upgradeResponseForm.responseNo) {
+    ElMessage.error('缺少响应编号，无法升级响应')
+    return
+  }
+
+  upgradeResponseLoading.value = true
+  try {
+    const payload: {
+      newResponseLevel: string
+      newPlanId?: number
+      reason: string
+    } = {
+      newResponseLevel: upgradeResponseForm.newResponseLevel,
+      reason: upgradeResponseForm.reason
+    }
+    // newPlanId 为可选字段，只有当有值时才传递
+    if (upgradeResponseForm.newPlanId) {
+      payload.newPlanId = upgradeResponseForm.newPlanId
+    }
+    
+    await ResponseApi.upgradeResponse(upgradeResponseForm.responseNo, payload)
+    ElMessage.success('响应升级成功')
+    upgradeResponseDialogVisible.value = false
+    // 重新加载详情
+    await loadDetail()
+    emit('success')
+  } catch (error: any) {
+    ElMessage.error(error?.msg || '响应升级失败，请稍后重试')
+    console.error(error)
+  } finally {
+    upgradeResponseLoading.value = false
+  }
+}
+
+/** 取消响应相关 */
+const cancelResponseDialogVisible = ref(false)
+const cancelResponseFormRef = ref<FormInstance>()
+const cancelResponseLoading = ref(false)
+const cancelResponseForm = reactive<{
+  responseNo: string
+  reason: string
+}>({
+  responseNo: '',
+  reason: ''
+})
+
+const cancelResponseRules = reactive<FormRules>({
+  reason: [{ required: true, message: '请输入取消原因', trigger: 'blur' }]
+})
+
+const openCancelResponseDialog = () => {
+  const response = currentResponseInfo.value
+  if (!response?.responseNo) {
+    ElMessage.error('缺少响应编号，无法取消响应')
+    return
+  }
+  cancelResponseForm.responseNo = response.responseNo
+  cancelResponseForm.reason = ''
+  cancelResponseFormRef.value?.clearValidate()
+  cancelResponseDialogVisible.value = true
+}
+
+const submitCancelResponse = async () => {
+  if (!cancelResponseFormRef.value) return
+  const valid = await cancelResponseFormRef.value.validate()
+  if (!valid) return
+  if (!cancelResponseForm.responseNo) {
+    ElMessage.error('缺少响应编号，无法取消响应')
+    return
+  }
+
+  cancelResponseLoading.value = true
+  try {
+    await ResponseApi.cancelResponse(cancelResponseForm.responseNo, {
+      reason: cancelResponseForm.reason
+    })
+    ElMessage.success('响应取消成功')
+    cancelResponseDialogVisible.value = false
+    // 重新加载详情
+    await loadDetail()
+    emit('success')
+  } catch (error: any) {
+    ElMessage.error(error?.msg || '响应取消失败，请稍后重试')
+    console.error(error)
+  } finally {
+    cancelResponseLoading.value = false
+  }
 }
 </script>
 
@@ -614,6 +1356,94 @@ const getEventStatusTagType = (status: string | undefined): 'success' | 'info' |
 .eventProcessDrawer {
   .el-drawer__header {
     margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+  }
+
+  // 研判记录样式
+  .assess-records {
+    margin-top: 20px;
+    min-height: 100px;
+
+    .assess-records-list {
+      :deep(.el-timeline) {
+        padding-left: 0;
+
+        .el-timeline-item {
+          padding-bottom: 20px;
+
+          .el-timeline-item__timestamp {
+            color: #909399;
+            font-size: 12px;
+            margin-bottom: 8px;
+          }
+        }
+      }
+
+      .assess-record-card {
+        margin-bottom: 0;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+
+        .assess-record-header {
+          display: flex;
+          gap: 16px;
+          flex-wrap: wrap;
+          margin-bottom: 12px;
+
+          .assess-record-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+
+            .assess-record-label {
+              font-size: 14px;
+              color: #606266;
+              font-weight: 500;
+            }
+          }
+        }
+
+        .assess-record-comment {
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid #f0f0f0;
+
+          .assess-record-label {
+            font-size: 14px;
+            color: #606266;
+            font-weight: 500;
+            margin-bottom: 8px;
+          }
+
+          .assess-record-content {
+            color: #303133;
+            line-height: 1.6;
+            word-break: break-word;
+            white-space: pre-wrap;
+          }
+        }
+
+        .assess-record-footer {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid #f0f0f0;
+          font-size: 12px;
+          color: #909399;
+
+          .mr-5px {
+            margin-right: 5px;
+          }
+        }
+      }
+    }
+  }
+
+  .empty-detail {
+    text-align: center;
+    color: #909399;
+    padding: 40px 0;
   }
 }
 </style>

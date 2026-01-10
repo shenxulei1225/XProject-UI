@@ -1,5 +1,5 @@
 <template>
-    <div class="tree-step-container">
+    <div class="tree-step-container" @click="handleContainerClick">
         <div class="treeHeader">
             <div class="treeTitle" v-if="treeData.stepStage != 1">
               {{treeData?.stepTitle ?? ''}}
@@ -502,7 +502,8 @@ const addRootStep = async (item) => {
     planId: props.planId,
     parentId: item.id, // 根节点的parentId为0
     stepStage: Number(item?.stepStage),
-    planLevel:props.planLevel,
+    // 优先从父节点继承 planLevel，如果没有则使用 props.planLevel
+    planLevel: item.planLevel || props.planLevel || '',
     level: item.level + 1, // 根节点层级为1
     children: [],
     stepOrder: stepOrder,
@@ -627,6 +628,20 @@ const changeActive = (direction) => {
     
 };
 
+// 处理容器点击事件，点击任何元素都展开树
+const handleContainerClick = (event) => {
+  // 如果点击的是按钮、图标等交互元素，不处理（它们有自己的点击事件）
+  const target = event.target;
+  if (target.tagName === 'IMG' || target.tagName === 'BUTTON' || target.closest('button') || target.closest('.el-dialog') || target.closest('.delete-confirm-overlay')) {
+    return;
+  }
+  
+  // 如果树是折叠状态，则展开
+  if (!props.isActive) {
+    changeActive('right');
+  }
+};
+
 
 // 删除步骤
 const deleteStep = (item) => {
@@ -655,7 +670,8 @@ console.log('item:', item);
         planId: props.planId,
         parentId: item.id,
         stepStage: Number(item?.stepStage),
-        planLevel: props.planLevel,
+        // 优先从父步骤继承 planLevel，如果父步骤没有则使用 props.planLevel
+        planLevel: item.planLevel || props.planLevel || '',
         stepDescription: '',
         level: item.level + 1,
         children: [],
@@ -828,9 +844,18 @@ const saveStep = async () => {
     
     // 构建保存数据，排除commands字段（后端只接受commandIdList）
     const { commands, ...restStepData } = editingStep.value
+    // 确定 planLevel：优先使用编辑数据中的值，如果没有则从父步骤继承，最后使用 props.planLevel
+    let finalPlanLevel = editingStep.value.planLevel
+    if (!finalPlanLevel && parentStep.value) {
+      // 如果是子步骤，尝试从父步骤获取
+      finalPlanLevel = parentStep.value.planLevel
+    }
+    if (!finalPlanLevel) {
+      finalPlanLevel = props.planLevel || ''
+    }
     const stepData = {
       ...restStepData,
-      planLevel: props.planLevel, // 确保包含planLevel
+      planLevel: finalPlanLevel, // 确保包含planLevel
       responsiblePostId: normalizeResponsibleField(editingStep.value.responsiblePostId),
       responsibleDeptId: normalizeResponsibleField(editingStep.value.responsibleDeptId),
       responsibleUserId: normalizeResponsibleField(editingStep.value.responsibleUserId),

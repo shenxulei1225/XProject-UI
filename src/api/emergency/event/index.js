@@ -39,3 +39,7 @@ export const closeEventById = (id, data) => {
 export const getEventStatusHistory = (id, params) => {
   return request.get({ url: `/emergency/events/${id}/status-history`, params })
 }
+// 获取事件研判记录列表
+export const getEventAssessments = (eventId, params) => {
+  return request.get({ url: `/emergency/events/assessments`, params: { eventId, ...params } })
+}

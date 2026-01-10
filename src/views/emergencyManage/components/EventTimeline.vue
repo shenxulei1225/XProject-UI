@@ -1,6 +1,6 @@
 <template>
-  <div class="event-timeline">
-    <el-timeline v-if="timelineList && timelineList.length > 0" v-loading="loading">
+  <div class="event-timeline" v-loading="actualLoading">
+    <el-timeline v-if="timelineList && timelineList.length > 0">
       <el-timeline-item
         v-for="(item, index) in timelineList"
         :key="index"
@@ -28,7 +28,7 @@
         </el-card>
       </el-timeline-item>
     </el-timeline>
-    <el-empty v-else description="暂无时间轴记录" />
+    <el-empty v-else-if="!actualLoading" description="暂无时间轴记录" />
   </div>
 </template>
 
@@ -52,6 +52,9 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   loading: false
 })
+
+// 使用内部 loading 状态，如果外部传入了 loading prop，则使用外部的
+const actualLoading = computed(() => props.loading || loading.value)
 
 const timelineList = ref<TimelineItem[]>([])
 
@@ -155,10 +158,13 @@ const getRecordOperator = (data: Record<string, any>) => {
   return data.operator || data.operatorName || data.creator || data.creatorName || ''
 }
 
+const loading = ref(false)
+
 // 加载时间轴数据
 const loadTimeline = async (pageNo = 1, pageSize = 100) => {
   if (!props.eventId) return
   
+  loading.value = true
   try {
     const res = await getEventTimeline(props.eventId, {
       pageNo,
@@ -167,20 +173,33 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
     
     if (res && res.list) {
       timelineList.value = res.list
+    } else {
+      timelineList.value = []
     }
   } catch (error) {
     console.error('加载时间轴失败:', error)
+    timelineList.value = []
+  } finally {
+    loading.value = false
   }
 }
 
 // 监听 eventId 变化
-watch(() => props.eventId, (newId) => {
-  if (newId) {
+watch(() => props.eventId, (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    // 当 eventId 变化时，重新加载数据
     loadTimeline()
-  } else {
+  } else if (!newId) {
     timelineList.value = []
   }
-}, { immediate: true })
+})
+
+// 组件挂载时，如果 eventId 存在，则加载数据
+onMounted(() => {
+  if (props.eventId) {
+    loadTimeline()
+  }
+})
 
 defineExpose({
   loadTimeline

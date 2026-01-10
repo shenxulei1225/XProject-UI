@@ -17,10 +17,16 @@
       @add="handleAdd"
     >
       <template #eventType="{ row }">
-        {{ getEventTypeName(row.eventType) }}
+        <div style="font-size: 14px; font-weight: bold;color: #999;">{{ row.eventCode }}</div>
+        <div v-if="row.eventType">{{ getEventTypeName(row.eventType) }}</div>
       </template>
       <template #eventLevel="{ row }">
         {{ getEventLevelLabel(row.eventLevel) }}
+      </template>
+      <template #status="{ row }">
+        <el-tag :type="getEventStatusTagType(row.status)">
+          {{ getEventStatusLabel(row.status) }}
+        </el-tag>
       </template>
       <template #occurredAt="{ row }">
         {{ row.occurredAt ? formatDate(new Date(row.occurredAt)) : '' }}
@@ -32,6 +38,24 @@
         {{ row.description || '-' }}
       </template>
       <template #action="{ row }">
+        <el-button
+          v-if="canConfirm(row)"
+          link
+          type="primary"
+          size="small"
+          @click="handleConfirmEvent(row)"
+        >
+          确认事件
+        </el-button>
+        <el-button
+          v-if="canStartResponse(row)"
+          link
+          type="success"
+          size="small"
+          @click="handleStartResponse(row)"
+        >
+          启动响应
+        </el-button>
         <el-button
           link
           type="primary"
@@ -52,6 +76,7 @@
           link
           type="primary"
           size="small"
+          :disabled="!canJudge(row)"
           @click="openDetailDrawer(row, 'judge')"
         >
           研判
@@ -74,9 +99,11 @@
     v-model="detailDrawerVisible"
     :event="currentEvent"
     :default-tab="detailDefaultTab"
+    :auto-open-confirm="autoOpenConfirm"
+    :auto-open-start-response="autoOpenStartResponse"
     :get-event-type-name="getEventTypeName"
     :get-event-level-label="getEventLevelLabel"
-    @success="getList"
+    @success="handleDrawerSuccess"
   />
 </template>
 
@@ -102,6 +129,7 @@ interface EmergencyItem {
   eventCode?: string
   eventType: string | number
   eventLevel: string
+  status?: string
   occurredAt: string
   discoveredAt?: string
   location?: {
@@ -114,6 +142,13 @@ interface EmergencyItem {
   impactSummary?: string
   reportedBy?: string
   commandOrg?: string
+  response?: {
+    id?: number
+    responseNo?: string
+    responseLevel?: string
+    planId?: number
+    status?: string
+  }
 }
 
 const loading = ref(true) // 列表的加载中
@@ -138,19 +173,28 @@ const eventTypeOptions = computed(() => {
   }))
 })
 
-// 应急级别选项（用于表格搜索）
-const eventLevelOptions = computed(() => {
-  return eventLevelOptionsRaw.value.map(item => ({
-    label: item.label,
-    value: item.value
-  }))
-})
+/** 扁平化树形数据 */
+const flattenTreeData = (tree: Array<{ id: number | string; name: string; children?: any[] }>): Array<{ id: number | string; name: string }> => {
+  const result: Array<{ id: number | string; name: string }> = []
+  const flatten = (nodes: any[]) => {
+    nodes.forEach(node => {
+      result.push({ id: node.id, name: node.name })
+      if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+        flatten(node.children)
+      }
+    })
+  }
+  flatten(tree)
+  return result
+}
 
 const getEventLevelOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'plan_type' })
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'emergency_event' })
     // console.log('获取分类树数据成功:', data)
-    eventTypeOptionsRaw.value = data || []
+    const treeData = Array.isArray(data) ? data : (data?.list || data?.records || data?.data || [])
+    // 将树形数据扁平化，以便在列表中查找
+    eventTypeOptionsRaw.value = flattenTreeData(treeData)
    } catch (error) {
     console.error('获取分类树数据失败:', error)
     eventTypeOptionsRaw.value = []
@@ -160,18 +204,19 @@ const getEventLevelOptions = async () => {
 
 // ProTable 列配置
 const columns = computed<ProColumn[]>(() => [
-  {
-    prop: 'eventCode',
-    label: '应急编号',
-    width: 200,
-    // search: true,
-    // searchType: 'input',
-    // placeholder: '请输入应急编号'
-  },
+  // {
+  //   prop: 'eventCode',
+  //   label: '应急编号',
+  //   width: 200,
+  //   // search: true,
+  //   // searchType: 'input',
+  //   // placeholder: '请输入应急编号'
+  // },
   {
     prop: 'eventType',
     label: '应急类型',
-    width: 150,
+
+    width: 200,
     search: true,
     searchType: 'select',
     placeholder: '请选择应急类型',
@@ -187,13 +232,19 @@ const columns = computed<ProColumn[]>(() => [
   //   options: eventLevelOptions.value
   // },
   {
-    prop: 'occurredAt',
-    label: '发生时间',
-    width: 180,
+    prop: 'status',
+    label: '当前状态',
+    width: 120,
     align: 'center'
   },
   {
-    prop: 'location',
+    prop: 'occurredAt',
+    label: '发生时间',
+    width: 160,
+    align: 'center'
+  },
+  {
+    prop: 'locationAddress',
     label: '地址位置',
     minWidth: 200,
     showOverflowTooltip: true
@@ -207,7 +258,7 @@ const columns = computed<ProColumn[]>(() => [
   {
     prop: 'action',
     label: '操作',
-    width: 200,
+    width: 320,
     align: 'center',
     fixed: 'right',
     disableToggle: true
@@ -271,18 +322,48 @@ const handleReset = () => {
 
 /** 获取应急类型名称 */
 const getEventTypeName = (eventTypeId: string | number | undefined): string => {
-  // console.log(eventTypeOptionsRaw.value,eventTypeId)
-  if (!eventTypeId) return '-'
+  if (!eventTypeId && eventTypeId !== 0) return '-'
+  // 转换为字符串和数字两种格式进行匹配，提高匹配成功率
   const option = eventTypeOptionsRaw.value.find(
-    (item) => item.id == eventTypeId 
+    (item) => item.id == eventTypeId || String(item.id) === String(eventTypeId) || Number(item.id) === Number(eventTypeId)
   )
-  return option?.name || eventTypeId || '-'
+  return option?.name || '-'
 }
 
 /** 获取应急级别标签 */
 const getEventLevelLabel = (eventLevel: string | undefined) => {
   if (!eventLevel) return '-'
   return getDictLabel(DICT_TYPE.EVENT_LEVELS, eventLevel) || eventLevel || '-'
+}
+
+/** 获取事件状态标签 - 使用字典 */
+const getEventStatusLabel = (status: string | undefined): string => {
+  if (!status) {
+    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
+  }
+  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
+}
+
+/** 获取事件状态标签类型 */
+const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
+  if (!status) return 'info'
+  // 根据状态值映射标签类型
+  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
+    pending: 'info',
+    warning: 'warning',
+    responding: 'warning',
+    processing: 'info',
+    monitoring: 'success',
+    closed: 'success',
+    cancelled: 'danger'
+  }
+  return map[status] || 'info'
+}
+
+/** 是否可以确认事件（只有待响应状态才能确认） */
+const canConfirm = (row: EmergencyItem) => {
+  const status = row.status
+  return status === 'pending' || status === undefined || status === null
 }
 
 /** 分页变化 */
@@ -321,21 +402,67 @@ const handleAdd = () => {
   eventDrawerRef.value?.open('create')
 }
 
-/** 编辑应急 */
-const handleEdit = (row: EmergencyItem) => {
-  eventDrawerRef.value?.open('update', row.id)
-}
 
 /** 应急详情 / 补充 / 研判 抽屉控制 */
 const detailDrawerVisible = ref(false)
 const currentEvent = ref<EmergencyItem | null>(null)
 const detailDefaultTab = ref<'detail' | 'supplement' | 'judge'>('detail')
+const autoOpenConfirm = ref(false)
+const autoOpenStartResponse = ref(false)
+
+/** 确认事件 - 打开抽屉并自动打开确认对话框 */
+const handleConfirmEvent = (row: EmergencyItem) => {
+  currentEvent.value = row
+  detailDefaultTab.value = 'detail'
+  autoOpenConfirm.value = true
+  detailDrawerVisible.value = true
+}
 
 /** 打开详情 / 补充 / 研判抽屉 */
 const openDetailDrawer = async (row: EmergencyItem, tab: 'detail' | 'supplement' | 'judge' = 'detail') => {
   currentEvent.value = row
   detailDefaultTab.value = tab
+  autoOpenConfirm.value = false
   detailDrawerVisible.value = true
+}
+
+/** 判断是否可以研判 - 只有确认后（状态不是pending）才能研判 */
+const canJudge = (row: EmergencyItem) => {
+  // 只有状态不是 pending 或 undefined 时才能研判（即已确认）
+  return row.status && row.status !== 'pending'
+}
+
+/** 判断是否可以启动响应（事件已确认且未启动响应） */
+const canStartResponse = (row: EmergencyItem) => {
+  const status = row.status
+  const hasResponse = row.response
+  // 只有确认后（状态不是pending）且没有响应时才能启动
+  return status && status !== 'pending' && !hasResponse
+}
+
+/** 启动响应 - 打开抽屉并自动打开启动响应对话框 */
+const handleStartResponse = (row: EmergencyItem) => {
+  currentEvent.value = row
+  detailDefaultTab.value = 'detail'
+  autoOpenStartResponse.value = true
+  detailDrawerVisible.value = true
+}
+
+/** 监听抽屉关闭，重置自动打开对话框的标志 */
+watch(detailDrawerVisible, (val) => {
+  if (!val) {
+    // 抽屉关闭时重置
+    autoOpenConfirm.value = false
+    autoOpenStartResponse.value = false
+  }
+})
+
+/** 抽屉操作成功后的处理 */
+const handleDrawerSuccess = () => {
+  getList()
+  // 成功后重置自动打开对话框的标志
+  autoOpenConfirm.value = false
+  autoOpenStartResponse.value = false
 }
 
 /** 初始化 **/

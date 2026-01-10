@@ -298,7 +298,7 @@
   <!-- 分类管理抽屉 -->
   <CategoryDrawer
     ref="categoryDrawerRef"
-    :fixed-business-type-code="'plan_type'"
+    :fixed-business-type-code="'emergency_event'"
     @success="handleCategoryManageSuccess"
   />
 </template>
@@ -809,6 +809,7 @@ const handleNextStep = async () => {
             stepTitle: `点击添加标题`,
             stepDescription: `点击添加步骤描述`,
             stepStage:2,
+            planLevel: planLevelsArray[i] // 从父步骤的响应级别继承
           }
           createStep(thenObj)
         }

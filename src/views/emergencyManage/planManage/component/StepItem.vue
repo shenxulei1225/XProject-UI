@@ -28,7 +28,9 @@
 
                         </div>
                     </div>
-                    <!-- 水平连接线，仅在特定条件下显示 -->
+                    <!-- 水平连接线，仅在 下一节点不存在时显示 -->
+                     <!-- {{item}} -->
+                     <!-- {{ localData }} -->
                     <div class="hasHorizontalLine" v-if="item.level != 2 && !localData?.[index - 1]">
                     </div>
                     <!-- 垂直连接线，当下一个节点存在时显示 -->
@@ -461,13 +463,29 @@ const convertCommandIdListToCommands = async (item) => {
 }
 
 // 处理步骤数据，包括转换 commandIdList
-const processStepItem = async (item) => {
+const processStepItem = async (item, level = null) => {
     if (!item || typeof item !== 'object') {
         return item
     }
     
+    // 确定当前节点的level：
+    // 1. 优先使用item.level（保留从父组件传入的正确值）
+    // 2. 如果item.level不存在，且传入了level参数，使用传入的level（用于递归计算子节点level）
+    // 3. 如果都没有，且是第一层节点，默认为2
+    let itemLevel
+    if (item.level !== undefined) {
+        itemLevel = item.level // 优先使用原有的level值（从organizeTreeData设置的）
+    } else if (level !== null && level !== undefined) {
+        itemLevel = level // 使用传入的level参数（用于递归计算）
+    } else if (props.isFirstLevel) {
+        itemLevel = 2 // 只有第一层节点才默认设置为2
+    }
+    // 如果还是没有确定level，保持undefined（不应该发生，但为了安全）
+    
     const processedItem = {
         ...item,
+        // 确保level属性被设置（如果确定了值）
+        ...(itemLevel !== undefined && { level: itemLevel }),
         stepDescription: cleanHtmlContent(item.stepDescription)
     }
     
@@ -485,7 +503,19 @@ const processStepItem = async (item) => {
     
     // 递归处理子节点（子节点会在递归渲染时自己处理，这里也可以提前处理以提高性能）
     if (item.children && Array.isArray(item.children) && item.children.length > 0) {
-        const childrenPromises = item.children.map(child => processStepItem(child))
+        // 确定父节点的level，用于计算子节点level（如果子节点没有level的话）
+        const parentLevel = itemLevel !== undefined ? itemLevel : (item.level !== undefined ? item.level : 2)
+        const childrenPromises = item.children.map(child => {
+            // 优先使用子节点自身的level（如果存在），只有在不存在时才根据父节点计算
+            if (child.level !== undefined) {
+                // 子节点已有level，直接使用，不传递level参数让其保持原值
+                return processStepItem(child, null)
+            } else {
+                // 子节点没有level，根据父节点计算
+                const childLevel = parentLevel + 1
+                return processStepItem(child, childLevel)
+            }
+        })
         processedItem.children = await Promise.all(childrenPromises)
     }
     
@@ -497,8 +527,11 @@ const processedData = computed(() => {
     const data = Array.isArray(props.data) ? props.data : []
     // 注意：由于异步操作，这里先返回基本处理的数据
     // 实际的指令转换会在 watch 中异步完成
+    // 对于第一层节点，如果没有level则默认为2；对于子节点，保持原有level值
     return data.map(item => ({
         ...item,
+        // 只有在是第一层且没有level时才设置为2，否则保留原有值
+        level: item.level !== undefined ? item.level : (props.isFirstLevel ? 2 : undefined),
         stepDescription: cleanHtmlContent(item.stepDescription)
     }))
 })
@@ -512,7 +545,13 @@ const processCommandsAsync = async (data) => {
         return []
     }
     
-    const processedPromises = data.map(item => processStepItem(item))
+    // 处理数据：优先使用item自身的level，只有在第一层且没有level时才默认设置为2
+    const processedPromises = data.map(item => {
+        // 如果item已经有level，使用它；否则，只有第一层节点才默认设置为2
+        const itemLevel = item.level !== undefined ? item.level : (props.isFirstLevel ? 2 : undefined)
+        // 传入level参数，让processStepItem处理
+        return processStepItem(item, itemLevel !== undefined ? itemLevel : null)
+    })
     return await Promise.all(processedPromises)
 }
 
@@ -802,14 +841,18 @@ const handleCommandConfirm = async (commands) => {
             &:before{
                 content: '';
                 position: absolute;
+                // width: var(--circle-width);
                 width: 1px;
                 // height: 100%;
                 height: calc(100% + var(--node-content-wrapper-margin-bottom));
-                background:var(--main-color);
-                left: calc(50% - 0.5px);
+                // background:var(--main-color);
+                left: calc(50% - 1px);
+                // left: 0px;
+                border-left: 1px solid var(--main-color);
                 top: 0px;
                 z-index: -1;
                 transform: translate(0, -50%); 
+                transform: translate(50% , -50%); 
             }
         }
     }
