@@ -398,7 +398,6 @@ import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import { treeToString } from '@/utils/tree'
 import download from '@/utils/download'
-import { TemplateModelApi } from '@/api/template'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRoute } from 'vue-router'
@@ -1449,6 +1448,87 @@ const handleCategoryRefresh = async () => {
 }
 
 
+// 递归提取树中的所有实体ID
+const extractEntityIdsFromTree = (nodes: any[]): number[] => {
+  const entityIds: number[] = []
+  
+  const traverse = (nodeList: any[]) => {
+    for (const node of nodeList) {
+      // 如果是实体节点（有id且不是模型节点和分类节点）
+      if (node.id && !node.isModel && !node.isDivider && !node.id.toString().startsWith('model_')) {
+        entityIds.push(node.id)
+      }
+      // 递归处理子节点
+      if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+        traverse(node.children)
+      }
+    }
+  }
+  
+  traverse(nodes)
+  return entityIds
+}
+
+// 批量查询关联实体并过滤出当前业务的实体
+const filterRelatedEntitiesByCurrentBusiness = async (
+  entityIds: number[],
+  sourceBusinessTypeCode: string,
+  targetBusinessTypeCode: string
+): Promise<any[]> => {
+  if (!entityIds || entityIds.length === 0) {
+    return []
+  }
+
+  const allRelatedEntities: any[] = []
+  
+  // 批量查询关联实体
+  try {
+    const promises = entityIds.map(async (entityId) => {
+      try {
+        const relatedResult = await BusinessEntityApi.getRelatedEntities(entityId, { 
+          businessTypeCode: sourceBusinessTypeCode 
+        })
+        
+        // 兼容不同的返回格式
+        const relatedEntities = (Array.isArray(relatedResult) && relatedResult) || 
+          relatedResult?.list || 
+          relatedResult?.records || 
+          relatedResult?.data || 
+          []
+        
+        return relatedEntities
+      } catch (error) {
+        console.error(`获取实体 ${entityId} 的关联实体失败:`, error)
+        return []
+      }
+    })
+    
+    const results = await Promise.all(promises)
+    
+    // 合并所有结果
+    results.forEach(entities => {
+      if (Array.isArray(entities)) {
+        allRelatedEntities.push(...entities)
+      }
+    })
+    
+    // 过滤出当前业务的实体（businessTypeCode 匹配）
+    const currentBusinessEntities = allRelatedEntities.filter(
+      entity => entity.businessTypeCode === targetBusinessTypeCode
+    )
+    
+    // 去重（根据id）
+    const uniqueEntities = Array.from(
+      new Map(currentBusinessEntities.map(entity => [entity.id, entity])).values()
+    )
+    
+    return uniqueEntities
+  } catch (error) {
+    console.error('批量查询关联实体失败:', error)
+    return []
+  }
+}
+
 // 分类节点点击
 const handleCategoryNodeClick = async (data: any, node?: any) => {
   // 分割线节点不响应点击
@@ -1462,19 +1542,90 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
   // 判断是否是实体节点（非当前业务时，实体节点有modelId但没有isModel标记）
   const isEntityNode = !isCurrentBusiness && data.modelId && !data.isModel && !data.id?.toString().startsWith('model_')
   
-  // 如果是实体节点，显示实体详情
+  // 如果是实体节点（其他业务），筛选与它有关联的当前业务下的实体
   if (isEntityNode) {
     selectedModelId.value = null
     selectedCategoryId.value = null
     selectedCategoryName.value = ''
     
-    // 调用关联实体接口
+    // 调用关联实体接口，筛选当前业务的实体
     if (data.id) {
+      entityLoading.value = true
       try {
-        const relatedResult = await BusinessEntityApi.getRelatedEntities(data.id)
-        console.log('关联实体查询结果:', relatedResult)
+        const relatedResult = await BusinessEntityApi.getRelatedEntities(data.id, { 
+          businessTypeCode: activeBusinessTypeCode.value 
+        })
+        
+        // 兼容不同的返回格式
+        const relatedEntities = (Array.isArray(relatedResult) && relatedResult) || 
+          relatedResult?.list || 
+          relatedResult?.records || 
+          relatedResult?.data || 
+          []
+        
+        // 过滤出当前业务的实体
+        const currentBusinessEntities = relatedEntities.filter(
+          (entity: any) => entity.businessTypeCode === String(currentBusinessType.value)
+        )
+        
+        // 将结果转换为树形结构（每个实体作为顶级节点）
+        // 需要获取这些实体的详细信息并构建树形结构
+        if (currentBusinessEntities.length > 0) {
+          // 获取实体ID列表
+          const entityIds = currentBusinessEntities.map((e: any) => e.id)
+          
+          // 通过 getBusinessEntityTree 获取完整的实体树形结构
+          const params: any = {
+            businessTypeCode: currentBusinessType.value
+          }
+          
+          const res = await BusinessEntityApi.getBusinessEntityTree(params)
+          const allEntities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+          
+          // 递归过滤出匹配的实体及其子实体
+          const filterEntitiesByIds = (entities: any[], targetIds: number[]): any[] => {
+            const result: any[] = []
+            for (const entity of entities) {
+              if (targetIds.includes(entity.id)) {
+                // 如果匹配，包含该实体及其所有子实体
+                const filteredChildren = entity.children && entity.children.length > 0
+                  ? filterEntitiesByIds(entity.children, targetIds)
+                  : entity.children || []
+                result.push({
+                  ...entity,
+                  children: filteredChildren.length > 0 ? filteredChildren : undefined
+                })
+              } else if (entity.children && entity.children.length > 0) {
+                // 如果不匹配，检查子节点
+                const filteredChildren = filterEntitiesByIds(entity.children, targetIds)
+                if (filteredChildren.length > 0) {
+                  result.push({
+                    ...entity,
+                    children: filteredChildren
+                  })
+                }
+              }
+            }
+            return result
+          }
+          
+          const filteredTree = filterEntitiesByIds(allEntities, entityIds)
+          
+          // 递归处理树形数据，为每个节点加载模型名称和字段配置
+          const enrichedTree = await enrichEntityTree(filteredTree)
+          entityList.value = enrichedTree
+          
+          message.success(`已筛选出 ${currentBusinessEntities.length} 个关联实体`)
+        } else {
+          entityList.value = []
+          ElMessage.info('未找到与该实体有关联的当前业务实体')
+        }
       } catch (error) {
         console.error('获取关联实体失败:', error)
+        entityList.value = []
+        message.error('获取关联实体失败')
+      } finally {
+        entityLoading.value = false
       }
     }
     
@@ -1485,39 +1636,220 @@ const handleCategoryNodeClick = async (data: any, node?: any) => {
     return
   }
   
-  // 如果是模型节点，选中该模型并加载该模型下的实体
-  if (data.isModel && data.originalModelId) {
+  // 如果是模型节点（其他业务），筛选与该模型下所有实体有关联的当前业务下的实体
+  if (data.isModel && data.originalModelId && !isCurrentBusiness) {
+    selectedModelId.value = null
+    selectedCategoryId.value = null
+    selectedCategoryName.value = ''
+    entityQueryParams.pageNo = 1
+    
+    entityLoading.value = true
+    try {
+      // 1. 先获取该模型下的所有实体
+      const params: any = {
+        businessTypeCode: activeBusinessTypeCode.value,
+        modelId: data.originalModelId
+      }
+      
+      const res = await BusinessEntityApi.getBusinessEntityTree(params)
+      const modelEntities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+      
+      // 2. 提取所有实体ID
+      const entityIds = extractEntityIdsFromTree(modelEntities)
+      
+        if (entityIds.length === 0) {
+          entityList.value = []
+          ElMessage.info('该模型下暂无实体')
+          return
+        }
+      
+      // 3. 批量查询关联实体并过滤出当前业务的实体
+      const relatedEntities = await filterRelatedEntitiesByCurrentBusiness(
+        entityIds,
+        activeBusinessTypeCode.value,
+        String(currentBusinessType.value)
+      )
+      console.log('relatedEntities', relatedEntities)
+      if (relatedEntities.length > 0) {
+        // 4. 获取当前业务的完整实体树，并过滤出关联的实体
+        const currentParams: any = {
+          businessTypeCode: currentBusinessType.value
+        }
+        
+        const currentRes = await BusinessEntityApi.getBusinessEntityTree(currentParams)
+        console.log('currentRes', currentRes)
+        const allCurrentEntities = (Array.isArray(currentRes) && currentRes) || 
+          currentRes?.list || 
+          currentRes?.records || 
+          currentRes?.data || 
+          []
+        
+        // 过滤出匹配的实体
+        const targetIds = relatedEntities.map(e => e.id)
+        const filterEntitiesByIds = (entities: any[], targetIds: number[]): any[] => {
+          const result: any[] = []
+          for (const entity of entities) {
+            if (targetIds.includes(entity.id)) {
+              const filteredChildren = entity.children && entity.children.length > 0
+                ? filterEntitiesByIds(entity.children, targetIds)
+                : entity.children || []
+              result.push({
+                ...entity,
+                children: filteredChildren.length > 0 ? filteredChildren : undefined
+              })
+            } else if (entity.children && entity.children.length > 0) {
+              const filteredChildren = filterEntitiesByIds(entity.children, targetIds)
+              if (filteredChildren.length > 0) {
+                result.push({
+                  ...entity,
+                  children: filteredChildren
+                })
+              }
+            }
+          }
+          return result
+        }
+        
+        const filteredTree = filterEntitiesByIds(allCurrentEntities, targetIds)
+        
+        // 5. 递归处理树形数据，为每个节点加载模型名称和字段配置
+        const enrichedTree = await enrichEntityTree(filteredTree)
+        entityList.value = enrichedTree
+        
+        message.success(`已筛选出 ${relatedEntities.length} 个与该模型关联的当前业务实体`)
+      } else {
+        entityList.value = []
+        ElMessage.info('未找到与该模型下实体有关联的当前业务实体')
+      }
+    } catch (error) {
+      console.error('获取模型关联实体失败:', error)
+      entityList.value = []
+      message.error('获取关联实体失败')
+    } finally {
+      entityLoading.value = false
+    }
+    return
+  }
+  
+  // 如果是模型节点（当前业务），正常加载
+  if (data.isModel && data.originalModelId && isCurrentBusiness) {
     selectedModelId.value = data.originalModelId
     selectedCategoryId.value = null
     selectedCategoryName.value = ''
     entityQueryParams.pageNo = 1
     
-    // 如果是当前业务，加载实体列表到右侧表格
-    // 如果不是当前业务，实体已经在树中显示，不需要再加载到右侧表格
-    if (isCurrentBusiness) {
-      // 根据模型ID加载实体列表
-      await loadEntityList(data.originalModelId, null)
-    } else {
-      // 非当前业务时，清空右侧实体列表（因为实体已经显示在树中）
+    // 根据模型ID加载实体列表
+    await loadEntityList(data.originalModelId, null)
+    return
+  }
+  
+  // 如果是分类节点（其他业务），筛选与该分类下所有实体有关联的当前业务下的实体
+  if (!data.isModel && !isEntityNode && !isCurrentBusiness && data.id) {
+    // 判断是否是分类节点（通过是否有 children 或其他特征判断）
+    selectedCategoryId.value = data.id
+    selectedCategoryName.value = data.name
+    selectedModelId.value = null
+    entityQueryParams.pageNo = 1
+    
+    entityLoading.value = true
+    try {
+      // 1. 先获取该分类下的所有实体（包括子分类下的实体）
+      const params: any = {
+        businessTypeCode: activeBusinessTypeCode.value,
+        categoryId: data.id
+      }
+      
+      const res = await BusinessEntityApi.getBusinessEntityTree(params)
+      console.log('res', res)
+      const categoryEntities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+      
+      // 2. 提取所有实体ID（递归提取）
+      const entityIds = extractEntityIdsFromTree(categoryEntities)
+      
+      if (entityIds.length === 0) {
+        entityList.value = []
+        ElMessage.info('该分类下暂无实体')
+        return
+      }
+      
+      // 3. 批量查询关联实体并过滤出当前业务的实体
+      const relatedEntities = await filterRelatedEntitiesByCurrentBusiness(
+        entityIds,
+        activeBusinessTypeCode.value,
+        String(currentBusinessType.value)
+      )
+      
+      if (relatedEntities.length > 0) {
+        // 4. 获取当前业务的完整实体树，并过滤出关联的实体
+        const currentParams: any = {
+          businessTypeCode: currentBusinessType.value
+        }
+        
+        const currentRes = await BusinessEntityApi.getBusinessEntityTree(currentParams)
+        const allCurrentEntities = (Array.isArray(currentRes) && currentRes) || 
+          currentRes?.list || 
+          currentRes?.records || 
+          currentRes?.data || 
+          []
+        
+        // 过滤出匹配的实体
+        const targetIds = relatedEntities.map(e => e.id)
+        const filterEntitiesByIds = (entities: any[], targetIds: number[]): any[] => {
+          const result: any[] = []
+          for (const entity of entities) {
+            if (targetIds.includes(entity.id)) {
+              const filteredChildren = entity.children && entity.children.length > 0
+                ? filterEntitiesByIds(entity.children, targetIds)
+                : entity.children || []
+              result.push({
+                ...entity,
+                children: filteredChildren.length > 0 ? filteredChildren : undefined
+              })
+            } else if (entity.children && entity.children.length > 0) {
+              const filteredChildren = filterEntitiesByIds(entity.children, targetIds)
+              if (filteredChildren.length > 0) {
+                result.push({
+                  ...entity,
+                  children: filteredChildren
+                })
+              }
+            }
+          }
+          return result
+        }
+        
+        const filteredTree = filterEntitiesByIds(allCurrentEntities, targetIds)
+        
+        // 5. 递归处理树形数据，为每个节点加载模型名称和字段配置
+        const enrichedTree = await enrichEntityTree(filteredTree)
+        entityList.value = enrichedTree
+        
+        message.success(`已筛选出 ${relatedEntities.length} 个与该分类关联的当前业务实体`)
+      } else {
+        entityList.value = []
+        ElMessage.info('未找到与该分类下实体有关联的当前业务实体')
+      }
+    } catch (error) {
+      console.error('获取分类关联实体失败:', error)
       entityList.value = []
+      message.error('获取关联实体失败')
+    } finally {
+      entityLoading.value = false
     }
     return
   }
   
-  // 如果是分类节点，设置选中的分类信息
-  selectedCategoryId.value = data.id
-  selectedCategoryName.value = data.name
-  selectedModelId.value = null
-  // 重置分页
-  entityQueryParams.pageNo = 1
-  
-  // 如果是当前业务，根据分类ID加载实体列表到右侧表格
-  // 如果不是当前业务，实体已经在树中显示，不需要再加载到右侧表格
-  if (isCurrentBusiness) {
+  // 如果是分类节点（当前业务），正常加载
+  if (!data.isModel && !isEntityNode && isCurrentBusiness) {
+    selectedCategoryId.value = data.id
+    selectedCategoryName.value = data.name
+    selectedModelId.value = null
+    entityQueryParams.pageNo = 1
+    
     // 根据分类ID加载实体列表
     await loadEntityList(null, data.id)
   } else {
-    // 非当前业务时，清空右侧实体列表（因为实体已经显示在树中）
+    // 非当前业务且不是实体、模型、分类节点时，清空右侧实体列表
     entityList.value = []
   }
 }

@@ -91,7 +91,6 @@ export const getBusinessEntityTree = (params) => {
 // 获取关联到指定实体的其他实体列表（反向查询）
 // id 目标实体ID（必填）
 // modelCode 过滤条件：只返回指定 Model 的关联 Entity（可选）
-export const getRelatedEntities = (id, modelCode) => {
-  const params = modelCode ? { modelCode } : {}
+export const getRelatedEntities = (id, params) => {
   return request.get({ url: `/system/entity/${id}/related`, params })
 }
