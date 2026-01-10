@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" style="height: 100%">
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="height: 100%; margin: 0">
+  <div id="container" style="height: 100%"></div>
+
+  
+  <script type="text/javascript" src="https://fastly.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+
+  <script type="text/javascript">
+    var dom = document.getElementById('container');
+    var myChart = echarts.init(dom, null, {
+      renderer: 'canvas',
+      useDirtyRect: false
+    });
+    var app = {};
+    
+    var option;
+
+    var usageData = [
+      { name: "照明系统", value: 4 },
+      { name: "监控与警报", value: 8 },
+      { name: "消防系统", value: 6 },
+      { name: "通风系统", value: 2 },
+      { name: "供电系统", value: 3 },
+      { name: "给水排水", value: 4 }
+    ];
+
+    var maxUsage = Math.max.apply(null, usageData.map(function(d) { return d.value; }));
+
+    var fontSize = 11;
+
+    option = {
+      grid: { 
+        left: 10, 
+        right: 15, 
+        top: 10, 
+        bottom: 10, 
+        containLabel: true 
+      },
+      xAxis: {
+        type: "value",
+        max: maxUsage,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false }
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: usageData.map(function(d) { return d.name; }),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: "#a8a7a6", fontSize: fontSize }
+      },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        textStyle: { fontSize: fontSize },
+        formatter: function(params) {
+          return params[0].name + ': ' + params[0].value;
+        }
+      },
+      series: [
+        {
+          type: "bar",
+          data: usageData.map(function(d) { return d.value; }),
+          barWidth: 10,
+          itemStyle: {
+            borderRadius: 10,
+            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+              { offset: 0, color: "#2F373F" },
+              { offset: 1, color: "#4DA5F5" }
+            ])
+          },
+          label: {
+            show: true,
+            position: "right",
+            formatter: "{c}",
+            color: "#E5E7EB",
+            fontSize: fontSize
+          }
+        }
+      ]
+    };
+
+    if (option && typeof option === 'object') {
+      myChart.setOption(option);
+    }
+
+    window.addEventListener('resize', function() {
+      // fontSize = getResponsiveSize(30);
+      // option.grid.left = getResponsiveSize(10);
+      // option.grid.right = getResponsiveSize(40);
+      // option.grid.top = getResponsiveSize(10);
+      // option.grid.bottom = getResponsiveSize(10);
+      // option.yAxis.axisLabel.fontSize = fontSize;
+      // option.tooltip.textStyle.fontSize = fontSize;
+      // option.series[0].barWidth = getResponsiveSize(14);
+      // option.series[0].label.fontSize = fontSize;
+      myChart.setOption(option);
+      myChart.resize();
+    });
+  </script>
+</body>
+</html>
+

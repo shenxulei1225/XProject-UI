@@ -117,7 +117,7 @@
         },
         legend: {
           data: ['故障数', '故障率'],
-          top: 10,
+          top: 0,
           textStyle: {
             color: '#cad5e2',
             fontSize: 14
@@ -128,7 +128,7 @@
           left: '3%',
           right: '4%',
           bottom: '3%',
-          top: '15%',
+          top: '32%',
           containLabel: true
         },
         xAxis: [
@@ -154,7 +154,7 @@
             type: 'value',
             name: '故障数',
             position: 'left',
-            max: maxFaultCount + 30,
+            max: maxFaultCount + 50,
             axisLabel: {
               formatter: '{value}',
               color: '#cad5e2',
@@ -180,6 +180,7 @@
             type: 'value',
             name: '故障率（%）',
             position: 'right',
+            // max: 100,
             axisLabel: {
               formatter: '{value}%',
               color: '#cad5e2',

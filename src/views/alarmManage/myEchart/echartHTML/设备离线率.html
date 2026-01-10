@@ -84,6 +84,9 @@
         tooltip: {
           trigger: 'item',
           formatter: '{a} <br/>{b}: {c} ({d}%)',
+          backgroundColor: 'rgba(0, 0, 0, 0.7)',
+          borderColor: 'rgba(255, 255, 255, 0.2)',
+          borderWidth: 1,
           textStyle: {
             color: '#cad5e2'
           }
@@ -94,7 +97,7 @@
           top: 'middle',
           textStyle: {
             color: '#cad5e2',
-            fontSize: 14
+            fontSize: 10
           },
           itemGap: 15
         },
@@ -102,7 +105,7 @@
           {
             name: '系统占比',
             type: 'pie',
-            radius: '70%',
+            radius: '50%',// 饼图的半径
             center: ['60%', '50%'],
             itemStyle: {
               borderRadius: 8,

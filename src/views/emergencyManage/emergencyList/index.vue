@@ -1,5 +1,6 @@
 <template>
-  <div class="proTableContentHeight">
+  <!-- 列表视图 -->
+  <div v-if="!responseDetailVisible" class="proTableContentHeight">
     <ProTable
       :data="list"
       :columns="columns"
@@ -57,6 +58,15 @@
           启动响应
         </el-button>
         <el-button
+          v-if="hasResponse(row)"
+          link
+          type="warning"
+          size="small"
+          @click="openResponseDetail(row)"
+        >
+          响应详情
+        </el-button>
+        <el-button
           link
           type="primary"
           size="small"
@@ -85,7 +95,6 @@
     </ProTable>
   </div>
 
-
   <!-- 应急新增 / 补充 抽屉 -->
   <EventDrawer
     ref="eventDrawerRef"
@@ -105,6 +114,16 @@
     :get-event-level-label="getEventLevelLabel"
     @success="handleDrawerSuccess"
   />
+
+  <!-- 响应详情视图 -->
+  <ResponseDetailView
+    v-if="responseDetailVisible"
+    :event="currentResponseEvent"
+    :get-event-type-name="getEventTypeName"
+    :get-event-level-label="getEventLevelLabel"
+    @back="handleBackToList"
+    @success="handleResponseDetailSuccess"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -117,6 +136,7 @@ import * as CategoryApi from '@/api/system/category'
 import * as EventApi from '@/api/emergency/event'
 import EventDrawer from './EventDrawer.vue'
 import EventProcessDrawer from './EventProcessDrawer.vue'
+import ResponseDetailView from './ResponseDetailView.vue'
 import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
 
 defineOptions({ name: 'EmergencyManage' })
@@ -432,12 +452,22 @@ const canJudge = (row: EmergencyItem) => {
   return row.status && row.status !== 'pending'
 }
 
+/** 判断是否已有响应（用于显示响应详情按钮） */
+const hasResponse = (row: EmergencyItem) => {
+  const status = row.status
+  // 如果状态是这些值，表示已经有响应
+  // responding: 响应中, processing: 处理中, monitoring: 监控中, closed: 已关闭, cancelled: 已取消
+  return status && ['responding', 'processing', 'monitoring', 'closed', 'cancelled'].includes(status)
+}
+
 /** 判断是否可以启动响应（事件已确认且未启动响应） */
 const canStartResponse = (row: EmergencyItem) => {
   const status = row.status
-  const hasResponse = row.response
-  // 只有确认后（状态不是pending）且没有响应时才能启动
-  return status && status !== 'pending' && !hasResponse
+  // 如果状态是这些值，表示已经有响应，不能再次启动
+  // responding: 响应中, processing: 处理中, monitoring: 监控中, closed: 已关闭, cancelled: 已取消
+  const hasResponseStatus = status && ['responding', 'processing', 'monitoring', 'closed', 'cancelled'].includes(status)
+  // 只有确认后（状态不是pending）且没有响应状态时才能启动
+  return status && status !== 'pending' && !hasResponseStatus
 }
 
 /** 启动响应 - 打开抽屉并自动打开启动响应对话框 */
@@ -463,6 +493,27 @@ const handleDrawerSuccess = () => {
   // 成功后重置自动打开对话框的标志
   autoOpenConfirm.value = false
   autoOpenStartResponse.value = false
+}
+
+/** 响应详情视图相关 */
+const responseDetailVisible = ref(false)
+const currentResponseEvent = ref<EmergencyItem | null>(null)
+
+/** 打开响应详情视图 */
+const openResponseDetail = async (row: EmergencyItem) => {
+  currentResponseEvent.value = row
+  responseDetailVisible.value = true
+}
+
+/** 返回列表视图 */
+const handleBackToList = () => {
+  responseDetailVisible.value = false
+  currentResponseEvent.value = null
+}
+
+/** 响应详情操作成功后的处理 */
+const handleResponseDetailSuccess = () => {
+  getList()
 }
 
 /** 初始化 **/

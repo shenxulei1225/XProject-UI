@@ -155,7 +155,7 @@
         data: system.data.map((value, monthIndex) => ({
           value: value,
           label: {
-            show: true,
+            show: false,
             position: 'inside',
             formatter: percentages[monthIndex][systemIndex],
             color: '#ffffff',
@@ -191,7 +191,7 @@
           backgroundColor: 'rgba(0, 0, 0, 0.85)',
           borderColor: colors[0],
           borderWidth: 1,
-          padding: [8, 10],
+          padding: [0, 0],
           confine: true,
           position: function(point, params, dom, rect, size) {
             // 智能定位：优先显示在鼠标上方，如果空间不够则显示在下方
@@ -222,19 +222,20 @@
         },
         legend: {
           data: systemData.map(d => d.name),
-          top: 0,
-          left: 20,
+          orient: 'vertical',
+          left: 'right',
+          top: 'center',
+          itemGap: 10,
           textStyle: {
             color: '#cad5e2',
             fontSize: 11
-          },
-          itemGap: 20
+          }
         },
         grid: {
-          left: '3%',
-          right: '4%',
+          left: '5%',
+          right: '40%',
           bottom: '3%',
-          top: '15%',
+          top: '30%',
           containLabel: true
         },
         xAxis: {
@@ -256,7 +257,7 @@
           axisLabel: {
             formatter: '{value}',
             color: '#cad5e2',
-            fontSize: 12
+            fontSize: 12,
           },
           nameTextStyle: {
             color: '#cad5e2',

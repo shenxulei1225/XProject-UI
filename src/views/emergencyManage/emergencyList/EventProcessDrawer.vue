@@ -594,9 +594,11 @@ const canJudgeEvent = computed(() => {
 // 是否可以启动响应（事件已确认且未启动响应）
 const canStartResponse = computed(() => {
   const status = currentEventDetail.value?.status
-  const hasResponse = currentEventDetail.value?.response
-  // 只有确认后（状态不是pending）且没有响应时才能启动
-  return status && status !== 'pending' && !hasResponse
+  // 如果状态是这些值，表示已经有响应，不能再次启动
+  // responding: 响应中, processing: 处理中, monitoring: 监控中, closed: 已关闭, cancelled: 已取消
+  const hasResponseStatus = ['responding', 'processing', 'monitoring', 'closed', 'cancelled'].includes(status)
+  // 只有确认后（状态不是pending）且没有响应状态时才能启动
+  return status && status !== 'pending' && !hasResponseStatus
 })
 
 // 是否可以升级响应（已有响应且状态为执行中）
