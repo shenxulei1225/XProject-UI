@@ -91,7 +91,7 @@ const existingConfig = await DynamicTableApi.getBusinessTypeConfigByCode(busines
 {
   businessTypeCode: string,      // 业务类型编码（自动生成）
   name: string,                  // 业务名称
-  storageType: 'DEDICATED_DYNAMIC',  // 存储类型：专用动态表
+  storageType: 'DEDICATED',  // 存储类型：专用动态表
   dedicatedTableName: string,    // 专用表名（格式：biz_{code}_{timestamp}）
   description: string,           // 描述
   status: 1                      // 状态：启用
@@ -101,7 +101,7 @@ const existingConfig = await DynamicTableApi.getBusinessTypeConfigByCode(busines
 {
   businessTypeCode: "region",
   name: "区域管理",
-  storageType: "DEDICATED_DYNAMIC",
+  storageType: "DEDICATED",
   dedicatedTableName: "biz_region_1703123456789",
   description: "区域管理 - 动态业务",
   status: 1

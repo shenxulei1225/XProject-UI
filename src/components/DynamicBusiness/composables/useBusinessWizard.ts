@@ -99,7 +99,7 @@ export function useBusinessWizard() {
         const configId = await DynamicTableApi.createBusinessTypeConfig({
           businessTypeCode: businessForm.code,
           name: businessForm.name,
-          storageType: 'DEDICATED_DYNAMIC',
+          storageType: 'DEDICATED',
           dedicatedTableName: tableName,
           description: businessForm.name + ' - 动态业务',
           status: 1

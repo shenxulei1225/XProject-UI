@@ -291,7 +291,7 @@
                     class="tooltip-field-item"
                   >
                     <span class="tooltip-field-label">{{ getFieldName(row, fieldId) }}：</span>
-                    <span class="tooltip-field-value">{{ formatFieldValue(value) }}</span>
+                    <span class="tooltip-field-value">{{ formatFieldValue(value, getFieldInfo(row, fieldId)) }}</span>
                     <span v-if="getFieldUnit(row, fieldId)" class="tooltip-field-unit">{{ getFieldUnit(row, fieldId) }}</span>
                   </div>
                 </div>
@@ -304,7 +304,7 @@
                 >
                   <span class="field-text">
                     <span class="field-label">{{ getFieldName(row, fieldId) }}：</span>
-                    <span class="field-value">{{ formatFieldValue(value) }}</span>
+                    <span class="field-value">{{ formatFieldValue(value, getFieldInfo(row, fieldId)) }}</span>
                     <span v-if="getFieldUnit(row, fieldId)" class="field-unit">{{ getFieldUnit(row, fieldId) }}</span>
                   </span>
                 </div>
@@ -403,6 +403,7 @@ import type { ProColumn } from '@/components/ProTable/index.vue'
 import { useRoute } from 'vue-router'
 import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO } from '@/api/system/businessType'
 import { DICT_TYPE, getDictOptions } from '@/utils/dict'
+import { TemplateModelApi } from '@/api/template'
 
 const route = useRoute() 
 // 通过 meta.query 获取到参数
@@ -808,6 +809,16 @@ const getParsedCustomFields = (customFieldsStr) => {
   }
 }
 
+// 获取字段信息
+const getFieldInfo = (entity, fieldId) => {
+  if (entity.fieldMap && entity.fieldMap[fieldId]) {
+    const fieldInfo = entity.fieldMap[fieldId]
+    // 如果 fieldInfo 是对象，返回完整信息；如果是字符串，返回 undefined
+    return typeof fieldInfo === 'object' ? fieldInfo : undefined
+  }
+  return undefined
+}
+
 // 获取字段名称
 const getFieldName = (entity, fieldId) => {
   if (entity.fieldMap && entity.fieldMap[fieldId]) {
@@ -842,9 +853,86 @@ const getFieldDisplayValue = (entity, fieldId, value) => {
   return unit ? `${formattedValue}${unit}` : formattedValue
 }
 
+// 加载关联实体的名字到缓存
+const loadEntityNames = async (entityIds: (string | number)[], targetBusinessType: string, targetModelCode?: string, displayFieldCode?: string) => {
+  if (!entityIds || entityIds.length === 0 || !targetBusinessType) {
+    return
+  }
+
+  // 过滤掉已经缓存过的实体ID
+  const uncachedIds = entityIds.filter(id => {
+    const cacheKey = `${targetBusinessType}_${id}`
+    return !entityNameCache.value[cacheKey]
+  })
+
+  if (uncachedIds.length === 0) {
+    return
+  }
+
+  try {
+    // 构建查询参数
+    const params: any = {
+      businessTypeCode: targetBusinessType,
+      status: 1 // 只获取启用状态的实体
+    }
+
+    // 如果指定了目标 Model，添加过滤条件
+    if (targetModelCode) {
+      try {
+        const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
+        const models = (Array.isArray(modelsRes) && modelsRes) || modelsRes?.data || modelsRes?.list || []
+        const targetModel = models?.find((m: any) => m.code === targetModelCode)
+        if (targetModel) {
+          params.modelId = targetModel.id
+        }
+      } catch (error) {
+        console.error('获取目标模型失败:', error)
+      }
+    }
+
+    // 批量获取实体列表
+    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+
+    // 将实体名字存入缓存
+    entities.forEach((entity: any) => {
+      const cacheKey = `${targetBusinessType}_${entity.id}`
+      let displayName = entity.name // 默认使用 name 字段
+
+      // 如果指定了展示字段，尝试从 customFields 中获取
+      if (displayFieldCode && entity.customFields) {
+        try {
+          const customFields = typeof entity.customFields === 'string' 
+            ? JSON.parse(entity.customFields) 
+            : entity.customFields
+          // 尝试通过字段编码查找值
+          const displayValue = Object.values(customFields).find((v: any) => v !== null && v !== undefined)
+          if (displayValue) {
+            displayName = String(displayValue)
+          }
+        } catch (error) {
+          console.error('解析 customFields 失败:', error)
+        }
+      }
+
+      entityNameCache.value[cacheKey] = displayName
+    })
+  } catch (error) {
+    console.error('加载关联实体名字失败:', error)
+  }
+}
+
 // 格式化字段值
-const formatFieldValue = (value) => {
+const formatFieldValue = (value: any, fieldInfo?: { type?: string; targetBusinessType?: string; targetModelCode?: string; displayFieldCode?: string }) => {
   if (value === null || value === undefined) return '-'
+  
+  // 如果是关联字段（ENTITY_REF），显示实体名字
+  if (fieldInfo?.type === 'ENTITY_REF' && fieldInfo?.targetBusinessType && value) {
+    const cacheKey = `${fieldInfo.targetBusinessType}_${value}`
+    const entityName = entityNameCache.value[cacheKey]
+    // 如果缓存中有名字，返回名字；否则返回ID（稍后会异步加载）
+    return entityName || String(value)
+  }
   
   // 如果是日期时间字符串（ISO 格式）
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
@@ -1187,13 +1275,23 @@ const getCategoryToModelPath = (categoryId: number | string | null | undefined, 
   return modelName
 }
 
+// 实体名字缓存（用于关联字段显示）
+const entityNameCache = ref<Record<string, string>>({})
+
 // 递归处理树形数据，为每个节点加载模型名称和字段配置
 const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
   const processNode = async (node: any): Promise<any> => {
     let modelName = ''
     let modelCategoryIds: (number | string)[] = []
     let categoryToModelPaths: string[] = []
-    let fieldMap = {} as Record<string, { name: string; unit: string }>
+    let fieldMap = {} as Record<string, { 
+      name: string
+      unit: string
+      type?: string
+      targetBusinessType?: string
+      targetModelCode?: string
+      displayFieldCode?: string
+    }>
 
     // 为当前节点加载模型名称和字段配置
     if (node.modelId) {
@@ -1225,7 +1323,12 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
             if (fieldConfig.field && fieldConfig.field.id) {
               fieldMap[fieldConfig.field.id] = {
                 name: fieldConfig.field.name || '',
-                unit: fieldConfig.field.unit || ''
+                unit: fieldConfig.field.unit || '',
+                type: fieldConfig.field.type,
+                // 保存关联字段的配置信息
+                targetBusinessType: fieldConfig.targetBusinessType,
+                targetModelCode: fieldConfig.targetModelCode,
+                displayFieldCode: fieldConfig.displayFieldCode || fieldConfig.targetNameFieldCode
               }
             }
           })
@@ -1250,19 +1353,75 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
     return enrichedNode
   }
 
-  return await Promise.all(tree.map(processNode))
+  const enrichedTree = await Promise.all(tree.map(processNode))
+
+  // 收集所有关联字段的值并批量加载实体名字
+  const entityRefValueMap = new Map<string, {
+    entityIds: Set<string | number>
+    targetBusinessType: string
+    targetModelCode?: string
+    displayFieldCode?: string
+  }>()
+
+  const collectEntityRefValues = (nodes: any[]) => {
+    nodes.forEach(node => {
+      if (node.fieldMap && node.customFields) {
+        const customFields = typeof node.customFields === 'string' 
+          ? JSON.parse(node.customFields) 
+          : node.customFields
+
+        Object.keys(customFields).forEach(fieldIdStr => {
+          const fieldInfo = node.fieldMap[fieldIdStr]
+          if (fieldInfo?.type === 'ENTITY_REF' && fieldInfo?.targetBusinessType) {
+            const value = customFields[fieldIdStr]
+            if (value !== null && value !== undefined) {
+              const key = `${fieldInfo.targetBusinessType}_${fieldInfo.targetModelCode || ''}_${fieldInfo.displayFieldCode || ''}`
+              if (!entityRefValueMap.has(key)) {
+                entityRefValueMap.set(key, {
+                  entityIds: new Set(),
+                  targetBusinessType: fieldInfo.targetBusinessType,
+                  targetModelCode: fieldInfo.targetModelCode,
+                  displayFieldCode: fieldInfo.displayFieldCode
+                })
+              }
+              entityRefValueMap.get(key)!.entityIds.add(value)
+            }
+          }
+        })
+      }
+
+      // 递归处理子节点
+      if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+        collectEntityRefValues(node.children)
+      }
+    })
+  }
+
+  collectEntityRefValues(enrichedTree)
+
+  // 批量加载实体名字
+  const loadPromises = Array.from(entityRefValueMap.entries()).map(([_, config]) => {
+    const entityIds = Array.from(config.entityIds)
+    return loadEntityNames(
+      entityIds,
+      config.targetBusinessType,
+      config.targetModelCode,
+      config.displayFieldCode
+    )
+  })
+
+  await Promise.all(loadPromises)
+
+  return enrichedTree
 }
 
 // 加载实体列表（不强制依赖 modelId，不传 modelId 也能加载数据）
 const loadEntityList = async (modelId: string | number | null = null, categoryId: string | number | null = null) => {
   entityLoading.value = true
   try {
-    // 判断是否是当前业务，如果是非当前业务且树中已包含实体，不需要加载到右侧表格
-    const isCurrentBusiness = activeBusinessTypeCode.value === String(currentBusinessType.value)
-    
     const params: any = {
-      // 使用当前激活的业务类型编码，而不是固定的当前业务类型
-      businessTypeCode: isCurrentBusiness ? currentBusinessType.value : activeBusinessTypeCode.value
+      // 实体列表始终加载 currentBusinessType 的数据
+      businessTypeCode: currentBusinessType.value
     }
 
     // 传了 modelId 就作为筛选条件；不传也可以正常加载
@@ -1929,7 +2088,7 @@ const handleDeleteEntity = async (entity) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await BusinessEntityApi.deleteBusinessEntity(entity.id, activeBusinessTypeCode.value)
+    await BusinessEntityApi.deleteBusinessEntity(entity.id, activeBusinessTypeCode.value,false)
     ElMessage.success('删除成功')
     await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   } catch (error) {

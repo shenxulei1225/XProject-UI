@@ -641,7 +641,7 @@ const handleNext = async () => {
       await DynamicTableApi.createBusinessTypeConfig({
         businessTypeCode: dictValue,
         name: formData.businessName.trim(), 
-        storageType: 'DEDICATED_DYNAMIC',
+        storageType: 'DEDICATED',
         dedicatedTableName: tableName,
         description: formData.businessName.trim() + ' - 动态业务',
         status: 1,

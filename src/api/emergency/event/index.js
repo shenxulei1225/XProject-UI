@@ -31,3 +31,11 @@ export const getEventById = (params) => {
 export const getEventTimeline = (id, params) => {
   return request.get({ url: `/emergency/events/${id}/timeline`, params })
 }
+// 关闭事件
+export const closeEventById = (id, data) => {
+  return request.post({ url: `/emergency/events/${id}/close`, data })
+}
+// 获取事件状态变更历史
+export const getEventStatusHistory = (id, params) => {
+  return request.get({ url: `/emergency/events/${id}/status-history`, params })
+}
