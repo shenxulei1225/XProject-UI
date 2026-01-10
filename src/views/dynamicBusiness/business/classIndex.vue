@@ -1929,7 +1929,7 @@ const handleDeleteEntity = async (entity) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await BusinessEntityApi.deleteBusinessEntity(entity.id)
+    await BusinessEntityApi.deleteBusinessEntity(entity.id, activeBusinessTypeCode.value)
     ElMessage.success('删除成功')
     await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   } catch (error) {
