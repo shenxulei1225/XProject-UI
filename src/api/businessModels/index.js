@@ -111,3 +111,19 @@ export const getModelFields = (modelId) => {
 export const updateFieldRules = (data) => {
   return request.put({ url: '/system/business/models/fields/rules', data })
 }
+
+// ========== 批量查询接口（性能优化）==========
+
+// 批量获取业务模型详情
+// ids 模型ID数组（必填）
+// 返回：模型详情数组
+export const getBusinessModelsBatch = (ids) => {
+  return request.get({ url: '/system/business/models/batch', params: { ids: ids.join(',') } })
+}
+
+// 批量获取多个模型的字段列表
+// modelIds 模型ID数组（必填）
+// 返回：Map<模型ID, 字段列表>
+export const getModelFieldsBatch = (modelIds) => {
+  return request.get({ url: '/system/business/models/fields/batch', params: { modelIds: modelIds.join(',') } })
+}

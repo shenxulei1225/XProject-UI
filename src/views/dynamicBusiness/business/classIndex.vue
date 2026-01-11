@@ -1278,9 +1278,165 @@ const getCategoryToModelPath = (categoryId: number | string | null | undefined, 
 // 实体名字缓存（用于关联字段显示）
 const entityNameCache = ref<Record<string, string>>({})
 
+// 模型信息缓存（避免重复请求同一个模型）
+const modelInfoCache = ref<Record<string | number, {
+  name: string
+  categoryIds: (number | string)[]
+}>>({})
+
+// 模型字段缓存（避免重复请求同一个模型的字段）
+const modelFieldsCache = ref<Record<string | number, Record<string, {
+  name: string
+  unit: string
+  type?: string
+  targetBusinessType?: string
+  targetModelCode?: string
+  displayFieldCode?: string
+}>>>({})
+
+// 批量预加载模型信息（使用批量接口）
+const preloadModelInfoBatch = async (modelIds: (string | number)[]): Promise<void> => {
+  // 过滤出未缓存的 modelId
+  const uncachedIds = modelIds.filter(id => !modelInfoCache.value[id])
+  if (uncachedIds.length === 0) return
+
+  try {
+    // 使用批量接口获取模型信息
+    const res = await BusinessModelApi.getBusinessModelsBatch(uncachedIds.map(id => Number(id)))
+    const models = (Array.isArray(res) && res) || res?.data || res || []
+    
+    // 存入缓存
+    models.forEach((model: any) => {
+      if (model && model.id) {
+        modelInfoCache.value[model.id] = {
+          name: model.name || '',
+          categoryIds: model.categoryIds || (model.categoryId ? [model.categoryId] : [])
+        }
+      }
+    })
+    
+    // 对于未返回的 modelId，设置空值避免重复请求
+    uncachedIds.forEach(id => {
+      if (!modelInfoCache.value[id]) {
+        modelInfoCache.value[id] = { name: '', categoryIds: [] }
+      }
+    })
+  } catch (error) {
+    console.error('批量获取模型信息失败', error)
+    // 失败时设置空值
+    uncachedIds.forEach(id => {
+      if (!modelInfoCache.value[id]) {
+        modelInfoCache.value[id] = { name: '', categoryIds: [] }
+      }
+    })
+  }
+}
+
+// 批量预加载模型字段（使用批量接口）
+const preloadModelFieldsBatch = async (modelIds: (string | number)[]): Promise<void> => {
+  // 过滤出未缓存的 modelId
+  const uncachedIds = modelIds.filter(id => !modelFieldsCache.value[id])
+  if (uncachedIds.length === 0) return
+
+  try {
+    // 使用批量接口获取模型字段
+    const res = await BusinessModelApi.getModelFieldsBatch(uncachedIds.map(id => Number(id)))
+    const fieldsMap = res?.data || res || {}
+    
+    // 处理返回的字段数据
+    Object.entries(fieldsMap).forEach(([modelIdStr, fields]: [string, any]) => {
+      const modelId = Number(modelIdStr)
+      const fieldArray = Array.isArray(fields) ? fields : []
+      
+      const fieldMap: Record<string, {
+        name: string
+        unit: string
+        type?: string
+        targetBusinessType?: string
+        targetModelCode?: string
+        displayFieldCode?: string
+      }> = {}
+      
+      fieldArray.forEach((fieldConfig: any) => {
+        if (fieldConfig.field && fieldConfig.field.id) {
+          fieldMap[fieldConfig.field.id] = {
+            name: fieldConfig.field.name || '',
+            unit: fieldConfig.field.unit || '',
+            type: fieldConfig.field.type,
+            targetBusinessType: fieldConfig.targetBusinessType,
+            targetModelCode: fieldConfig.targetModelCode,
+            displayFieldCode: fieldConfig.displayFieldCode || fieldConfig.targetNameFieldCode
+          }
+        }
+      })
+      
+      modelFieldsCache.value[modelId] = fieldMap
+    })
+    
+    // 对于未返回的 modelId，设置空值避免重复请求
+    uncachedIds.forEach(id => {
+      if (!modelFieldsCache.value[id]) {
+        modelFieldsCache.value[id] = {}
+      }
+    })
+  } catch (error) {
+    console.error('批量获取模型字段失败', error)
+    // 失败时设置空值
+    uncachedIds.forEach(id => {
+      if (!modelFieldsCache.value[id]) {
+        modelFieldsCache.value[id] = {}
+      }
+    })
+  }
+}
+
+// 获取模型信息（从缓存读取，需要先调用 preloadModelInfoBatch）
+const getModelInfoFromCache = (modelId: string | number): {
+  name: string
+  categoryIds: (number | string)[]
+} => {
+  return modelInfoCache.value[modelId] || { name: '', categoryIds: [] }
+}
+
+// 获取模型字段（从缓存读取，需要先调用 preloadModelFieldsBatch）
+const getModelFieldsFromCache = (modelId: string | number): Record<string, {
+  name: string
+  unit: string
+  type?: string
+  targetBusinessType?: string
+  targetModelCode?: string
+  displayFieldCode?: string
+}> => {
+  return modelFieldsCache.value[modelId] || {}
+}
+
 // 递归处理树形数据，为每个节点加载模型名称和字段配置
 const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
-  const processNode = async (node: any): Promise<any> => {
+  // 第一步：收集所有需要查询的 modelId（去重）
+  const modelIds = new Set<string | number>()
+  const collectModelIds = (nodes: any[]) => {
+    nodes.forEach(node => {
+      if (node.modelId) {
+        modelIds.add(node.modelId)
+      }
+      if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+        collectModelIds(node.children)
+      }
+    })
+  }
+  collectModelIds(tree)
+  
+  // 第二步：使用批量接口预加载所有模型信息和字段（只发起 2 个请求）
+  const modelIdArray = Array.from(modelIds)
+  if (modelIdArray.length > 0) {
+    await Promise.all([
+      preloadModelInfoBatch(modelIdArray),
+      preloadModelFieldsBatch(modelIdArray)
+    ])
+  }
+  
+  // 第三步：处理树节点（此时所有数据都在缓存中，不会发起新请求）
+  const processNode = (node: any): any => {
     let modelName = ''
     let modelCategoryIds: (number | string)[] = []
     let categoryToModelPaths: string[] = []
@@ -1293,67 +1449,37 @@ const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
       displayFieldCode?: string
     }>
 
-    // 为当前节点加载模型名称和字段配置
+    // 从缓存获取模型信息和字段（同步读取，数据已预加载）
     if (node.modelId) {
-      try {
-        const modelRes = await BusinessModelApi.getBusinessModel(node.modelId)
-        const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
-        modelName = model.name || ''
-        // 支持 categoryIds 数组
-        modelCategoryIds = model.categoryIds || (model.categoryId ? [model.categoryId] : [])
+      const modelInfo = getModelInfoFromCache(node.modelId)
+      modelName = modelInfo.name
+      modelCategoryIds = modelInfo.categoryIds
 
-        // 如果模型绑定了分类，获取所有分类到模型的路径
-        if (modelCategoryIds.length > 0 && modelName) {
-          categoryToModelPaths = modelCategoryIds.map(categoryId => 
-            getCategoryToModelPath(categoryId, modelName)
-          ).filter(path => path) // 过滤掉空路径
-        } else {
-          categoryToModelPaths = modelName ? [modelName] : []
-        }
-
-        try {
-          const fieldsRes = await BusinessModelApi.getModelFields(node.modelId)
-          const fields =
-            (Array.isArray(fieldsRes) && fieldsRes) ||
-            fieldsRes?.list ||
-            fieldsRes?.records ||
-            fieldsRes?.data ||
-            []
-          fields.forEach((fieldConfig) => {
-            if (fieldConfig.field && fieldConfig.field.id) {
-              fieldMap[fieldConfig.field.id] = {
-                name: fieldConfig.field.name || '',
-                unit: fieldConfig.field.unit || '',
-                type: fieldConfig.field.type,
-                // 保存关联字段的配置信息
-                targetBusinessType: fieldConfig.targetBusinessType,
-                targetModelCode: fieldConfig.targetModelCode,
-                displayFieldCode: fieldConfig.displayFieldCode || fieldConfig.targetNameFieldCode
-              }
-            }
-          })
-        } catch (error) {
-          console.error(`加载实体 ${node.id} 的字段配置失败`, error)
-        }
-      } catch (error) {
-        console.error(`加载实体 ${node.id} 的模型信息失败`, error)
+      // 如果模型绑定了分类，获取所有分类到模型的路径
+      if (modelCategoryIds.length > 0 && modelName) {
+        categoryToModelPaths = modelCategoryIds.map(categoryId => 
+          getCategoryToModelPath(categoryId, modelName)
+        ).filter(path => path)
+      } else {
+        categoryToModelPaths = modelName ? [modelName] : []
       }
+
+      fieldMap = getModelFieldsFromCache(node.modelId)
     }
 
     // 处理当前节点
-    // 为了兼容性，保留 categoryToModelPath（使用第一个路径），同时添加 categoryToModelPaths
     const categoryToModelPath = categoryToModelPaths.length > 0 ? categoryToModelPaths[0] : ''
     const enrichedNode = { ...node, modelName, categoryToModelPath, categoryToModelPaths, fieldMap }
 
-    // 递归处理子节点
+    // 递归处理子节点（同步处理）
     if (node.children && Array.isArray(node.children) && node.children.length > 0) {
-      enrichedNode.children = await Promise.all(node.children.map(processNode))
+      enrichedNode.children = node.children.map(processNode)
     }
 
     return enrichedNode
   }
 
-  const enrichedTree = await Promise.all(tree.map(processNode))
+  const enrichedTree = tree.map(processNode)
 
   // 收集所有关联字段的值并批量加载实体名字
   const entityRefValueMap = new Map<string, {
@@ -2439,6 +2565,10 @@ watch(
     isSwitchingBusinessType.value = true
     
     try {
+      // 清除模型信息和字段缓存（不同业务类型的模型不同）
+      modelInfoCache.value = {}
+      modelFieldsCache.value = {}
+      
       // 清除左侧分类树的选中样式（不影响右侧数据）
       if (categoryTreeRef.value && typeof categoryTreeRef.value.setCurrentKey === 'function') {
         categoryTreeRef.value.setCurrentKey(null)
