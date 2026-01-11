@@ -20,3 +20,8 @@ export const terminateTask = (taskId, data) => {
   return request.post({ url: `/emergency/tasks/${taskId}/terminate`, data })
 }
 
+// 获取子任务列表
+export const getSubTasks = (taskId) => {
+  return request.get({ url: `/emergency/tasks/${taskId}/sub-tasks` })
+}
+

@@ -22,7 +22,7 @@
             <div class="event-title-left">
               {{ eventDetail?.eventCode }}{{ eventDetail?.eventType ? `-${getEventTypeNameFn(eventDetail?.eventType)}` : '' }}
               <el-tag v-if="eventDetail?.status" :type="getEventStatusTagType(eventDetail?.status)">
-                {{ getEventStatusLabel(eventDetail?.status) }}
+                {{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}-{{ getEventStatusLabel(eventDetail?.status) }}
               </el-tag>
             </div>
             <div class="event-title-right" v-if="getLocationText(eventDetail) !== '-'">
@@ -76,7 +76,7 @@
           />
         </div>
         <div class="content-bottom-right">
-          <ResponseTimelineCard v-if="responseInfo?.id" :response-id="responseInfo.id" />
+          <ResponseTimelineCard v-if="responseInfo?.id" ref="timelineCardRef" :response-id="responseInfo.id" />
         </div>
       </div>
     </div>
@@ -136,6 +136,7 @@ const emit = defineEmits<{
 const loading = ref(false)
 const eventDetail = ref<any>(null)
 const responseInfo = ref<any>(null)
+const timelineCardRef = ref<InstanceType<typeof ResponseTimelineCard> | null>(null)
 
 // 获取事件类型名称（如果没有传入prop，则使用默认方法）
 const getEventTypeNameFn = (id: string | number | undefined): string => {
@@ -248,6 +249,7 @@ const loadResponseByEventId = async (eventId: number) => {
     // 通过事件ID获取响应
     const data: any = await ResponseApi.getResponseByEventId(eventId)
     responseInfo.value = data?.data || data || null
+    console.log('responseInfo', responseInfo.value)
   } catch (error) {
     console.error('通过事件ID获取响应失败:', error)
     // 如果响应不存在（404或其他错误），设置为null
@@ -286,6 +288,10 @@ const handleTaskSuccess = () => {
   // 重新加载响应详情以获取最新任务状态
   if (responseInfo.value?.id) {
     loadResponseDetail(responseInfo.value.id)
+  }
+  // 刷新时间轴
+  if (timelineCardRef.value) {
+    timelineCardRef.value.loadTimeline()
   }
   emit('success')
 }
@@ -398,6 +404,10 @@ watch(
             max-width: 300px;
             overflow: hidden;
             text-overflow: ellipsis;
+            color: #409eff;
+            // 下划线
+            text-decoration: underline;
+            cursor: pointer;
           }
         }
       }

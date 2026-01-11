@@ -345,6 +345,7 @@ interface StepItem {
   name?: string
   value?: string | number
   stepStage?: number | string
+  planLevel?: string | number
   data?: any[]
   children?: StepItem[]
 }
@@ -395,7 +396,29 @@ const warningSteps = computed(() => {
 })
 const responseSteps = computed(() => {
   const steps = formData.value?.steps || []
-  return steps.filter(step => Number(step?.stepStage) === 2)
+  const filteredSteps = steps.filter(step => Number(step?.stepStage) === 2)
+  
+  // 按照 planLevel 的罗马数字顺序排序：I -> II -> III -> IV -> V
+  return filteredSteps.sort((a, b) => {
+    const levelA = String(a?.planLevel || '')
+    const levelB = String(b?.planLevel || '')
+    
+    // 如果 planLevel 为空，放到最后
+    if (!levelA && !levelB) return 0
+    if (!levelA) return 1
+    if (!levelB) return -1
+    
+    // 根据罗马数字在 romanLevels 数组中的索引进行排序
+    const indexA = romanLevels.indexOf(levelA)
+    const indexB = romanLevels.indexOf(levelB)
+    
+    // 如果找不到索引，放到最后
+    if (indexA === -1 && indexB === -1) return 0
+    if (indexA === -1) return 1
+    if (indexB === -1) return -1
+    
+    return indexA - indexB
+  })
 })
 
 /**
@@ -775,6 +798,7 @@ const handleNextStep = async () => {
           parentId: null,
           stepStage:1,
           stepTitle: `预警阶段`,
+          stepOrder: 0,
           planLevel: ''
         }
         createStep(warningObj).then(res => {
@@ -784,16 +808,18 @@ const handleNextStep = async () => {
           stepTitle: `点击添加标题`,
           stepDescription: `点击添加步骤描述`,
           stepStage:1,
+          planLevel: '' // 预警阶段的子步骤，planLevel 设置为空字符串
         }
          createStep(thenObj)
       })
       
-      const createStepPromises = planLevelsArray.map((level: string) => {
+      const createStepPromises = planLevelsArray.map((level: string, index: number) => {
         const obj = {
           planId: planId.value,
           parentId: null,
           stepTitle: `${level}级响应`,
           stepStage:2,
+          stepOrder: index + 1,
           planLevel: level
         }
         console.log('obj:', obj)

@@ -304,12 +304,12 @@
 
       <!-- 时间轴 -->
       <el-tab-pane label="时间轴" name="timeline">
-        <EventTimeline 
-          v-if="detailActiveTab === 'timeline' && props.event?.id" 
-          :event-id="props.event.id" 
-          :loading="timelineLoading" 
+        <ResponseTimelineCard 
+          v-if="detailActiveTab === 'timeline' && currentResponseInfo?.id" 
+          :response-id="currentResponseInfo.id" 
         />
         <el-empty v-else-if="!props.event?.id" description="暂无事件数据" />
+        <el-empty v-else description="该事件尚未启动响应，暂无时间轴记录" :image-size="80" />
       </el-tab-pane>
     </el-tabs>
 
@@ -393,6 +393,27 @@
               :key="level.value"
               :label="level.label"
               :value="level.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="负责人" prop="commandOrg">
+          <el-select
+            v-model="startResponseForm.commandOrg"
+            placeholder="请选择负责人"
+            style="width: 100%"
+            clearable
+            filterable
+            remote
+            reserve-keyword
+            :remote-method="searchUser"
+            :loading="userLoading"
+            @change="handleCommandOrgChange"
+          >
+            <el-option
+              v-for="user in userList"
+              :key="user.id"
+              :label="user.nickname || user.username"
+              :value="user.nickname || user.username"
             />
           </el-select>
         </el-form-item>
@@ -508,7 +529,6 @@
 </template>
 
 <script lang="ts" setup>
-import { nextTick } from 'vue'
 import { formatDate } from '@/utils/formatTime'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
@@ -516,7 +536,8 @@ import { UploadFile } from '@/components/UploadFile'
 import * as EventApi from '@/api/emergency/event'
 import * as ResponseApi from '@/api/emergency/responses'
 import * as PlanApi from '@/api/emergency/plan'
-import EventTimeline from '../components/EventTimeline.vue'
+import * as UserApi from '@/api/system/user'
+import ResponseTimelineCard from './components/ResponseTimelineCard.vue'
 import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
 
 defineOptions({ name: 'EventProcessDrawer' })
@@ -577,7 +598,6 @@ const detailDrawerTitle = computed(() => {
 })
 
 const detailActiveTab = ref<TabName>(props.defaultTab || 'detail')
-const timelineLoading = ref(false)
 
 // 是否可以确认事件（只有待响应状态才能确认）
 const canConfirmEvent = computed(() => {
@@ -642,6 +662,36 @@ const loadDetail = async () => {
   } catch (error) {
     console.error('获取事件详情失败', error)
   }
+  
+  // 无论事件详情是否获取成功，都尝试通过事件ID获取响应信息
+  await loadResponseByEventId(props.event.id)
+}
+
+// 通过事件ID加载响应信息
+const loadResponseByEventId = async (eventId: number) => {
+  if (!eventId) {
+    if (currentEventDetail.value) {
+      currentEventDetail.value.response = null
+    }
+    return
+  }
+
+  try {
+    // 通过事件ID获取响应
+    const data: any = await ResponseApi.getResponseByEventId(eventId)
+    const responseData = data?.data || data || null
+    
+    // 将响应信息设置到 currentEventDetail.value.response
+    if (currentEventDetail.value) {
+      currentEventDetail.value.response = responseData
+    }
+  } catch (error) {
+    console.error('通过事件ID获取响应失败:', error)
+    // 如果响应不存在（404或其他错误），设置为null
+    if (currentEventDetail.value) {
+      currentEventDetail.value.response = null
+    }
+  }
 }
 
 watch(
@@ -657,17 +707,17 @@ watch(
         loadDetail().then(() => {
           // 如果设置了自动打开确认对话框，则在详情加载完成后自动打开
           if (props.autoOpenConfirm && canConfirmEvent.value) {
-            // 使用 nextTick 确保抽屉完全打开后再显示对话框
-            nextTick(() => {
+            // 延迟打开对话框，确保抽屉动画完成（抽屉动画时长约300ms）
+            setTimeout(() => {
               openConfirmDialog()
-            })
+            }, 350)
           }
           // 如果设置了自动打开启动响应对话框，则在详情加载完成后自动打开
           if (props.autoOpenStartResponse && canStartResponse.value) {
-            // 使用 nextTick 确保抽屉完全打开后再显示对话框
-            nextTick(() => {
+            // 延迟打开对话框，确保抽屉动画完成（抽屉动画时长约300ms）
+            setTimeout(() => {
               openStartResponseDialog()
-            })
+            }, 350)
           }
         })
         console.log('props.event', props.event)
@@ -1047,16 +1097,19 @@ const startResponseForm = reactive<{
   responseLevel: string
   planId: number | null
   reason: string
+  commandOrg: string
 }>({
   eventId: null,
   responseLevel: '',
   planId: null,
-  reason: ''
+  reason: '',
+  commandOrg: ''
 })
 
 const startResponseRules = reactive<FormRules>({
   responseLevel: [{ required: true, message: '请选择响应级别', trigger: 'change' }],
   planId: [{ required: true, message: '请选择预案', trigger: 'change' }],
+  commandOrg: [{ required: true, message: '请选择负责人', trigger: 'change' }],
   reason: [{ required: false, message: '请输入启动原因', trigger: 'blur' }]
   // reason 根据后端 ResponseStartReqVO 为可选字段
 })
@@ -1068,6 +1121,36 @@ const planDetailLoading = ref(false)
 
 // 可用的响应级别选项（根据选择的预案动态生成）
 const availableResponseLevels = ref<Array<{ value: string; label: string }>>([])
+
+// 用户列表相关
+const userList = ref<Array<{ id: number; nickname?: string; username?: string }>>([])
+const userLoading = ref(false)
+
+// 搜索用户（支持分页和过滤）
+const searchUser = async (query = '') => {
+  userLoading.value = true
+  try {
+    const params: any = {
+      pageNo: 1,
+      pageSize: 20
+    }
+    if (query) {
+      params.nickname = query
+    }
+    const data = await UserApi.getUserPage(params)
+    userList.value = data.list || []
+  } catch (error) {
+    console.error('搜索用户失败', error)
+    userList.value = []
+  } finally {
+    userLoading.value = false
+  }
+}
+
+// 处理负责人选择变化
+const handleCommandOrgChange = (value: string) => {
+  // commandOrg 已经是用户名称，无需额外处理
+}
 
 // 罗马数字级别映射
 const romanLevels = ['I', 'II', 'III', 'IV', 'V']
@@ -1179,7 +1262,11 @@ const openStartResponseDialog = () => {
   startResponseForm.responseLevel = ''
   startResponseForm.planId = null
   startResponseForm.reason = ''
+  startResponseForm.commandOrg = ''
   availableResponseLevels.value = []
+  userList.value = []
+  // 初始化时加载用户列表
+  searchUser()
   startResponseFormRef.value?.clearValidate()
   startResponseDialogVisible.value = true
 }
@@ -1200,6 +1287,7 @@ const submitStartResponse = async () => {
       responseLevel: string
       planId: number
       reason?: string
+      commandOrg?: string
     } = {
       eventId: startResponseForm.eventId,
       responseLevel: startResponseForm.responseLevel,
@@ -1208,6 +1296,10 @@ const submitStartResponse = async () => {
     // reason 为可选字段，只有当有值时才传递（与后端 ResponseStartReqVO 一致）
     if (startResponseForm.reason && startResponseForm.reason.trim()) {
       payload.reason = startResponseForm.reason.trim()
+    }
+    // commandOrg 为必填字段，传递负责人名称
+    if (startResponseForm.commandOrg && startResponseForm.commandOrg.trim()) {
+      payload.commandOrg = startResponseForm.commandOrg.trim()
     }
     
     await ResponseApi.startResponse(payload)

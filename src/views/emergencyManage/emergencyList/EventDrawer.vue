@@ -6,7 +6,7 @@
         <el-input v-model="formData.eventCode" placeholder="系统按时间自动生成" disabled />
       </el-form-item>
 
-      <el-form-item label="事件类型" prop="eventType" >
+      <el-form-item label="事件类型" prop="eventType">
         <el-tree-select
           v-model="formData.eventType"
           :data="eventTypeTreeOptions"
@@ -235,7 +235,7 @@ const filterLeafNodesOnly = (nodes: any[]): any[] => {
     const hasChildren = node.children && node.children.length > 0
     return {
       ...node,
-      children: hasChildren ? filterLeafNodesOnly(node.children) : undefined,
+      children: hasChildren ? filterLeafNodesOnly(node.children) : (node.children || []),
       disabled: hasChildren // 有子节点的节点禁用，保证只能选叶子
     }
   })
@@ -243,6 +243,7 @@ const filterLeafNodesOnly = (nodes: any[]): any[] => {
 
 // 事件类型树选项（处理为只允许选择叶子节点）
 const eventTypeTreeOptions = computed(() => {
+  console.log('props.eventTypeOptions', props.eventTypeOptions)
   return filterLeafNodesOnly(props.eventTypeOptions || [])
 })
 

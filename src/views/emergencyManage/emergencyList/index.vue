@@ -98,7 +98,7 @@
   <!-- 应急新增 / 补充 抽屉 -->
   <EventDrawer
     ref="eventDrawerRef"
-    :event-type-options="eventTypeOptionsRaw"
+    :event-type-options="eventTypeTreeData"
     :event-level-options="eventLevelOptionsRaw"
     @success="getList"
   />
@@ -179,7 +179,9 @@ const queryParams = reactive({
   pageSize: 10
 })
 
-// 应急类型选项（原始数据）
+// 应急类型选项（树形数据，用于 EventDrawer）
+const eventTypeTreeData = ref<Array<{ id: number | string; name: string; children?: any[] }>>([])
+// 应急类型选项（扁平化数据，用于表格搜索）
 const eventTypeOptionsRaw = ref<Array<{ id: number | string; name: string }>>([])
 
 // 应急级别选项（原始数据）
@@ -213,10 +215,13 @@ const getEventLevelOptions = async () => {
     const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'emergency_event' })
     // console.log('获取分类树数据成功:', data)
     const treeData = Array.isArray(data) ? data : (data?.list || data?.records || data?.data || [])
+    // 保留树形数据用于 EventDrawer
+    eventTypeTreeData.value = treeData
     // 将树形数据扁平化，以便在列表中查找
     eventTypeOptionsRaw.value = flattenTreeData(treeData)
    } catch (error) {
     console.error('获取分类树数据失败:', error)
+    eventTypeTreeData.value = []
     eventTypeOptionsRaw.value = []
   }
 }
@@ -455,9 +460,8 @@ const canJudge = (row: EmergencyItem) => {
 /** 判断是否已有响应（用于显示响应详情按钮） */
 const hasResponse = (row: EmergencyItem) => {
   const status = row.status
-  // 如果状态是这些值，表示已经有响应
-  // responding: 响应中, processing: 处理中, monitoring: 监控中, closed: 已关闭, cancelled: 已取消
-  return status && ['responding', 'processing', 'monitoring', 'closed', 'cancelled'].includes(status)
+  // 只在响应中状态时显示响应详情按钮
+  return status === 'responding'
 }
 
 /** 判断是否可以启动响应（事件已确认且未启动响应） */

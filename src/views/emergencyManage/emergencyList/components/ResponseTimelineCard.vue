@@ -16,53 +16,116 @@
         <el-timeline-item
           v-for="(item, index) in timelineList"
           :key="index"
-          :timestamp="formatDateTime(item.timestamp || item.createTime || item.createdAt)"
+          :timestamp="formatDateTime(item.timestamp || item.createTime || item.createdAt || 0)"
           placement="top"
-          :type="getRecordType(item.type || item.actionType)"
-          :icon="getRecordIcon(item.type || item.actionType)"
+          :type="index === 0 ? undefined : getRecordType(item.type || item.actionType)"
+          :icon="index === 0 ? undefined : getRecordIcon(item.type || item.actionType)"
           size="large"
         >
+          <template v-if="index === 0" #dot>
+            <el-tag type="success" size="small" class="latest-tag">最新</el-tag>
+          </template>
           <el-card class="timeline-record-card" shadow="hover">
             <div class="record-header">
               <div class="record-title">
                 <Icon :icon="getRecordIcon(item.type || item.actionType)" class="mr-5px" />
-                {{ getRecordTitle(item.type || item.actionType, item) }}
+                {{ getRecordTitle(item.type || item.actionType, getItemData(item)) }}
               </div>
-              <el-tag :type="getRecordTagType(item.type || item.actionType)" size="small">
+              <!-- <el-tag :type="getRecordTagType(item.type || item.actionType)" size="small">
                 {{ getTypeText(item.type || item.actionType) }}
-              </el-tag>
+              </el-tag> -->
             </div>
             <div class="record-content">
-              {{ getRecordContent(item.type || item.actionType, item) }}
+              <!-- 填报表单类型：显示可点击链接 -->
+              <template v-if="(item.type || item.actionType) === 'task_status_change' && isFormSubmission(getItemData(item))">
+                <span>已填写表单: </span>
+                <span 
+                  class="form-link" 
+                  @click="handleViewFormDetail(getItemData(item))"
+                >
+                  {{ getFormName(getItemData(item)) }}
+                </span>
+              </template>
+              <!-- 其他类型：显示普通文本 -->
+              <template v-else>
+                {{ getRecordContent(item.type || item.actionType, getItemData(item)) }}
+              </template>
             </div>
-            <div v-if="getRecordOperator(item)" class="record-footer">
+            <!-- 任务相关显示 -->
+            <!-- <div v-if="(item.type === 'task_status_change' || item.type === 'task_create' || item.type === 'task_pending' || item.type === 'task_completed') && getItemData(item).taskName" class="record-task-info">
+              <el-tag size="small" type="info">{{ getItemData(item).taskName }}</el-tag>
+              <el-tag v-if="getItemData(item).taskStatus" :type="getTaskStatusTagType(getItemData(item).taskStatus)" size="small">
+                {{ getTaskStatusLabel(getItemData(item).taskStatus) }}
+              </el-tag>
+              <template v-if="item.type === 'task_status_change' && getItemData(item).fromStatus && getItemData(item).toStatus">
+                <el-tag size="small" type="info">
+                  {{ getTaskStatusLabel(getItemData(item).fromStatus) }} → {{ getTaskStatusLabel(getItemData(item).toStatus) }}
+                </el-tag>
+              </template>
+            </div> -->
+            <!-- 事件评估显示 -->
+            <div v-if="item.type === 'event_assess' && (getItemData(item).newLevel || getItemData(item).originalLevel)" class="record-event-assess">
+              <template v-if="getItemData(item).originalLevel && getItemData(item).newLevel">
+                <el-tag size="small" type="info">原等级: {{ getItemData(item).originalLevel }}级</el-tag>
+                <el-tag size="small" type="warning">新等级: {{ getItemData(item).newLevel }}级</el-tag>
+              </template>
+              <el-tag v-else-if="getItemData(item).newLevel" size="small" type="warning">
+                等级: {{ getItemData(item).newLevel }}级
+              </el-tag>
+            </div>
+            <!-- 事件上报显示 -->
+            <div v-if="item.type === 'event_report_internal' && getItemData(item).reporterName" class="record-event-report">
+                上报人: {{ getItemData(item).reporterName }}
+            </div>
+            <div v-if="getRecordOperator(getItemData(item))" class="record-footer">
               <span class="record-user">
                 <Icon icon="ep:user" class="mr-5px" />
-                {{ getRecordOperator(item) }}
+                {{ getRecordOperator(getItemData(item)) }}
               </span>
-              <span v-if="item.duration" class="record-duration">
+              <span v-if="getItemData(item).duration" class="record-duration">
                 <Icon icon="ep:time" class="mr-5px" />
-                耗时: {{ item.duration }}
+                耗时: {{ getItemData(item).duration }}
               </span>
-            </div>
-            <!-- 任务相关额外信息 -->
-            <div v-if="item.type === 'task' && item.taskName" class="record-task-info">
-              <el-tag size="small" type="info">{{ item.taskName }}</el-tag>
-              <el-tag v-if="item.taskStatus" :type="getTaskStatusTagType(item.taskStatus)" size="small">
-                {{ getTaskStatusLabel(item.taskStatus) }}
-              </el-tag>
             </div>
           </el-card>
         </el-timeline-item>
       </el-timeline>
     </div>
     </div>
+
+    <!-- 查看表单详情弹窗 -->
+    <el-dialog
+      v-model="formDetailDialogVisible"
+      title="表单详情"
+      width="800px"
+      :close-on-click-modal="false"
+    >
+      <div v-if="formDetailData.rule.length > 0">
+        <form-create
+          v-model="formDetailData.formData"
+          :rule="formDetailData.rule"
+          :option="formDetailData.option"
+        />
+      </div>
+      <div v-else-if="formDetailLoading" style="text-align: center; padding: 40px;">
+        <el-icon class="is-loading"><Loading /></el-icon>
+        <div style="margin-top: 10px;">加载表单中...</div>
+      </div>
+      <div v-else style="text-align: center; padding: 40px; color: #909399;">
+        表单加载失败
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script lang="ts" setup>
 import dayjs from 'dayjs'
+import { ElMessage } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
+import FormCreate from '@form-create/element-ui'
 import * as ResponseApi from '@/api/emergency/responses'
+import * as FormApi from '@/api/bpm/form'
+import { setConfAndFields2 } from '@/utils/formCreate'
 
 defineOptions({ name: 'ResponseTimelineCard' })
 
@@ -75,10 +138,47 @@ const props = defineProps<Props>()
 const loading = ref(false)
 const timelineList = ref<any[]>([])
 
+// 表单详情弹窗相关状态
+const formDetailDialogVisible = ref(false)
+const formDetailLoading = ref(false)
+const formDetailData = ref({
+  formData: {},
+  rule: [],
+  option: {
+    submitBtn: false,
+    resetBtn: false,
+    formData: {}
+  }
+})
+
 // 格式化日期时间
-const formatDateTime = (dateTime: string) => {
+const formatDateTime = (dateTime: string | number) => {
   if (!dateTime) return '-'
-  return dayjs(dateTime).format('YYYY-MM-DD HH:mm:ss')
+  // 如果是数字时间戳
+  if (typeof dateTime === 'number') {
+    // 如果是秒级时间戳（10位数字），转换为毫秒级
+    let timestamp = dateTime.toString().length === 10 ? dateTime * 1000 : dateTime
+    // 如果服务器返回的是UTC时间戳，需要减去8小时（28800000毫秒）转换为本地时间
+    // 这里假设服务器返回的是UTC时间戳，减去8小时
+    timestamp = timestamp - 8 * 60 * 60 * 1000
+    return dayjs(timestamp).format('YYYY-MM-DD HH:mm:ss')
+  }
+  // 如果是字符串，检查是否包含时区信息
+  const dateStr = String(dateTime)
+  // 如果字符串以Z结尾或包含时区信息（如 +08:00），dayjs会自动转换
+  if (dateStr.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(dateStr)) {
+    return dayjs(dateTime).format('YYYY-MM-DD HH:mm:ss')
+  }
+  // 如果字符串不包含时区信息，假设是UTC时间字符串，需要减去8小时
+  // 先转换为时间戳，减去8小时，再格式化
+  const timestamp = new Date(dateStr).getTime()
+  const localTimestamp = timestamp - 8 * 60 * 60 * 1000
+  return dayjs(localTimestamp).format('YYYY-MM-DD HH:mm:ss')
+}
+
+// 获取数据对象（兼容 data 字段和直接字段）
+const getItemData = (item: any) => {
+  return item?.data || item || {}
 }
 
 // 获取记录类型
@@ -93,10 +193,17 @@ const getRecordType = (type: string): 'success' | 'info' | 'warning' | 'danger' 
     cancel: 'danger',
     task: 'info',
     task_complete: 'success',
+    task_completed: 'success',
     task_start: 'info',
+    task_create: 'info',
+    task_pending: 'info',
+    task_status_change: 'primary',
     response_start: 'success',
     response_upgrade: 'warning',
-    response_cancel: 'danger'
+    response_cancel: 'danger',
+    event_created: 'primary',
+    event_assess: 'warning',
+    event_report_internal: 'info'
   }
   return map[type] || 'info'
 }
@@ -113,10 +220,18 @@ const getRecordIcon = (type: string) => {
     cancel: 'ep:close',
     task: 'ep:list',
     task_complete: 'ep:circle-check',
+    task_completed: 'ep:circle-check',
     task_start: 'ep:video-play',
+    task_create: 'ep:plus',
+    task_pending: 'ep:clock',
+    task_terminate: 'ep:close',
+    task_status_change: 'ep:refresh',
     response_start: 'ep:video-play',
     response_upgrade: 'ep:arrow-up',
-    response_cancel: 'ep:close'
+    response_cancel: 'ep:close',
+    event_created: 'ep:document-add',
+    event_assess: 'ep:document-checked',
+    event_report_internal: 'ep:bell'
   }
   return map[type] || 'ep:document'
 }
@@ -133,10 +248,17 @@ const getTypeText = (type: string) => {
     cancel: '取消',
     task: '任务',
     task_complete: '任务完成',
+    task_completed: '任务完成',
     task_start: '任务开始',
+    task_create: '任务创建',
+    task_pending: '任务待处理',
+    task_status_change: '任务状态变更',
     response_start: '响应启动',
     response_upgrade: '响应升级',
-    response_cancel: '响应取消'
+    response_cancel: '响应取消',
+    event_created: '事件创建',
+    event_assess: '事件评估',
+    event_report_internal: '内部上报'
   }
   return map[type] || type
 }
@@ -153,17 +275,137 @@ const getRecordTagType = (type: string): 'success' | 'info' | 'warning' | 'dange
     cancel: 'danger',
     task: 'info',
     task_complete: 'success',
+    task_completed: 'success',
     task_start: 'info',
+    task_create: 'info',
+    task_pending: 'info',
+    task_status_change: 'info',
     response_start: 'success',
     response_upgrade: 'warning',
-    response_cancel: 'danger'
+    response_cancel: 'danger',
+    event_created: 'info',
+    event_assess: 'warning',
+    event_report_internal: 'info'
   }
   return map[type] || 'info'
+}
+
+// 解析comment，判断是否为填报表单数据
+const parseFormComment = (comment: string | undefined | null): any => {
+  if (!comment) return null
+  try {
+    const parsed = JSON.parse(comment)
+    if (parsed && parsed.isFormSubmission === true) {
+      return parsed
+    }
+  } catch (e) {
+    // 不是JSON或解析失败，返回null
+  }
+  return null
+}
+
+// 判断是否为填报表单提交
+const isFormSubmission = (data: any): boolean => {
+  const formComment = parseFormComment(data?.comment || data?.reason)
+  return !!formComment?.formName
+}
+
+// 获取表单名称
+const getFormName = (data: any): string => {
+  const formComment = parseFormComment(data?.comment || data?.reason)
+  return formComment?.formName || ''
+}
+
+// 打开查看表单详情弹窗
+const handleViewFormDetail = async (data: any) => {
+  const formComment = parseFormComment(data?.comment || data?.reason)
+  if (!formComment?.formId) {
+    ElMessage.error('缺少表单信息')
+    return
+  }
+
+  formDetailDialogVisible.value = true
+  formDetailLoading.value = true
+
+  // 重置表单数据
+  formDetailData.value = {
+    formData: {},
+    rule: [],
+    option: {
+      submitBtn: false,
+      resetBtn: false,
+      formData: {}
+    }
+  }
+
+  try {
+    // 加载表单配置
+    const formConfig = await FormApi.getForm(formComment.formId)
+    setConfAndFields2(formDetailData.value, formConfig.conf, formConfig.fields)
+    
+    // 设置表单为只读模式
+    formDetailData.value.rule.forEach((item: any) => {
+      if (item.props) {
+        item.props = { ...item.props, disabled: true }
+      } else {
+        item.props = { disabled: true }
+      }
+    })
+
+    // 填充表单数据
+    if (formComment.formData) {
+      formDetailData.value.formData = formComment.formData
+    }
+  } catch (error: any) {
+    console.error('加载表单失败:', error)
+    ElMessage.error(error?.msg || '加载表单失败，请稍后重试')
+    formDetailDialogVisible.value = false
+  } finally {
+    formDetailLoading.value = false
+  }
 }
 
 // 获取记录标题
 const getRecordTitle = (type: string, data: any) => {
   if (!type) return '操作记录'
+
+  const fromStatus = data?.fromStatus
+    const toStatus = data?.toStatus
+    const taskName = data?.taskName
+    
+  // 判断是否终止任务
+  if (type === 'task_terminate') {
+    const isTerminateTask = toStatus === 'terminated'
+    if (isTerminateTask) {
+      return taskName ? `终止任务: ${taskName}` : '终止任务'
+    }
+    return '终止任务'
+  }
+  // 特殊处理：任务状态从"处理中"变更为"已完成"时，显示"开始任务：xxxx"
+  if (type === 'task_status_change') {
+   
+    // 判断是否从"待处理"（pending）变更为"处理中"（in_progress）
+    const isPendingToInProgress = fromStatus === 'pending' && toStatus === 'in_progress'
+    
+    if (isPendingToInProgress) {
+      return taskName ? `开始任务: ${taskName}` : '开始任务'
+    }
+  
+    // 判断是否从"处理中"（in_progress）变更为"已完成"（completed）
+    const isProcessingToCompleted = fromStatus === 'in_progress' && toStatus === 'completed'
+    
+    if (isProcessingToCompleted) {
+      // 尝试解析comment，判断是否为填报表单
+      const formComment = parseFormComment(data?.comment || data?.reason)
+      if (formComment?.formName) {
+        return `填报表单: ${formComment.formName}`
+      }
+      return taskName ? `完成任务: ${taskName}` : '完成任务'
+    }
+    
+    return taskName ? `任务状态变更: ${taskName}` : '任务状态变更'
+  }
+  
   const map: Record<string, string> = {
     start: '响应启动',
     complete: '响应完成',
@@ -171,12 +413,18 @@ const getRecordTitle = (type: string, data: any) => {
     resume: '响应恢复',
     upgrade: '响应升级',
     cancel: '响应取消',
-    task: data.taskName ? `任务: ${data.taskName}` : '任务操作',
-    task_complete: data.taskName ? `任务完成: ${data.taskName}` : '任务完成',
-    task_start: data.taskName ? `任务开始: ${data.taskName}` : '任务开始',
+    task: data?.taskName ? `任务: ${data.taskName}` : '任务操作',
+    task_complete: data?.taskName ? `任务完成: ${data.taskName}` : '任务完成',
+    task_completed: data?.taskName ? `任务完成: ${data.taskName}` : '任务完成',
+    task_start: data?.taskName ? `任务开始: ${data.taskName}` : '任务开始',
+    task_create: data?.taskName ? `创建任务: ${data.taskName}` : '创建任务',
+    task_pending: data?.taskName ? `任务待处理: ${data.taskName}` : '任务待处理',
     response_start: '应急响应启动',
     response_upgrade: '应急响应升级',
-    response_cancel: '应急响应取消'
+    response_cancel: '应急响应取消',
+    event_created: data?.eventName ? `事件创建: ${data.eventName}` : '事件创建',
+    event_assess: '事件评估',
+    event_report_internal: '内部上报'
   }
   return map[type] || '操作记录'
 }
@@ -204,10 +452,38 @@ const getRecordContent = (type: string, data: any) => {
       return data.reason || data.comment || '响应已取消'
     case 'task':
     case 'task_complete':
+    case 'task_completed':
     case 'task_start':
       return data.result || data.comment || data.content || data.description || '任务操作'
+    case 'task_create':
+      return data.comment || data.description || `任务 "${data.taskName || ''}" 已创建`
+    case 'task_pending':
+      return data.comment || `任务 "${data.taskName || ''}" 进入待处理状态`
+    case 'task_status_change':
+      // 判断是否为填报表单完成
+      const formComment = parseFormComment(data.comment || data.reason)
+      if (formComment?.formName) {
+        return `已填写表单: ${formComment.formName}`
+      }
+      if (data.fromStatus && data.toStatus) {
+        const fromLabel = getTaskStatusLabel(data.fromStatus)
+        const toLabel = getTaskStatusLabel(data.toStatus)
+        return data.reason || `任务状态从 "${fromLabel}" 变更为 "${toLabel}"`
+      }
+      return data.reason || data.comment || '任务状态已变更'
+    case 'event_created':
+      return data.eventName ? `事件已创建，编号: ${data.eventCode || '-'}` : '事件已创建'
+    case 'event_assess':
+      if (data.originalLevel && data.newLevel) {
+        return data.reason || `事件等级从 "${data.originalLevel}级" 调整为 "${data.newLevel}级"`
+      } else if (data.newLevel) {
+        return data.reason || `事件等级设置为 "${data.newLevel}级"`
+      }
+      return data.reason || data.meetingRecord || '事件评估'
+    case 'event_report_internal':
+      return data.content || '内部上报'
     default:
-      return data.comment || data.content || data.description || data.reason || JSON.stringify(data)
+      return data.comment || data.content || data.description || data.reason || ''
   }
 }
 
@@ -223,9 +499,11 @@ const getTaskStatusLabel = (status: string | undefined): string => {
   const statusMap: Record<string, string> = {
     pending: '待处理',
     processing: '处理中',
+    in_progress: '处理中',
     completed: '已完成',
     suspended: '已暂停',
-    cancelled: '已取消'
+    cancelled: '已取消',
+    terminated: '已终止'
   }
   return statusMap[status] || status
 }
@@ -236,9 +514,11 @@ const getTaskStatusTagType = (status: string | undefined): 'success' | 'info' | 
   const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
     pending: 'info',
     processing: 'warning',
+    in_progress: 'warning',
     completed: 'success',
     suspended: 'info',
-    cancelled: 'danger'
+    cancelled: 'danger',
+    terminated: 'danger'
   }
   return map[status] || 'info'
 }
@@ -272,8 +552,16 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
     
     // 按时间倒序排列（最新的在前）
     timelineList.value.sort((a, b) => {
-      const timeA = new Date(a.timestamp || a.createTime || a.createdAt || 0).getTime()
-      const timeB = new Date(b.timestamp || b.createTime || b.createdAt || 0).getTime()
+      const getTimestamp = (item: any) => {
+        const ts = item.timestamp || item.createTime || item.createdAt || 0
+        // 如果是数字，直接返回；如果是字符串，转换为时间戳
+        if (typeof ts === 'number') {
+          return ts
+        }
+        return new Date(ts).getTime()
+      }
+      const timeA = getTimestamp(a)
+      const timeB = getTimestamp(b)
       return timeB - timeA
     })
   } catch (error) {
@@ -334,6 +622,7 @@ defineExpose({
   .card-content {
     flex: 1;
     overflow-y: auto;
+    padding-left: 10px;
   }
 
   .empty-timeline {
@@ -355,7 +644,25 @@ defineExpose({
           font-size: 12px;
           margin-bottom: 8px;
         }
+
+        // 第一条时间轴项的 dot 节点样式
+        &:first-child {
+          .el-timeline-item__node {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+        }
       }
+    }
+
+    .latest-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      // min-width: 36px;
+      font-weight: 500;
+      transform: translateX(-40%);
     }
   }
 
@@ -389,6 +696,15 @@ defineExpose({
       margin-bottom: 8px;
       word-break: break-word;
       white-space: pre-wrap;
+
+      .form-link {
+        color: #409eff;
+        text-decoration: underline;
+        cursor: pointer;
+        &:hover {
+          color: #66b1ff;
+        }
+      }
     }
 
     .record-footer {
@@ -416,7 +732,34 @@ defineExpose({
       gap: 8px;
       margin-top: 8px;
       padding-top: 8px;
+      padding-bottom: 8px;
       border-top: 1px solid #f0f0f0;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .record-event-assess {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      border-top: 1px solid #f0f0f0;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .record-event-report {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      border-top: 1px solid #f0f0f0;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 12px;
+      color: #909399;
     }
   }
 }
