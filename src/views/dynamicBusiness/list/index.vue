@@ -37,14 +37,14 @@
         >
           编辑
         </el-button> -->
-        <!-- <el-button
+        <el-button
           link
           type="danger"
           size="small"
           @click="handleDelete(row)"
         >
           删除
-        </el-button> -->
+        </el-button>
       </template>
       <template #status="{ row }">
         <dict-tag :type=" DICT_TYPE.COMMON_STATUS" :value="row.status" />
@@ -60,10 +60,22 @@ import { BusinessTypeApi } from '@/api/system/businessType'
 import type { BusinessTypeRespVO } from '@/api/system/businessType'
 import { DICT_TYPE } from '@/utils/dict'
 import BusinessRelationDrawer from './BusinessRelationDrawer.vue'
+import { ElMessageBox } from 'element-plus'
+import * as MenuApi from '@/api/system/menu'
+import { SystemMenuTypeEnum } from '@/utils/constants'
+import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
+import { usePermissionStoreWithOut } from '@/store/modules/permission'
+import { useUserStoreWithOut } from '@/store/modules/user'
+import { useRouter } from 'vue-router'
+import { nextTick } from 'vue'
 
 defineOptions({ name: 'DynamicBusinessConfig' })
 
 const message = useMessage() // 消息弹窗
+const { wsCache } = useCache()
+const permissionStore = usePermissionStoreWithOut()
+const userStore = useUserStoreWithOut()
+const router = useRouter()
 
 const loading = ref(false) // 列表的加载中
 const list = ref<BusinessTypeRespVO[]>([]) // 列表的数据
@@ -237,8 +249,7 @@ const handlePageSizeChange = (size: number) => {
 
 /** 新增操作 */
 const handleAdd = () => {
-  // TODO: 打开新增对话框
-  message.info('新增功能待实现')
+  router.push('/dynamicBusiness/dynamicBusinessMain')
 }
 
 /** 编辑操作 */
@@ -248,9 +259,113 @@ const handleEdit = (_row: any) => {
 }
 
 /** 删除操作 */
-const handleDelete = async (_row: any) => {
-  // TODO: 删除确认和接口调用
-  message.warning('删除功能待实现')
+const handleDelete = async (row: BusinessTypeRespVO) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除业务类型 "${row.label}" 吗？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    const dictValue = row.value // 业务类型编码，例如：region, equipment 等
+    
+    // 1. 查找并删除对应的菜单和目录
+    try {
+      // 获取菜单列表
+      const menuList = await MenuApi.getMenuList({})
+      const menus = Array.isArray(menuList) ? menuList : menuList?.list || []
+      
+      // 查找业务目录：path = `/${dictValue}`，parentId = 0，type = DIR
+      const businessDirPath = `/${dictValue}`
+      const businessDir = menus.find((menu: any) => 
+        menu.path === businessDirPath && 
+        menu.type === SystemMenuTypeEnum.DIR &&
+        menu.parentId === 0
+      )
+      
+      // 如果找到业务目录，查找该目录下的所有子菜单
+      if (businessDir) {
+        // 查找目录下的所有子菜单（parentId = 业务目录ID）
+        const childMenus = menus.filter((menu: any) => 
+          menu.parentId === businessDir.id
+        )
+        
+        // 先删除所有子菜单
+        if (childMenus.length > 0) {
+          for (const childMenu of childMenus) {
+            try {
+              await MenuApi.deleteMenu(childMenu.id)
+              console.log('子菜单删除成功:', childMenu.id, childMenu.name)
+            } catch (error: any) {
+              console.warn('删除子菜单失败:', childMenu.id, error)
+              // 继续删除其他子菜单，不阻止后续流程
+            }
+          }
+        }
+        
+        // 再删除业务目录（父目录）
+        try {
+          await MenuApi.deleteMenu(businessDir.id)
+          console.log('业务目录删除成功:', businessDir.id)
+        } catch (error: any) {
+          console.warn('删除业务目录失败:', error)
+          // 不阻止后续流程，继续删除业务类型
+        }
+      }
+    } catch (error: any) {
+      console.warn('查找或删除菜单/目录时出错:', error)
+      // 不阻止后续流程，继续删除业务类型
+    }
+    
+    // 2. 删除业务类型
+    await BusinessTypeApi.delete(row.id)
+    
+    // 3. 刷新菜单
+    try {
+      // 删除菜单缓存
+      wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
+      wsCache.delete(CACHE_KEY.USER)
+      
+      // 重新获取用户信息（会更新菜单）
+      await userStore.setUserInfoAction()
+      
+      // 等待一小段时间，确保数据更新完成
+      await new Promise(resolve => setTimeout(resolve, 300))
+      
+      // 重新生成路由
+      await permissionStore.generateRoutes()
+      
+      // 等待 Vue 更新完成
+      await nextTick()
+      
+      // 动态添加路由
+      const routes = permissionStore.getAddRouters
+      routes.forEach((route) => {
+        router.addRoute(route as any)
+      })
+      
+      // 再次等待，确保路由注册完成
+      await nextTick()
+    } catch (error: any) {
+      console.warn('刷新菜单时出错:', error)
+      // 即使刷新菜单失败，也提示删除成功
+    }
+    
+    message.success('删除成功')
+    
+    // 4. 刷新列表
+    await getList()
+  } catch (error: any) {
+    // 用户取消删除时不显示错误
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      message.error(error?.message || '删除失败')
+    }
+  }
 }
 
 /** 筛选操作 */

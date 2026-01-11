@@ -535,56 +535,66 @@ const handleNext = async () => {
     }
 
     // 2. 创建菜单
-    // 查询菜单列表，找到 path 为 '/dynamicBusiness' 的菜单ID
-    let templateParentId = 0 // 默认值为0（顶级菜单）
+    // 业务目录创建在根目录下（和首页并列）
+    let businessDirId = 0 // 业务目录ID
     let menuPathWithoutQuery = ''
+    
+    // 2.1 创建业务目录（在根目录下）
+    // 目录路径必须以 "/" 开头，符合 Vue Router 的要求
+    const businessDirPath = `/${dictValue}` // 业务目录路径，例如：/region, /equipment 等
     try {
+      loadingInstance?.setText('正在创建业务目录...')
+      // 检查目录是否已存在
       let menuList = await MenuApi.getMenuList({})
       let menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-      let templateMenu = menus.find((menu: any) => menu.path === '/dynamicBusiness' || menu.path === 'dynamicBusiness')
+      let existingDir = menus.find((menu: any) => 
+        menu.path === businessDirPath && 
+        menu.type === SystemMenuTypeEnum.DIR &&
+        menu.parentId === 0 // 根目录下的目录
+      )
       
-      // 如果找不到 /dynamicBusiness 菜单，就先创建它
-      if (!templateMenu) {
-        try {
-          await MenuApi.createMenu({
-            name: '动态业务',
-            permission: '',
-            type: SystemMenuTypeEnum.DIR,
-            sort: 100,
-            parentId: 0,
-            path: '/dynamicBusiness',
-            icon: 'ep:folder',
-            component: '',
-            componentName: '',
-            status: CommonStatusEnum.ENABLE,
-            visible: true,
-            keepAlive: false,
-            alwaysShow: true
-          } as unknown as MenuApi.MenuVO)
-        } catch (error: any) {
-          console.error('创建父菜单失败:', error)
-          message.error(error?.msg || error?.message || '创建父菜单失败，请重试')
-          return
-        }
+      if (existingDir) {
+        businessDirId = existingDir.id
+      } else {
+        // 创建业务目录（parentId = 0 表示根目录）
+        await MenuApi.createMenu({
+          name: formData.businessName.trim(),
+          permission: '',
+          type: SystemMenuTypeEnum.DIR,
+          sort: Number(maxSort) || 0,
+          parentId: 0, // 根目录
+          path: businessDirPath, // 路径以 "/" 开头
+          icon: 'ep:folder-opened',
+          component: '',
+          componentName: '',
+          status: CommonStatusEnum.ENABLE,
+          visible: true,
+          keepAlive: false,
+          alwaysShow: true
+        } as unknown as MenuApi.MenuVO)
         
-        // 重新查询菜单列表以获取新创建的菜单ID
+        // 重新查询菜单列表以获取新创建的目录ID
         menuList = await MenuApi.getMenuList({})
         menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-        templateMenu = menus.find((menu: any) => menu.path === '/dynamicBusiness' || menu.path === 'dynamicBusiness')
-      }
-      
-      if (templateMenu) {
-        templateParentId = templateMenu.id
+        const newDir = menus.find((menu: any) => 
+          menu.path === businessDirPath && 
+          menu.type === SystemMenuTypeEnum.DIR &&
+          menu.parentId === 0 // 根目录下的目录
+        )
+        if (newDir) {
+          businessDirId = newDir.id
+        }
       }
     } catch (error: any) {
-      console.error('查询菜单列表失败:', error)
-      message.error(error?.msg || error?.message || '查询菜单列表失败，请重试')
+      console.error('创建业务目录失败:', error)
+      message.error(error?.msg || error?.message || '创建业务目录失败，请重试')
       return
     }
     
-    // 创建业务菜单
+    // 2.2 创建业务菜单（在业务目录下）
     // 子菜单的 path 应该是相对路径（不带 /），且不包含 query 参数（query 会在路由生成时解析到 meta.query）
-    menuPathWithoutQuery = `dynamicBusiness${dictValue}`
+    // 但这里需要完整路径，因为业务目录路径已经包含 "/"
+    menuPathWithoutQuery = `${businessDirPath}/index`
     // const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${showCategoryTree}`
     const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${formData.needClassification === 'yes' ? '1' : '0'}`
     
@@ -606,6 +616,7 @@ const handleNext = async () => {
     
     // 创建业务菜单，如果失败则停止执行
     try {
+      loadingInstance?.setText('正在创建业务菜单...')
       await MenuApi.createMenu({
         alwaysShow: true,
         // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
@@ -614,10 +625,10 @@ const handleNext = async () => {
         icon: "ep:chat-line-round",
         keepAlive: true,
         name: formData.businessName.trim(),
-        parentId: templateParentId,
+        parentId: businessDirId, // 使用业务目录ID作为父ID
         path: menuPath, // path 可以包含 query，路由生成时会自动解析
         permission: "",
-        sort: Number(maxSort) || 0,
+        sort: 1, // 目录下的第一个菜单，排序为1
         status: CommonStatusEnum.ENABLE,
         type: SystemMenuTypeEnum.MENU,
         visible: true
@@ -685,10 +696,10 @@ const handleNext = async () => {
     await new Promise(resolve => setTimeout(resolve, 1000))
     
     // 构建完整的路径
-    // 父菜单路径是 /dynamicBusiness，子菜单 path 是 dynamicBusiness1?query=1
-    // 在路由生成时，query 会被解析到 meta.query，path 只保留 dynamicBusiness1
-    // 最终完整路径应该是 /dynamicBusiness/dynamicBusiness1，query 作为参数传递
-    const fullPath = `/dynamicBusiness/${menuPathWithoutQuery}`
+    // 现在结构是：/${dictValue}/index（业务目录在根目录下，和首页并列）
+    // menuPathWithoutQuery 已经是 /${dictValue}/index（包含 "/"）
+    // 所以直接使用 menuPathWithoutQuery 即可
+    const fullPath = menuPathWithoutQuery
     const queryParams = { query: dictValue }
     
     // 调试：打印所有路由
