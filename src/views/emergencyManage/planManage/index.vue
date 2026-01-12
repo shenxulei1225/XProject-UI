@@ -76,8 +76,40 @@
             :expand-on-click-node="false"
             node-key="id"
             :default-expanded-keys="expandedKeys"
+            :default-expand-all="true"
             @node-click="handleTreeClick"
-          />
+          >
+            <template #default="{ data }">
+              <div
+                class="custom-tree-node"
+                @mouseenter="hoveredNodeId = data.id"
+                @mouseleave="hoveredNodeId = null"
+              >
+                <span class="node-label">{{ data.name }}</span>
+                <span
+                  class="node-actions"
+                  v-if="data.id !== 'all'"
+                  :class="{ visible: hoveredNodeId === data.id }"
+                >
+                  <el-tooltip content="新增子分类" placement="top">
+                    <el-icon class="action-icon" @click.stop="handleCategoryAddChild(data)">
+                      <Plus />
+                    </el-icon>
+                  </el-tooltip>
+                  <el-tooltip content="编辑" placement="top">
+                    <el-icon class="action-icon" @click.stop="handleCategoryEdit(data)">
+                      <Edit />
+                    </el-icon>
+                  </el-tooltip>
+                  <el-tooltip content="删除" placement="top">
+                    <el-icon class="action-icon danger" @click.stop="handleCategoryDelete(data)">
+                      <Delete />
+                    </el-icon>
+                  </el-tooltip>
+                </span>
+              </div>
+            </template>
+          </el-tree>
         </div>
       </template>
     </ProTable>
@@ -140,6 +172,8 @@ const message = useMessage() // 消息弹窗
 const { t } = useI18n() // 国际化
 const router = useRouter() // 路由
 
+const BUSINESS_TYPE_CODE = 'emergency_event'
+
 // 新增分类提示的 localStorage key
 const CATEGORY_ADD_TIP_KEY = 'planManage_categoryAddTip_dontShow'
 
@@ -166,13 +200,14 @@ const statusOptions = ref(getIntDictOptions(DICT_TYPE.START_STOP_STATUS))
 // 预案分类树选项
 const planCategoryTreeOptions = ref<any[]>([])
 const treeRef = ref()
+const hoveredNodeId = ref<string | number | null>(null)
 // 展开的节点 keys
 const expandedKeys = ref<string[]>(['all'])
 
 /** 获取预案分类树数据（使用业务分类 businessTypeCode = 'emergency_event'） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'emergency_event' })
+    const data = await CategoryApi.getCategoryTree({ businessTypeCode: BUSINESS_TYPE_CODE })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {
@@ -419,7 +454,7 @@ const handleOpenCategoryManage = () => {
   const dontShow = localStorage.getItem(CATEGORY_ADD_TIP_KEY)
   if (dontShow === 'true') {
     // 如果已设置不再提示，直接打开
-    categoryDrawerRef.value?.open('create', undefined, 1)
+    categoryDrawerRef.value?.open('create', undefined, BUSINESS_TYPE_CODE)
     return
   }
 
@@ -437,7 +472,7 @@ const handleCategoryTipConfirm = () => {
   // 关闭对话框
   categoryTipDialogVisible.value = false
   // 打开分类管理抽屉
-  categoryDrawerRef.value?.open('create', undefined, 1)
+  categoryDrawerRef.value?.open('create', undefined, BUSINESS_TYPE_CODE)
 }
 
 /** 分类管理成功后刷新分类树 */
@@ -447,6 +482,40 @@ const handleCategoryManageSuccess = async () => {
   await nextTick()
   expandedKeys.value = ['all']
   treeRef.value?.setCurrentKey('all')
+}
+
+/** 树节点操作：新增子分类 */
+const handleCategoryAddChild = (data: any) => {
+  const parentId = data?.id === 'all' ? 0 : data?.id
+  const sort = (data?.children?.length || 0) + 1
+  categoryDrawerRef.value?.open('create', undefined, BUSINESS_TYPE_CODE, parentId, sort)
+}
+
+/** 树节点操作：编辑分类 */
+const handleCategoryEdit = (data: any) => {
+  if (!data || data.id === 'all') return
+  categoryDrawerRef.value?.open('update', data.id, BUSINESS_TYPE_CODE)
+}
+
+/** 树节点操作：删除分类 */
+const handleCategoryDelete = async (data: any) => {
+  if (!data || data.id === 'all') return
+  if (data.children?.length) {
+    message.warning('请先删除该分类下的子分类')
+    return
+  }
+  try {
+    await message.delConfirm()
+    await CategoryApi.deleteCategory({ id: data.id })
+    message.success(t('common.delSuccess'))
+    // 删除后重置为全部并刷新列表
+    await getPlanCategoryTreeOptions()
+    await nextTick()
+    expandedKeys.value = ['all']
+    treeRef.value?.setCurrentKey('all')
+    queryParams.planType = undefined
+    await getList()
+  } catch {}
 }
 
 /** 删除按钮操作 */
@@ -582,6 +651,47 @@ onMounted(async () => {
         font-weight: 500;
       }
     }
+  }
+}
+
+.custom-tree-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-right: 4px;
+  box-sizing: border-box;
+}
+
+.node-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+
+  &.visible {
+    opacity: 1;
+  }
+}
+
+.action-icon {
+  cursor: pointer;
+  color: var(--el-text-color-regular);
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+
+  &.danger:hover {
+    color: var(--el-color-danger);
   }
 }
 </style>
