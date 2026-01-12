@@ -49,6 +49,15 @@
           确认事件
         </el-button>
         <el-button
+          v-if="row.status === 'warning'"
+          link
+          type="warning"
+          size="small"
+          @click="openResponseDetail(row)"
+        >
+          预警指挥
+        </el-button>
+        <el-button
           v-if="canStartResponse(row)"
           link
           type="success"

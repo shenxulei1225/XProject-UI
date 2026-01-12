@@ -84,7 +84,13 @@
           </el-button>
 
           
-          
+          <el-button
+            v-if="canOpenWarningDetail"
+            type="warning"
+            @click="openResponseDetail"
+          >
+            预警指挥
+          </el-button>
           
           <el-button
             v-if="canOpenResponseDetail"
@@ -343,6 +349,27 @@
             <el-radio value="false_alarm">误报</el-radio>
             <el-radio value="ignore">忽略</el-radio>
           </el-radio-group>
+        </el-form-item>
+        <el-form-item
+          v-if="confirmForm.result === 'real'"
+          label="选择预案"
+          prop="planId"
+        >
+          <el-select
+            v-model="confirmForm.planId"
+            placeholder="选择后自动进入预警阶段"
+            style="width: 100%"
+            filterable
+            clearable
+            :loading="planOptionsLoading"
+          >
+            <el-option
+              v-for="plan in planOptions"
+              :key="plan.id"
+              :label="plan.planName"
+              :value="plan.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="确认意见">
           <el-input
@@ -645,6 +672,12 @@ const canCancelResponse = computed(() => {
   return response && response.status === 'executing'
 })
 
+// 是否可以打开预警指挥（事件状态为预警中）
+const canOpenWarningDetail = computed(() => {
+  const status = currentEventDetail.value?.status
+  // 只在响应中状态时显示响应指挥按钮
+  return status === 'warning'
+})
 // 是否可以打开响应指挥（事件状态为响应中）
 const canOpenResponseDetail = computed(() => {
   const status = currentEventDetail.value?.status
@@ -1023,17 +1056,40 @@ const confirmFormRef = ref<FormInstance>()
 const confirmForm = reactive<{
   eventId: number | null
   result: 'real' | 'false_alarm' | 'ignore' | ''
+  planId: number | null
   comment: string
 }>({
   eventId: null,
   result: '',
+  planId: null,
   comment: ''
 })
 
 const confirmRules = reactive<FormRules>({
-  result: [{ required: true, message: '请选择确认结果', trigger: 'change' }]
+  result: [{ required: true, message: '请选择确认结果', trigger: 'change' }],
+  planId: [
+    {
+      validator: (_rule, value, callback) => {
+        if (confirmForm.result === 'real' && !value) {
+          callback(new Error('真实事件需选择应急预案'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'change'
+    }
+  ]
   // comment 字段非必填，与后端 EventConfirmReqVO 一致
 })
+
+watch(
+  () => confirmForm.result,
+  (val) => {
+    if (val !== 'real') {
+      confirmForm.planId = null
+    }
+  }
+)
 
 const openConfirmDialog = () => {
   if (!props.event?.id) {
@@ -1042,14 +1098,20 @@ const openConfirmDialog = () => {
   }
   confirmForm.eventId = props.event.id
   confirmForm.result = ''
+  confirmForm.planId = null
   confirmForm.comment = ''
   confirmFormRef.value?.clearValidate()
+  // 确保预案列表已加载
+  if (planOptions.value.length === 0) {
+    loadPlanOptions(props.event?.eventType)
+  }
   confirmDialogVisible.value = true
 }
 
 const resetConfirmForm = () => {
   confirmForm.eventId = null
   confirmForm.result = ''
+  confirmForm.planId = null
   confirmForm.comment = ''
   confirmFormRef.value?.clearValidate()
 }
@@ -1062,10 +1124,18 @@ const submitConfirm = async () => {
     ElMessage.error('缺少事件ID，无法确认')
     return
   }
+  if (confirmForm.result === 'real' && !confirmForm.planId) {
+    ElMessage.error('真实事件必须选择应急预案')
+    return
+  }
 
   try {
-    const payload: { result: string; comment?: string } = {
+    const payload: { result: string; comment?: string; planId?: number } = {
       result: confirmForm.result
+    }
+    // 真实事件时必须携带预案ID，供后端自动生成预警任务
+    if (confirmForm.result === 'real' && confirmForm.planId) {
+      payload.planId = confirmForm.planId
     }
     // comment 为可选字段，只有当有值时才传递（与后端 EventConfirmReqVO 一致）
     if (confirmForm.comment && confirmForm.comment.trim()) {

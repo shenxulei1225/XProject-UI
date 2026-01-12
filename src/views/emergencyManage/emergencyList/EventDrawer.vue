@@ -389,13 +389,16 @@ const submitForm = async () => {
 
   formLoading.value = true
   try {
+    // 如果发现时间为空，默认使用发生时间
+    const discoveredAt = formData.value.discoveredAt || formData.value.occurredAt
+    
     const rawPayload: any = {
       eventCode: formData.value.eventCode,
       eventType: formData.value.eventType,
       eventSubType: formData.value.eventSubType,
       eventLevel: formData.value.eventLevel,
       occurredAt: formData.value.occurredAt,
-      discoveredAt: formData.value.discoveredAt,
+      discoveredAt: discoveredAt,
       description: formData.value.description,
       impactSummary: formData.value.impactSummary,
       reportedBy: formData.value.reportedBy,
@@ -406,8 +409,12 @@ const submitForm = async () => {
       attachments: formData.value.attachments
     }
 
-    // 提交前去掉所有空参数
+    // 提交前去掉所有空参数（但保留 discoveredAt，因为后端要求必填）
     const payload = cleanObject(rawPayload)
+    // 确保 discoveredAt 始终存在（即使为空字符串，也要使用 occurredAt 作为默认值）
+    if (!payload.discoveredAt) {
+      payload.discoveredAt = discoveredAt
+    }
 
     if (formType.value === 'update' && formData.value.id) {
       // 没有专门的更新接口，这里按"追加事件报告"处理

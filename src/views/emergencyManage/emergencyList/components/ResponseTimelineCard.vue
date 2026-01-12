@@ -140,13 +140,16 @@ import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import FormCreate from '@form-create/element-ui'
 import * as ResponseApi from '@/api/emergency/responses'
+import * as EventApi from '@/api/emergency/event'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
+import { getDictLabel, DICT_TYPE } from '@/utils/dict'
 
 defineOptions({ name: 'ResponseTimelineCard' })
 
 interface Props {
-  responseId: number
+  responseId?: number
+  eventId?: number
 }
 
 const props = defineProps<Props>()
@@ -218,6 +221,7 @@ const getRecordType = (type: string): 'success' | 'info' | 'warning' | 'danger' 
     response_upgrade: 'warning',
     response_cancel: 'danger',
     event_created: 'primary',
+    event_status_change: 'info',
     event_assess: 'warning',
     event_report_internal: 'info',
     event_report_external: 'info'
@@ -247,6 +251,7 @@ const getRecordIcon = (type: string) => {
     response_upgrade: 'ep:arrow-up',
     response_cancel: 'ep:close',
     event_created: 'ep:document-add',
+    event_status_change: 'ep:refresh',
     event_assess: 'ep:document-checked',
     event_report_internal: 'ep:message',
     event_report_external: 'ep:message'
@@ -527,6 +532,9 @@ const getRecordTitle = (type: string, data: any) => {
     response_upgrade: '应急响应升级',
     response_cancel: '应急响应取消',
     event_created: data?.eventName ? `事件创建: ${data.eventName}` : '事件创建',
+    event_status_change: data?.fromStatus && data?.toStatus 
+      ? `事件状态变更: ${getEventStatusLabel(data.fromStatus)} → ${getEventStatusLabel(data.toStatus)}`
+      : '事件状态变更',
     event_assess: '事件评估',
     event_report_internal: '内部上报'
   }
@@ -577,6 +585,13 @@ const getRecordContent = (type: string, data: any) => {
       return data.reason || data.comment || '任务状态已变更'
     case 'event_created':
       return data.eventName ? `事件已创建，编号: ${data.eventCode || '-'}` : '事件已创建'
+    case 'event_status_change':
+      if (data.fromStatus && data.toStatus) {
+        const fromLabel = getEventStatusLabel(data.fromStatus)
+        const toLabel = getEventStatusLabel(data.toStatus)
+        return data.reason || `事件状态从 "${fromLabel}" 变更为 "${toLabel}"`
+      }
+      return data.reason || '事件状态已变更'
     case 'event_assess':
       if (data.originalLevel && data.newLevel) {
         return data.reason || `事件等级从 "${data.originalLevel}级" 调整为 "${data.newLevel}级"`
@@ -602,6 +617,14 @@ const getRecordContent = (type: string, data: any) => {
 const getRecordOperator = (data: any) => {
   if (!data) return ''
   return data.operator || data.operatorName || data.creator || data.creatorName || data.createdBy || '-'
+}
+
+// 获取事件状态标签
+const getEventStatusLabel = (status: string | undefined): string => {
+  if (!status) {
+    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
+  }
+  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
 }
 
 // 获取任务状态标签
@@ -636,17 +659,33 @@ const getTaskStatusTagType = (status: string | undefined): 'success' | 'info' | 
 
 /** 加载时间轴数据 */
 const loadTimeline = async (pageNo = 1, pageSize = 100) => {
-  if (!props.responseId) {
+  // 预警阶段：使用eventId调用事件时间轴接口
+  // 响应阶段：使用responseId调用响应时间轴接口（内部会包含预警+响应的数据）
+  if (!props.eventId && !props.responseId) {
     timelineList.value = []
     return
   }
   
   loading.value = true
   try {
-    const res: any = await ResponseApi.getResponseTimeline(props.responseId, {
-      pageNo,
-      pageSize
-    })
+    let res: any
+    
+    if (props.responseId) {
+      // 响应阶段：调用响应时间轴接口（后端会返回预警+响应的完整时间轴）
+      res = await ResponseApi.getResponseTimeline(props.responseId, {
+        pageNo,
+        pageSize
+      })
+    } else if (props.eventId) {
+      // 预警阶段：调用事件时间轴接口
+      res = await EventApi.getEventTimeline(props.eventId, {
+        pageNo,
+        pageSize
+      })
+    } else {
+      timelineList.value = []
+      return
+    }
     
     // 兼容不同的数据结构
     if (Array.isArray(res)) {
@@ -683,11 +722,11 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
   }
 }
 
-// 监听 responseId 变化
-watch(() => props.responseId, (newId, oldId) => {
-  if (newId && newId !== oldId) {
+// 监听 responseId 和 eventId 变化
+watch([() => props.responseId, () => props.eventId], ([newResponseId, newEventId], [oldResponseId, oldEventId]) => {
+  if ((newResponseId && newResponseId !== oldResponseId) || (newEventId && newEventId !== oldEventId)) {
     loadTimeline()
-  } else if (!newId) {
+  } else if (!newResponseId && !newEventId) {
     timelineList.value = []
   }
 }, { immediate: true })

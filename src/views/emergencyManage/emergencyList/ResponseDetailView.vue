@@ -21,8 +21,11 @@
           <div class="event-title">
             <div class="event-title-left">
               {{ eventDetail?.eventCode }}{{ eventDetail?.eventType ? `-${getEventTypeNameFn(eventDetail?.eventType)}` : '' }}
-              <el-tag v-if="eventDetail?.status" :type="getEventStatusTagType(eventDetail?.status)">
+              <el-tag v-if="eventDetail?.status&&eventDetail?.status!='warning'" :type="getEventStatusTagType(eventDetail?.status)">
                 {{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}-{{ getEventStatusLabel(eventDetail?.status) }}
+              </el-tag>
+              <el-tag v-else :type="getEventStatusTagType(eventDetail?.status)">
+                预警中
               </el-tag>
             </div>
             <div class="event-title-right" v-if="getLocationText(eventDetail) !== '-'">
@@ -72,11 +75,17 @@
             :response-id="responseInfo?.id"
             :response-status="responseInfo?.status"
             :response-info="responseInfo"
+            :event-status="eventDetail?.status"
             @success="handleTaskSuccess"
           />
         </div>
         <div class="content-bottom-right">
-          <ResponseTimelineCard v-if="responseInfo?.id" ref="timelineCardRef" :response-id="responseInfo.id" />
+          <ResponseTimelineCard 
+            v-if="responseInfo?.id || eventDetail?.status === 'warning'" 
+            ref="timelineCardRef" 
+            :response-id="responseInfo?.id" 
+            :event-id="eventDetail?.id"
+          />
         </div>
       </div>
     </div>
@@ -84,6 +93,7 @@
 </template>
 
 <script lang="ts" setup>
+import { nextTick } from 'vue'
 import { ArrowLeft, Location } from '@element-plus/icons-vue'
 import { formatDate } from '@/utils/formatTime'
 import { getDictLabel, DICT_TYPE } from '@/utils/dict'
@@ -284,12 +294,13 @@ const handleBack = () => {
 }
 
 /** 任务操作成功 */
-const handleTaskSuccess = () => {
+const handleTaskSuccess = async () => {
   // 重新加载响应详情以获取最新任务状态
   if (responseInfo.value?.id) {
     loadResponseDetail(responseInfo.value.id)
   }
-  // 刷新时间轴
+  // 刷新时间轴 - 使用 nextTick 确保 DOM 更新完成后再刷新
+  await nextTick()
   if (timelineCardRef.value) {
     timelineCardRef.value.loadTimeline()
   }
