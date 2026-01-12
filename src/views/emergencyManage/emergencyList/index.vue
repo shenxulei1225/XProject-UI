@@ -364,6 +364,30 @@ const getEventLevelLabel = (eventLevel: string | undefined) => {
 
 /** 获取事件状态标签 - 使用字典 */
 const getEventStatusLabel = (status: string | undefined): string => {
+  
+  // 手动确定
+  if (status === 'pending') {
+    return '待确认'
+  }
+  if (status === 'warning') {
+    return '预警阶段'
+  }
+  if (status === 'responding') {
+    return '响应中'
+  }
+  if (status === 'processing') {
+    return '处理中'
+  }
+  if (status === 'monitoring') {
+    return '监控中'
+  }
+  if (status === 'closed') {
+    return '事件终止'
+  }
+  if (status === 'cancelled') {
+    return '事件终止'
+  }
+
   if (!status) {
     return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
   }
