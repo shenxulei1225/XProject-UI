@@ -21,6 +21,7 @@
               :props="defaultProps"
               check-strictly
               node-key="id"
+              default-expand-all
               placeholder="请选择归属部门"
             />
           </el-form-item>

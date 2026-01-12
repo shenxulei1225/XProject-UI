@@ -64,7 +64,7 @@
           size="small"
           @click="openResponseDetail(row)"
         >
-          响应详情
+          应急指挥
         </el-button>
         <el-button
           link
@@ -115,7 +115,7 @@
     @success="handleDrawerSuccess"
   />
 
-  <!-- 响应详情视图 -->
+  <!-- 应急指挥视图 -->
   <ResponseDetailView
     v-if="responseDetailVisible"
     :event="currentResponseEvent"
@@ -457,10 +457,10 @@ const canJudge = (row: EmergencyItem) => {
   return row.status && row.status !== 'pending'
 }
 
-/** 判断是否已有响应（用于显示响应详情按钮） */
+/** 判断是否已有响应（用于显示应急指挥按钮） */
 const hasResponse = (row: EmergencyItem) => {
   const status = row.status
-  // 只在响应中状态时显示响应详情按钮
+  // 只在响应中状态时显示应急指挥按钮
   return status === 'responding'
 }
 
@@ -499,11 +499,11 @@ const handleDrawerSuccess = () => {
   autoOpenStartResponse.value = false
 }
 
-/** 响应详情视图相关 */
+/** 应急指挥视图相关 */
 const responseDetailVisible = ref(false)
 const currentResponseEvent = ref<EmergencyItem | null>(null)
 
-/** 打开响应详情视图 */
+/** 打开应急指挥视图 */
 const openResponseDetail = async (row: EmergencyItem) => {
   currentResponseEvent.value = row
   responseDetailVisible.value = true
@@ -515,7 +515,7 @@ const handleBackToList = () => {
   currentResponseEvent.value = null
 }
 
-/** 响应详情操作成功后的处理 */
+/** 应急指挥操作成功后的处理 */
 const handleResponseDetailSuccess = () => {
   getList()
 }

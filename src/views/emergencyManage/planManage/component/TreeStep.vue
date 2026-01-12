@@ -8,6 +8,8 @@
             <div  style="display: flex;justify-content: center;align-items: center;color: #67C23A;cursor: pointer;">
                 <img :src="expandRightIcon" v-if="isActive&&treeData.stepStage != 1" @click="changeActive('left')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <img :src="expandLeftIcon" v-if="!isActive&&treeData.stepStage != 1" @click="changeActive('right')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
+                <!-- 复制 -->
+                
                 <!-- <img :src="addIcon" v-if="isActive && isEditMode && treeData" @click="addRootStep(treeData)" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" /> -->
                 <img :src="deleteIcon" v-if="isActive && isEditMode&&treeData.stepStage != 1" @click="deleteResLevel" style="width: 12px;height: 12px;margin-right: 5px;margin-top: 2px; vertical-align:middle;" />
             </div>

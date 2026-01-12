@@ -70,7 +70,7 @@
                                     <div class="step-field-text">负责人：</div>
                                     <div class="fieldV" v-if="item.responsibleUserId">
                                         <template v-if="getUserInfo(item.responsibleUserId)">
-                                            {{ getUserInfo(item.responsibleUserId).name }}<span v-if="getUserInfo(item.responsibleUserId).deptName">  {{ getUserInfo(item.responsibleUserId).deptName }}</span>
+                                            {{ getUserInfo(item.responsibleUserId).name }}<span v-if="getUserInfo(item.responsibleUserId).deptName"> - {{ getUserInfo(item.responsibleUserId).deptName }}</span>
                                         </template>
                                         <template v-else>加载中...</template>
                                     </div>

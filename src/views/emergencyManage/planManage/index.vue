@@ -217,19 +217,31 @@ const handleTreeClick = (data: any) => {
   getList()
 }
 
-/** 递归查找分类树中指定ID的节点名称 */
+/** 递归查找分类树中指定ID的节点完整路径 */
 const findCategoryNameById = (id: any, tree: any[]): string => {
   if (!id || !tree || tree.length === 0) return ''
-  for (const node of tree) {
-    if (node.id == id) {
-      return node.name || ''
+  
+  // 递归函数：查找节点并收集路径
+  const findPath = (nodes: any[], targetId: any, path: string[]): string[] | null => {
+    for (const node of nodes) {
+      const currentPath = [...path, node.name || '']
+      
+      if (node.id == targetId) {
+        return currentPath
+      }
+      
+      if (node.children && node.children.length > 0) {
+        const result = findPath(node.children, targetId, currentPath)
+        if (result) return result
+      }
     }
-    if (node.children && node.children.length > 0) {
-      const result = findCategoryNameById(id, node.children)
-      if (result) return result
-    }
+    return null
   }
-  return ''
+  
+  const path = findPath(tree, id, [])
+  // 过滤掉"全部"节点
+  const filteredPath = path ? path.filter(name => name !== '全部') : []
+  return filteredPath.length > 0 ? filteredPath.join('/') : ''
 }
 
 // ProTable 列配置

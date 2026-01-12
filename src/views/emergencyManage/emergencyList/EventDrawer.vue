@@ -42,11 +42,11 @@
           placeholder="请选择发现时间" style="width: 100%" />
       </el-form-item>
 
-      <el-form-item label="地址位置" prop="location.address">
+      <el-form-item label="地址位置" prop="location.address" required>
         <el-input v-model="formData.location.address" placeholder="请输入详细地址" />
       </el-form-item>
 
-      <el-form-item label="事件描述" prop="description">
+      <el-form-item label="事件描述" prop="description" required>
         <el-input v-model="formData.description" type="textarea" :rows="3" placeholder="请描述事件经过、当前状况等" />
       </el-form-item>
 
@@ -211,7 +211,8 @@ const formRules = reactive<FormRules>({
   // eventType: [{ required: true, message: '事件类型不能为空', trigger: 'change' }],
   eventLevel: [{ required: true, message: '事件级别不能为空', trigger: 'change' }],
   occurredAt: [{ required: true, message: '发生时间不能为空', trigger: 'change' }],
-  // description: [{ required: true, message: '事件描述不能为空', trigger: 'blur' }],
+  description: [{ required: true, message: '事件描述不能为空', trigger: 'blur' }],
+  'location.address': [{ required: true, message: '地址位置不能为空', trigger: 'blur' }],
   // 'location.longitude': [
   //   { required: true, message: '经度不能为空', trigger: 'blur' }
   // ],
@@ -457,6 +458,10 @@ const resetForm = () => {
 .eventForm-drawer {
   .el-drawer__header {
     margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+    padding-bottom: 0 !important;
+  }
+  .el-drawer__body {
+    padding-top: 0 !important;
   }
 }
 </style>
