@@ -113,6 +113,7 @@
     :get-event-type-name="getEventTypeName"
     :get-event-level-label="getEventLevelLabel"
     @success="handleDrawerSuccess"
+    @open-response-detail="handleOpenResponseDetailFromDrawer"
   />
 
   <!-- 应急指挥视图 -->
@@ -518,6 +519,12 @@ const handleBackToList = () => {
 /** 应急指挥操作成功后的处理 */
 const handleResponseDetailSuccess = () => {
   getList()
+}
+
+/** 从抽屉中打开响应详情视图 */
+const handleOpenResponseDetailFromDrawer = (event: EmergencyItem) => {
+  currentResponseEvent.value = event
+  responseDetailVisible.value = true
 }
 
 /** 初始化 **/

@@ -8,6 +8,10 @@ export const createEvent = (data) => {
 export const appendEventReportById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/reports`, data })
 }
+// 追加外部事件上报
+export const appendExternalEventReportById = (id, data) => {
+  return request.post({ url: `/emergency/events/${id}/external-reports`, data })
+}
 // 确认事件
 export const confirmEventById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/confirm`, data })

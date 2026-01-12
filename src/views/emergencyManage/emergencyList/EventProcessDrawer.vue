@@ -82,6 +82,17 @@
           >
             启动响应
           </el-button>
+
+          
+          
+          
+          <el-button
+            v-if="canOpenResponseDetail"
+            type="warning"
+            @click="openResponseDetail"
+          >
+            响应指挥
+          </el-button>
           <el-button
             v-if="canUpgradeResponse"
             type="warning"
@@ -89,13 +100,13 @@
           >
             升级响应
           </el-button>
-          <el-button
+          <!-- <el-button
             v-if="canCancelResponse"
             type="danger"
             @click="openCancelResponseDialog"
           >
             取消响应
-          </el-button>
+          </el-button> -->
           <el-button type="primary" @click="detailActiveTab = 'supplement'">
             追加上报
           </el-button>
@@ -585,6 +596,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'success'): void
+  (e: 'openResponseDetail', event: EventBase): void
 }>()
 
 const visible = computed({
@@ -631,6 +643,13 @@ const canUpgradeResponse = computed(() => {
 const canCancelResponse = computed(() => {
   const response = currentEventDetail.value?.response
   return response && response.status === 'executing'
+})
+
+// 是否可以打开响应指挥（事件状态为响应中）
+const canOpenResponseDetail = computed(() => {
+  const status = currentEventDetail.value?.status
+  // 只在响应中状态时显示响应指挥按钮
+  return status === 'responding'
 })
 
 // 当前响应信息
@@ -1442,6 +1461,18 @@ const submitCancelResponse = async () => {
   } finally {
     cancelResponseLoading.value = false
   }
+}
+
+/** 打开响应指挥视图 */
+const openResponseDetail = () => {
+  if (!currentEventDetail.value) {
+    ElMessage.error('缺少事件信息，无法打开响应指挥')
+    return
+  }
+  // 关闭抽屉
+  visible.value = false
+  // 通知父组件打开响应详情视图
+  emit('openResponseDetail', currentEventDetail.value)
 }
 </script>
 

@@ -46,6 +46,16 @@
                   {{ getFormName(getItemData(item)) }}
                 </span>
               </template>
+              <!-- 外部上报表单类型：显示可点击链接 -->
+              <template v-else-if="(item.type || item.actionType) === 'event_report_external' && isExternalReportForm(getItemData(item))">
+                <span>已填写表单: </span>
+                <span 
+                  class="form-link" 
+                  @click="handleViewExternalReportFormDetail(getItemData(item))"
+                >
+                  {{ getExternalReportFormName(getItemData(item)) }}
+                </span>
+              </template>
               <!-- 其他类型：显示普通文本 -->
               <template v-else>
                 {{ getRecordContent(item.type || item.actionType, getItemData(item)) }}
@@ -76,6 +86,12 @@
             <!-- 事件上报显示 -->
             <div v-if="item.type === 'event_report_internal' && getItemData(item).reporterName" class="record-event-report">
                 上报人: {{ getItemData(item).reporterName }}
+            </div>
+            <div v-if="item.type === 'event_report_external' && (getItemData(item).reporterName || getItemData(item).reportOrgName)" class="record-event-report">
+                <span v-if="getItemData(item).reportOrgName">上报单位: {{ getItemData(item).reportOrgName }}</span>
+                <span v-if="getItemData(item).reporterName" :style="{ marginLeft: getItemData(item).reportOrgName ? '12px' : '0' }">
+                    上报人: {{ getItemData(item).reporterName }}
+                </span>
             </div>
             <div v-if="getRecordOperator(getItemData(item))" class="record-footer">
               <span class="record-user">
@@ -203,7 +219,8 @@ const getRecordType = (type: string): 'success' | 'info' | 'warning' | 'danger' 
     response_cancel: 'danger',
     event_created: 'primary',
     event_assess: 'warning',
-    event_report_internal: 'info'
+    event_report_internal: 'info',
+    event_report_external: 'info'
   }
   return map[type] || 'info'
 }
@@ -231,7 +248,8 @@ const getRecordIcon = (type: string) => {
     response_cancel: 'ep:close',
     event_created: 'ep:document-add',
     event_assess: 'ep:document-checked',
-    event_report_internal: 'ep:bell'
+    event_report_internal: 'ep:message',
+    event_report_external: 'ep:message'
   }
   return map[type] || 'ep:document'
 }
@@ -258,7 +276,8 @@ const getTypeText = (type: string) => {
     response_cancel: '响应取消',
     event_created: '事件创建',
     event_assess: '事件评估',
-    event_report_internal: '内部上报'
+    event_report_internal: '内部上报',
+    event_report_external: '外部上报'
   }
   return map[type] || type
 }
@@ -285,7 +304,8 @@ const getRecordTagType = (type: string): 'success' | 'info' | 'warning' | 'dange
     response_cancel: 'danger',
     event_created: 'info',
     event_assess: 'warning',
-    event_report_internal: 'info'
+    event_report_internal: 'info',
+    event_report_external: 'info'
   }
   return map[type] || 'info'
 }
@@ -304,19 +324,45 @@ const parseFormComment = (comment: string | undefined | null): any => {
   return null
 }
 
+// 解析外部上报的content，判断是否包含表单数据
+const parseExternalReportContent = (content: string | undefined | null): any => {
+  if (!content) return null
+  try {
+    const parsed = JSON.parse(content)
+    if (parsed && parsed.type === 'EXTERNAL' && parsed.formId) {
+      return parsed
+    }
+  } catch (e) {
+    // 不是JSON或解析失败，返回null
+  }
+  return null
+}
+
 // 判断是否为填报表单提交
 const isFormSubmission = (data: any): boolean => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   return !!formComment?.formName
 }
 
-// 获取表单名称
+// 判断是否为外部上报表单
+const isExternalReportForm = (data: any): boolean => {
+  const externalContent = parseExternalReportContent(data?.content)
+  return !!externalContent?.formName
+}
+
+// 获取表单名称（填报表单）
 const getFormName = (data: any): string => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   return formComment?.formName || ''
 }
 
-// 打开查看表单详情弹窗
+// 获取外部上报表单名称
+const getExternalReportFormName = (data: any): string => {
+  const externalContent = parseExternalReportContent(data?.content)
+  return externalContent?.formName || ''
+}
+
+// 打开查看表单详情弹窗（填报表单）
 const handleViewFormDetail = async (data: any) => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   if (!formComment?.formId) {
@@ -355,6 +401,55 @@ const handleViewFormDetail = async (data: any) => {
     // 填充表单数据
     if (formComment.formData) {
       formDetailData.value.formData = formComment.formData
+    }
+  } catch (error: any) {
+    console.error('加载表单失败:', error)
+    ElMessage.error(error?.msg || '加载表单失败，请稍后重试')
+    formDetailDialogVisible.value = false
+  } finally {
+    formDetailLoading.value = false
+  }
+}
+
+// 打开查看外部上报表单详情弹窗
+const handleViewExternalReportFormDetail = async (data: any) => {
+  const externalContent = parseExternalReportContent(data?.content)
+  if (!externalContent?.formId) {
+    ElMessage.error('缺少表单信息')
+    return
+  }
+
+  formDetailDialogVisible.value = true
+  formDetailLoading.value = true
+
+  // 重置表单数据
+  formDetailData.value = {
+    formData: {},
+    rule: [],
+    option: {
+      submitBtn: false,
+      resetBtn: false,
+      formData: {}
+    }
+  }
+
+  try {
+    // 加载表单配置
+    const formConfig = await FormApi.getForm(externalContent.formId)
+    setConfAndFields2(formDetailData.value, formConfig.conf, formConfig.fields)
+    
+    // 设置表单为只读模式
+    formDetailData.value.rule.forEach((item: any) => {
+      if (item.props) {
+        item.props = { ...item.props, disabled: true }
+      } else {
+        item.props = { disabled: true }
+      }
+    })
+
+    // 填充表单数据
+    if (externalContent.formData) {
+      formDetailData.value.formData = externalContent.formData
     }
   } catch (error: any) {
     console.error('加载表单失败:', error)
@@ -404,6 +499,15 @@ const getRecordTitle = (type: string, data: any) => {
     }
     
     return taskName ? `任务状态变更: ${taskName}` : '任务状态变更'
+  }
+  
+  // 特殊处理外部上报
+  if (type === 'event_report_external') {
+    const externalContent = parseExternalReportContent(data?.content)
+    if (externalContent?.formName) {
+      return `外部上报: ${externalContent.formName}`
+    }
+    return '外部上报'
   }
   
   const map: Record<string, string> = {
@@ -482,6 +586,13 @@ const getRecordContent = (type: string, data: any) => {
       return data.reason || data.meetingRecord || '事件评估'
     case 'event_report_internal':
       return data.content || '内部上报'
+    case 'event_report_external':
+      // 判断是否为外部上报表单
+      const externalContent = parseExternalReportContent(data.content)
+      if (externalContent?.formName) {
+        return `已填写表单: ${externalContent.formName}`
+      }
+      return data.content || '外部上报'
     default:
       return data.comment || data.content || data.description || data.reason || ''
   }
