@@ -1097,30 +1097,37 @@ const handleCommandConfirm = async (commands) => {
         align-items:flex-start;
         justify-content: start;
         font-size: 12px;
+        // 避免容器变窄时子元素被挤压到下一行导致高度被撑开
+        flex-wrap: nowrap;
         .step-description-text{
             // max-width: 100%;
             // width: 65px;
             height: 100%;
-            max-width: 90px;
+            // max-width: 80px;
+            min-width: 65px;
             // background-color: red;
             color: #7d7d7d;
         }
          // 节点描述样式
         .node-desc {
-            flex: 1;
+            // 允许在收起时可收缩并配合省略控制高度
+            flex: 1 1 auto;
+            min-width: 0;
             position: relative;
             min-height: 20px;
             // margin-top: 5px;
             color: #000;
-            // display: -webkit-box;
-            // -webkit-box-orient: vertical;
-            // -webkit-line-clamp: 2;
-            // line-clamp: 2;
-            // overflow: hidden;
-            // text-overflow: ellipsis;
-            // word-break: break-word;
             line-height: 1.5;
             padding-left: 12px;
+            // 避免收起时宽度变窄导致长文本换行撑高，最多展示 2 行
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            word-break: break-word;
+            max-height: 42px; // 2 行 * 行高 21px
 
             // 重置列表项的默认颜色
             :deep(li) {
