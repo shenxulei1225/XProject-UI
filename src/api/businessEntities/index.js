@@ -98,12 +98,8 @@ export const getBusinessEntityTree = (params) => {
 // id 目标实体ID（必填）
 // params.businessTypeCode 业务类型编码（可选）
 // params.targetBusinessTypeCode 目标业务类型编码（可选，用于过滤特定业务类型的关联实体）
-export const getRelatedEntities = (id, params) => {
-  const queryParams = {
-    entityId: id,
-    ...params
-  }
-  return request.get({ url: '/system/business/entity-relations/related-entities', params: queryParams })
+export const getRelatedEntities = (params) => {
+  return request.get({ url: '/system/business/entity-relations/related-entities', params })
 }
 
 // 统计关联到指定实体的其他实体数量

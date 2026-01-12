@@ -62,12 +62,13 @@
           <el-tabs v-model="activeRelatedTab"  @tab-change="handleTabChange">
             <el-tab-pane
               v-for="businessType in relatedBusinessTypes"
-              :key="businessType.targetBusinessTypeCode"
-              :label="`关联的${businessType.targetBusinessTypeName}`"
-              :name="businessType.targetBusinessTypeCode"
+              :key="businessType.businessTypeCode"
+              :label="`关联的${businessType.businessTypeName}`"
+              :name="businessType.businessTypeName"
             >
-              <div v-loading="businessType.loading" class="related-entities-list">
-                <template v-if="businessType.entities && businessType.entities.length > 0">
+            
+
+              <div v-loading="businessType.loading" class="related-entities-list">                <template v-if="businessType.entities && businessType.entities.length > 0">
                   <div
                     v-for="relatedEntity in businessType.entities"
                     :key="relatedEntity.id"
@@ -495,33 +496,91 @@ const currentBusinessTypeCode = ref<string>('')
 // 加载指定业务类型的关联实体
 const loadEntitiesForBusinessType = async (businessType: any) => {
   console.log('loadEntitiesForBusinessType', businessType)
+  console.log('是不是源',businessType.isSource)
   if (!currentEntityId.value || businessType.loading || businessType.entities !== undefined) {
     return
   }
   
   businessType.loading = true
   try {
-    // 获取该业务类型的关联实体
-    const relatedResult = await BusinessEntityApi.getRelatedEntities(currentEntityId.value, {
-      businessTypeCode: currentBusinessTypeCode.value,
-      // targetBusinessTypeCode: businessType.targetBusinessTypeCode
-    })
+    // 根据isSource决定使用哪个API
+    let relatedResult
+    if(businessType.isSource){
+      // 如果当前业务是源业务，使用 list-by-source API 获取实体关联关系
+      relatedResult = await BusinessEntityApi.getEntityRelationsBySource(
+        currentEntityId.value,
+        currentBusinessTypeCode.value
+      )
+    }else{
+      // 如果当前业务不是源业务，使用 list-by-target API 获取业务类型关联关系
+      const businessTypeRelations = await BusinessTypeRelationApi.getRelationsByTargetCode(
+        currentBusinessTypeCode.value
+      )
+      
+      // 如果没有业务类型关联关系，直接返回
+      if (!businessTypeRelations || businessTypeRelations.length === 0) {
+        businessType.entities = null
+        return
+      }
+      
+      // 过滤出与当前业务类型相关的业务类型关联关系
+      const relevantBusinessTypeRelation = businessTypeRelations.find(
+        (relation: any) => relation.sourceBusinessTypeCode === businessType.sourceBusinessTypeCode
+      )
+      
+      if (!relevantBusinessTypeRelation) {
+        businessType.entities = null
+        return
+      }
+      
+      // 使用 getEntityRelationsByTarget 获取实体关联关系
+      relatedResult = await BusinessEntityApi.getEntityRelationsByTarget(
+        currentEntityId.value,
+        currentBusinessTypeCode.value
+      )
+    }
     console.log('该业务类型的关联实体relatedResult', relatedResult)
     
-    let entities = (Array.isArray(relatedResult) && relatedResult) || relatedResult
+    // 处理返回数据，兼容不同的返回格式
+    let relations = (Array.isArray(relatedResult) && relatedResult) || relatedResult
     
-    // 如果接口已经按 targetBusinessTypeCode 过滤，则不需要再次过滤
-    // 否则保留前端过滤逻辑作为后备
-    // if (entities.length > 0 && entities[0].businessTypeCode !== businessType.targetBusinessTypeCode) {
-    //   entities = entities.filter((entity: any) => 
-    //     entity.businessTypeCode === businessType.targetBusinessTypeCode
-    //   )
-    // }
+    if (!Array.isArray(relations) || relations.length === 0) {
+      businessType.entities = null
+      return
+    }
+    console.log('relations', relations)
     
-    // 加载每个实体的详细信息
-    const detailPromises = entities.map((entity: any) => loadRelatedEntityDetail({ businessTypeCode: businessType.targetBusinessTypeCode, id: entity.targetEntityId }))
+    // 根据isSource决定使用哪个业务类型编码和实体ID
+    const targetBusinessTypeCode = businessType.isSource 
+      ? businessType.targetBusinessTypeCode 
+      : businessType.sourceBusinessTypeCode
+    
+      console.log('targetBusinessTypeCode', targetBusinessTypeCode)
+    // 过滤出与目标业务类型相关的关联关系
+    const filteredRelations = relations.filter((relation: any) => {
+      if (businessType.isSource) {
+        // 如果当前业务是源业务，只保留目标业务类型匹配的关联关系
+        return relation.targetBusinessTypeCode === targetBusinessTypeCode
+      } else {
+        // 如果当前业务不是源业务，只保留源业务类型匹配的关联关系
+        return relation.sourceBusinessTypeCode === targetBusinessTypeCode
+      }
+    })
+    console.log('filteredRelations', filteredRelations)
+    
+    if (filteredRelations.length === 0) {
+      businessType.entities = null
+      return
+    }
+    console.log('filteredRelations', filteredRelations)
+    // 从关联关系中提取实体ID并加载详细信息
+    const detailPromises = filteredRelations.map((relation: any) => {
+      // 根据isSource决定使用哪个实体ID
+      const entityId = businessType.isSource ? relation.targetEntityId : relation.sourceEntityId
+      return loadRelatedEntityDetail({ businessTypeCode: targetBusinessTypeCode, id: entityId })
+    })
     const entityDetails = await Promise.all(detailPromises)
-    
+    console.log('获得的实体entityDetails', entityDetails)
     // 批量加载关联实体的名字（针对关联实体中的关联字段）
     for (const entityDetail of entityDetails) {
       if (entityDetail.modelFields && entityDetail.customFields) {
@@ -531,8 +590,12 @@ const loadEntitiesForBusinessType = async (businessType: any) => {
     
     // 更新业务类型的实体列表
     businessType.entities = entityDetails.length > 0 ? entityDetails : null
+    console.log('更新后的业务类型的实体列表businessType.entities', businessType.entities)
   } catch (error) {
-    console.error(`加载业务类型 ${businessType.targetBusinessTypeCode} 的关联实体失败`, error)
+    const businessTypeCode = businessType.isSource 
+      ? businessType.targetBusinessTypeCode 
+      : businessType.sourceBusinessTypeCode
+    console.error(`加载业务类型 ${businessTypeCode} 的关联实体失败`, error)
     businessType.entities = null
   } finally {
     businessType.loading = false
@@ -542,9 +605,9 @@ const loadEntitiesForBusinessType = async (businessType: any) => {
 // Tab切换处理
 const handleTabChange = (tabName: string) => {
   const businessType = relatedBusinessTypes.value.find(
-    (bt: any) => bt.targetBusinessTypeCode === tabName
+    (bt: any) => bt.businessTypeCode === tabName || bt.businessTypeName === tabName
   )
-  if (businessType && !businessType.entities) {
+  if (businessType && businessType.entities === undefined) {
     loadEntitiesForBusinessType(businessType)
   }
 }
@@ -558,21 +621,32 @@ const loadRelatedEntities = async (entityId: number, businessTypeCode: string) =
   
   try {
     // 1. 获取当前业务类型关联的其他业务类型
-    const relations = await BusinessTypeRelationApi.getRelationsBySourceCode(businessTypeCode)
+    // const relations = await BusinessTypeRelationApi.getRelationsBySourceCode(businessTypeCode)
+    // if (!relations || relations.length === 0) {
+    //   return
+    // }
+    const relations = await BusinessTypeRelationApi.getAllRelations()
     if (!relations || relations.length === 0) {
       return
     }
     
+    console.log('relations', relations)
     // 2. 初始化业务类型列表，添加loading和entities属性
-    relatedBusinessTypes.value = relations.map((relation: any) => ({
-      ...relation,
-      loading: false,
-      entities: undefined // undefined表示还未加载，null表示已加载但无数据
-    }))
+    relatedBusinessTypes.value = relations.map((relation: any) => {
+      const isSource = relation.sourceBusinessTypeCode === businessTypeCode
+      return {
+        ...relation,
+        loading: false,
+        entities: undefined, // undefined表示还未加载，null表示已加载但无数据
+        isSource: isSource,
+        businessTypeCode: isSource ? relation.targetBusinessTypeCode : relation.sourceBusinessTypeCode,
+        businessTypeName: isSource ? relation.targetBusinessTypeName : relation.sourceBusinessTypeName
+      }
+    })
     
     // 3. 设置默认激活的tab
     if (relatedBusinessTypes.value.length > 0) {
-      activeRelatedTab.value = relatedBusinessTypes.value[0].targetBusinessTypeCode
+      activeRelatedTab.value = relatedBusinessTypes.value[0].businessTypeName
       // 加载第一个tab的关联实体
       loadEntitiesForBusinessType(relatedBusinessTypes.value[0])
     }

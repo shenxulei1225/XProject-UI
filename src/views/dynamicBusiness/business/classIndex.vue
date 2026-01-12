@@ -2437,7 +2437,7 @@ const initTableRowDrag = () => {
         rowEl.addEventListener('dragend', handleTableRowDragEnd as EventListener, true)
       })
       
-      console.log(`已为 ${rows.length} 行添加拖拽功能`)
+      // console.log(`已为 ${rows.length} 行添加拖拽功能`)
     })
   }, 100)
 }
