@@ -3,7 +3,7 @@
     <!-- 查询条件卡片 -->
     <el-card shadow="never" class="search-card">
       <el-form :model="queryParams" ref="queryFormRef" :inline="true" label-width="80px">
-        <el-row :gutter="20">
+        <el-row :gutter="20" style="margin-bottom: 10px;"  >
           <el-col :span="8">
             <el-form-item label="时间范围" prop="timeRange">
               <el-date-picker
@@ -14,7 +14,7 @@
                 end-placeholder="结束日期"
                 value-format="YYYY-MM-DD"
                 :shortcuts="dateShortcuts"
-                style="width: 100%"
+                class="w-full"
               />
             </el-form-item>
           </el-col>
@@ -26,12 +26,12 @@
                 :props="{ value: 'id', label: 'name', children: 'children', checkStrictly: true }"
                 placeholder="请选择告警类型"
                 clearable
-                style="width: 100%"
+                class="w-full"
               />
             </el-form-item>
           </el-col>
           <el-col :span="8">
-            <el-form-item label="告警级别" prop="alarmLevels">
+            <el-form-item label="告警级别" prop="alarmLevels" class="alarm-level-form-item">
               <el-select v-model="queryParams.alarmLevels" multiple placeholder="请选择告警级别" clearable style="width: 100%">
                 <el-option label="紧急" value="EMERGENCY" />
                 <el-option label="严重" value="CRITICAL" />
@@ -41,9 +41,9 @@
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row :gutter="20">
+        <el-row :gutter="20" style="margin-bottom: 10px;">
           <el-col :span="8">
-            <el-form-item label="告警状态" prop="alarmStatuses">
+            <el-form-item label="告警状态" prop="alarmStatuses" class="alarm-status-form-item">
               <el-select v-model="queryParams.alarmStatuses" multiple placeholder="请选择告警状态" clearable style="width: 100%">
                 <el-option label="待确认" value="PENDING" />
                 <el-option label="已确认" value="ACKNOWLEDGED" />
@@ -63,7 +63,7 @@
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row :gutter="20">
+        <el-row :gutter="20" style="margin-bottom: 10px;">
           <el-col :span="16">
             <el-form-item label="关键字" prop="keyword">
               <el-input 
@@ -98,87 +98,49 @@
       </el-form>
     </el-card>
 
-    <!-- 查询结果卡片 -->
-    <el-card shadow="never" class="result-card">
-      <template #header>
-        <div class="card-header">
-          <span>查询结果：共 {{ total }} 条</span>
-          <div class="header-actions">
-            <el-button link type="primary" @click="handleRefresh">
-              <el-icon><Refresh /></el-icon>
-              刷新
-            </el-button>
-          </div>
-        </div>
+    <!-- ProTable 表格 -->
+    <ProTable
+      ref="proTableRef"
+      :data="alarmList"
+      :columns="columns"
+      :loading="loading"
+      :pagination="true"
+      :pageNo="queryParams.pageNo"
+      :pageSize="queryParams.pageSize"
+      :total="total"
+      rowKey="id"
+      @page-change="handlePageChange"
+      @page-size-change="handlePageSizeChange"
+    >
+      <template #toolbar-left>
+        <span class="result-count">查询结果：共 {{ total }} 条</span>
       </template>
-
-      <!-- 告警列表表格 -->
-      <el-table
-        v-loading="loading"
-        :data="alarmList"
-        :row-class-name="getRowClassName"
-        border
-        style="width: 100%"
-      >
-        <el-table-column label="告警编码" prop="alarmCode" width="160" show-overflow-tooltip />
-        <el-table-column label="告警级别" width="100" align="center">
-          <template #default="{ row }">
-            <AlarmLevelTag :level="row.alarmLevel" />
-          </template>
-        </el-table-column>
-        <el-table-column label="告警状态" width="100" align="center">
-          <template #default="{ row }">
-            <AlarmStatusTag :status="row.alarmStatus" />
-          </template>
-        </el-table-column>
-        <el-table-column label="告警类型" prop="alarmTypePath" min-width="150" show-overflow-tooltip />
-        <el-table-column label="告警内容" prop="alarmContent" min-width="200" show-overflow-tooltip />
-        <el-table-column label="关联设备" prop="deviceName" width="150" show-overflow-tooltip />
-        <el-table-column label="位置" prop="locationName" width="150" show-overflow-tooltip />
-        <el-table-column label="触发值" width="100" align="center">
-          <template #default="{ row }">
-            <span v-if="row.triggerValue">{{ row.triggerValue }}</span>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="告警来源" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.alarmSource === 'SYSTEM' ? 'primary' : 'success'" size="small">
-              {{ row.alarmSource === 'SYSTEM' ? '系统自动' : '人工上报' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="触发时间" width="160" align="center">
-          <template #default="{ row }">
-            <span>{{ formatDateTime(row.createTime) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="关闭时间" width="160" align="center">
-          <template #default="{ row }">
-            <span v-if="row.closeTime">{{ formatDateTime(row.closeTime) }}</span>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="handleViewDetail(row)">详情</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <div class="pagination-container">
-        <el-pagination
-          v-model:current-page="queryParams.pageNo"
-          v-model:page-size="queryParams.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleQuery"
-          @current-change="handleQuery"
-        />
-      </div>
-    </el-card>
+      <template #alarmLevel="{ row }">
+        <AlarmLevelTag :level="row.alarmLevel" />
+      </template>
+      <template #alarmStatus="{ row }">
+        <AlarmStatusTag :status="row.alarmStatus" />
+      </template>
+      <template #triggerValue="{ row }">
+        <span v-if="row.triggerValue">{{ row.triggerValue }}</span>
+        <span v-else>-</span>
+      </template>
+      <template #alarmSource="{ row }">
+        <el-tag :type="row.alarmSource === 'SYSTEM' ? 'primary' : 'success'" size="small">
+          {{ row.alarmSource === 'SYSTEM' ? '系统自动' : '人工上报' }}
+        </el-tag>
+      </template>
+      <template #createTime="{ row }">
+        <span>{{ formatDateTime(row.createTime) }}</span>
+      </template>
+      <template #closeTime="{ row }">
+        <span v-if="row.closeTime">{{ formatDateTime(row.closeTime) }}</span>
+        <span v-else>-</span>
+      </template>
+      <template #action="{ row }">
+        <el-button link type="primary" @click="handleViewDetail(row)">详情</el-button>
+      </template>
+    </ProTable>
 
     <!-- 告警详情抽屉 -->
     <AlarmDetailDrawer ref="detailDrawerRef" />
@@ -189,9 +151,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, nextTick, watch } from 'vue'
 import { Search, Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import dayjs from 'dayjs'
+import ProTable from '@/components/ProTable/index.vue'
+import type { ProColumn } from '@/components/ProTable/index.vue'
 import * as AlarmApi from '@/api/alarm'
 import type { AlarmRespVO } from '@/api/alarm/types'
 import { AlarmLevelEnum } from '@/api/alarm/types'
@@ -199,6 +164,7 @@ import AlarmLevelTag from '../components/AlarmLevelTag.vue'
 import AlarmStatusTag from '../components/AlarmStatusTag.vue'
 import AlarmDetailDrawer from '../components/AlarmDetailDrawer.vue'
 import ExportDialog from '../components/ExportDialog.vue'
+import { formatToDate, formatToDateTime } from '@/utils/dateUtil'
 
 defineOptions({ name: 'HistoryAlarm' })
 
@@ -209,6 +175,85 @@ const alarmList = ref<AlarmRespVO[]>([])
 const total = ref(0)
 const alarmTypeTree = ref<any[]>([])
 const queryFormRef = ref()
+const proTableRef = ref()
+
+// ProTable 列配置
+const columns = ref<ProColumn[]>([
+  {
+    prop: 'alarmCode',
+    label: '告警编码',
+    width: 160,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'alarmLevel',
+    label: '告警级别',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'alarmStatus',
+    label: '告警状态',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'alarmTypePath',
+    label: '告警类型',
+    minWidth: 150,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'alarmContent',
+    label: '告警内容',
+    minWidth: 200,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'deviceName',
+    label: '关联设备',
+    width: 150,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'locationName',
+    label: '位置',
+    width: 150,
+    showOverflowTooltip: true
+  },
+  {
+    prop: 'triggerValue',
+    label: '触发值',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'alarmSource',
+    label: '告警来源',
+    width: 100,
+    align: 'center'
+  },
+  {
+    prop: 'createTime',
+    label: '触发时间',
+    width: 160,
+    align: 'center'
+  },
+  {
+    prop: 'closeTime',
+    label: '关闭时间',
+    width: 160,
+    align: 'center'
+  },
+  {
+    prop: 'action',
+    label: '操作',
+    width: 100,
+    fixed: 'right',
+    align: 'center',
+    disableToggle: true
+  }
+])
 
 // 查询参数
 const queryParams = reactive({
@@ -286,6 +331,8 @@ const getAlarmList = async () => {
     const res = await AlarmApi.getHistoricalAlarmPage(params)
     alarmList.value = res.list || []
     total.value = res.total || 0
+    // 应用行样式
+    await applyRowStyles()
   } catch (error) {
     console.error('获取历史告警列表失败:', error)
     ElMessage.error('获取历史告警列表失败')
@@ -377,8 +424,16 @@ const handleReset = () => {
   handleQuery()
 }
 
-/** 刷新 */
-const handleRefresh = () => {
+/** 分页变化 */
+const handlePageChange = (page: number) => {
+  queryParams.pageNo = page
+  getAlarmList()
+}
+
+/** 每页数量变化 */
+const handlePageSizeChange = (size: number) => {
+  queryParams.pageSize = size
+  queryParams.pageNo = 1
   getAlarmList()
 }
 
@@ -407,46 +462,54 @@ const doExport = async (format: string) => {
   }
 }
 
-/** 获取行样式类名 */
-const getRowClassName = ({ row }: { row: AlarmRespVO }) => {
-  const classes: string[] = []
+/** 应用行样式 */
+const applyRowStyles = async () => {
+  // 等待 DOM 更新和表格渲染完成
+  await nextTick()
+  await new Promise(resolve => setTimeout(resolve, 100))
   
-  // 根据告警级别添加样式
-  if (row.alarmLevel === AlarmLevelEnum.EMERGENCY) {
-    classes.push('alarm-row-emergency')
-  } else if (row.alarmLevel === AlarmLevelEnum.CRITICAL) {
-    classes.push('alarm-row-critical')
-  } else if (row.alarmLevel === AlarmLevelEnum.WARNING) {
-    classes.push('alarm-row-warning')
-  }
+  const tableEl = proTableRef.value?.$el?.querySelector('.el-table__body-wrapper tbody')
+  if (!tableEl) return
   
-  return classes.join(' ')
+  const rows = tableEl.querySelectorAll('tr')
+  rows.forEach((row: HTMLElement, index: number) => {
+    const alarm = alarmList.value[index]
+    if (!alarm) return
+    
+    // 移除所有告警级别样式类
+    row.classList.remove('alarm-row-emergency', 'alarm-row-critical', 'alarm-row-warning')
+    
+    // 根据告警级别添加样式
+    if (alarm.alarmLevel === AlarmLevelEnum.EMERGENCY) {
+      row.classList.add('alarm-row-emergency')
+    } else if (alarm.alarmLevel === AlarmLevelEnum.CRITICAL) {
+      row.classList.add('alarm-row-critical')
+    } else if (alarm.alarmLevel === AlarmLevelEnum.WARNING) {
+      row.classList.add('alarm-row-warning')
+    }
+  })
 }
 
 /** 格式化日期时间 */
 const formatDateTime = (dateStr?: string) => {
   if (!dateStr) return '-'
-  const date = new Date(dateStr)
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })
+  return formatToDateTime(dateStr)
 }
 
 // ======================= 生命周期 =======================
 
+// 监听数据变化，重新应用行样式
+watch(() => alarmList.value, () => {
+  applyRowStyles()
+}, { deep: true })
+
 onMounted(() => {
   // 默认查询最近7天的数据
-  const end = new Date()
-  const start = new Date()
-  start.setTime(start.getTime() - 3600 * 1000 * 24 * 7)
+  const end = dayjs()
+  const start = dayjs().subtract(7, 'day')
   queryParams.timeRange = [
-    start.toISOString().split('T')[0],
-    end.toISOString().split('T')[0]
+    formatToDate(start),
+    formatToDate(end)
   ]
   
   // 加载数据
@@ -472,23 +535,60 @@ onMounted(() => {
     &:last-child {
       margin-bottom: 0;
     }
-  }
-}
-
-// 结果卡片
-.result-card {
-  .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
     
-    .header-actions {
-      display: flex;
-      gap: 8px;
+    // 确保表单项内容区域宽度为100%
+    .el-form-item__content {
+      width: 100%;
+      flex: 1;
     }
   }
   
-  :deep(.el-table) {
+  // 确保表单项内的输入框宽度为100%
+  :deep(.el-date-editor),
+  :deep(.el-cascader),
+  :deep(.el-select),
+  :deep(.el-input) {
+    width: 100% !important;
+  }
+  
+  // 确保选择器内部元素也正确显示
+  :deep(.el-select .el-input__wrapper) {
+    width: 100% !important;
+  }
+  
+  // 针对告警级别和告警状态选择器的特殊处理
+  :deep(.alarm-level-form-item),
+  :deep(.alarm-status-form-item) {
+    width: 100%;
+    display: flex;
+    
+    .el-form-item__content {
+      width: 100% !important;
+      flex: 1 !important;
+      min-width: 0;
+      
+      .el-select {
+        width: 100% !important;
+        max-width: 100% !important;
+        
+        .el-input__wrapper {
+          width: 100% !important;
+          max-width: 100% !important;
+        }
+      }
+    }
+  }
+}
+
+// 查询结果计数
+.result-count {
+  font-size: 14px;
+  color: #606266;
+}
+
+// ProTable 表格行样式
+:deep(.pro-table) {
+  .el-table {
     // 紧急告警行
     .alarm-row-emergency {
       background-color: rgba(245, 108, 108, 0.1);
@@ -516,12 +616,5 @@ onMounted(() => {
       }
     }
   }
-}
-
-// 分页
-.pagination-container {
-  display: flex;
-  justify-content: flex-end;
-  padding: 16px 0 0;
 }
 </style>
