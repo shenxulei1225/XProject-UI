@@ -295,6 +295,7 @@ interface ModelField {
     id: number
     name: string
     type: string
+    code?: string  // 字段编码
     options?: any
     unit?: string | { label?: string; value?: string; name?: string }
   }
@@ -573,21 +574,21 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
       status: '1' // 只获取启用状态的实体
     }
     
-    // 如果指定了目标 Model，添加过滤条件
-    if (targetModelCode) {
-      // 需要先获取 modelId
-      console.log('查询目标 Model:', targetBusinessType, targetModelCode)
-      const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
-      console.log('获取到的 modelsRes:', modelsRes)
-      // 兼容不同的返回格式：直接数组 或 { data: [...] } 或 { list: [...] }
-      const models = (Array.isArray(modelsRes) && modelsRes) || modelsRes?.data || modelsRes?.list || []
-      console.log('解析后的 models 数组:', models)
-      const targetModel = models?.find((m: any) => m.code === targetModelCode)
-      console.log('找到的目标 Model:', targetModel)
-      if (targetModel) {
-        params.modelId = targetModel.id
-      }
-    }
+    // // 如果指定了目标 Model，添加过滤条件
+    // if (targetModelCode) {
+    //   // 需要先获取 modelId
+    //   console.log('查询目标 Model:', targetBusinessType, targetModelCode)
+    //   const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
+    //   console.log('获取到的 modelsRes:', modelsRes)
+    //   // 兼容不同的返回格式：直接数组 或 { data: [...] } 或 { list: [...] }
+    //   const models = (Array.isArray(modelsRes) && modelsRes) || modelsRes?.data || modelsRes?.list || []
+    //   console.log('解析后的 models 数组:', models)
+    //   const targetModel = models?.find((m: any) => m.code === targetModelCode)
+    //   console.log('找到的目标 Model:', targetModel)
+    //   if (targetModel) {
+    //     params.modelId = targetModel.id
+    //   }
+    // }
     
     console.log('查询实体列表参数:', params)
     const res = await BusinessEntityApi.getBusinessEntityList(params)
@@ -816,6 +817,23 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
         formRef.value?.clearValidate(ruleKey)
       }
     })
+    
+    // 如果模型有分类，自动填充分类字段
+    if (showCategoryField.value) {
+      try {
+        const modelDetailRes = await BusinessModelApi.getBusinessModel(modelId)
+        const modelDetail = (Array.isArray(modelDetailRes) && modelDetailRes) || modelDetailRes?.data || modelDetailRes || {}
+        
+        // 如果模型有分类ID，自动设置到表单
+        if (modelDetail.categoryId !== undefined && modelDetail.categoryId !== null) {
+          formData.value.categoryId = modelDetail.categoryId
+          console.log('自动填充模型分类:', modelDetail.categoryId)
+        }
+      } catch (error) {
+        console.error('获取模型详情失败', error)
+        // 不阻止流程继续，只记录错误
+      }
+    }
   } catch (error) {
     console.error('加载模型字段失败', error)
     message.error('加载模型字段失败')
@@ -844,12 +862,19 @@ const resetForm = () => {
       delete formRules[key]
     }
   })
-  formRef.value?.resetFields?.()
+  // 清除所有表单验证状态
+  nextTick(() => {
+    formRef.value?.clearValidate?.()
+    formRef.value?.resetFields?.()
+  })
   isEditMode.value = false
 }
 
 const open = async (businessTypeCode?: string | number, parentEntityId?: number | string, fixedModelId?: number | string) => {
   visible.value = true
+  // 先清除所有验证状态
+  await nextTick()
+  formRef.value?.clearValidate?.()
   resetForm()
   isEditMode.value = false
   
@@ -882,11 +907,19 @@ const open = async (businessTypeCode?: string | number, parentEntityId?: number 
       console.warn('无效的模型ID:', fixedModelId)
     }
   }
+  
+  // 数据加载完成后，再次清除验证状态，确保没有残留的验证提示
+  await nextTick()
+  formRef.value?.clearValidate?.()
 }
 
 const openForEdit = async (entity: any) => {
   visible.value = true
   isEditMode.value = true
+  
+  // 先清除所有验证状态
+  await nextTick()
+  formRef.value?.clearValidate?.()
   
   try {
     // 加载实体详情
@@ -928,11 +961,25 @@ const openForEdit = async (entity: any) => {
               formData.value.customFields[fieldId] = parseInt(value)
             } else if (field.field.type === 'FLOAT' && typeof value === 'string') {
               formData.value.customFields[fieldId] = parseFloat(value)
+            } else if (field.field.type === 'ENTITY_REF' && value !== null && value !== undefined && value !== '') {
+              // 关联字段类型：确保ID是数字类型，与选项的ID类型一致
+              const numValue = typeof value === 'string' ? parseInt(value) : Number(value)
+              formData.value.customFields[fieldId] = isNaN(numValue) ? value : numValue
             }
           }
         })
+        
+        // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签）
+        const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF')
+        if (entityRefFields.length > 0) {
+          await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
+        }
       }
     }
+    
+    // 数据加载完成后，再次清除验证状态，确保没有残留的验证提示
+    await nextTick()
+    formRef.value?.clearValidate?.()
   } catch (error) {
     console.error('加载实体详情失败', error)
     message.error('加载实体详情失败')
@@ -976,9 +1023,117 @@ watch(
 
 // modelList watch 已移除，因为现在直接使用模板树数据
 
+// 监听抽屉关闭，清除验证状态
+watch(
+  () => visible.value,
+  (newVal) => {
+    if (!newVal) {
+      // 抽屉关闭时清除所有验证状态
+      nextTick(() => {
+        formRef.value?.clearValidate?.()
+      })
+    }
+  }
+)
+
 const emit = defineEmits<{
   (e: 'success'): void
 }>()
+
+// 同步关联关系
+const syncEntityRelations = async (entityId: number, businessTypeCode: string) => {
+  try {
+    // 获取当前实体的所有关联关系（作为源实体）
+    const existingRelationsRes = await BusinessEntityApi.getEntityRelationsBySource(entityId, businessTypeCode)
+    const existingRelations = (Array.isArray(existingRelationsRes) && existingRelationsRes) || 
+      existingRelationsRes?.list || existingRelationsRes?.data || []
+    
+    // 创建一个Map，以targetEntityId为key，方便查找
+    const existingRelationsMap = new Map<number, any>()
+    existingRelations.forEach((rel: any) => {
+      existingRelationsMap.set(rel.targetEntityId, rel)
+    })
+    
+    // 找出所有关联字段（ENTITY_REF类型）
+    const entityRefFields = modelFields.value.filter(field => field.field.type === 'ENTITY_REF')
+    
+    // 需要创建的关联关系
+    const relationsToCreate: Array<{ targetEntityId: number; targetBusinessType: string; relationName: string }> = []
+    // 需要删除的关联关系ID
+    const relationsToDelete: Array<{ id: number; sourceBusinessTypeCode: string; targetBusinessTypeCode: string }> = []
+    // 当前表单中的关联实体ID集合
+    const currentTargetIds = new Set<number>()
+    
+    // 遍历关联字段，检查需要创建的关联关系
+    for (const field of entityRefFields) {
+      const fieldId = field.field.id
+      const targetEntityId = formData.value.customFields[fieldId]
+      
+      if (targetEntityId !== undefined && targetEntityId !== null && targetEntityId !== '') {
+        const targetId = typeof targetEntityId === 'number' ? targetEntityId : parseInt(String(targetEntityId))
+        if (isNaN(targetId)) continue
+        
+        currentTargetIds.add(targetId)
+        
+        // 检查是否已存在关联关系
+        if (!existingRelationsMap.has(targetId)) {
+          // 需要创建关联关系
+          if (field.targetBusinessType) {
+            relationsToCreate.push({
+              targetEntityId: targetId,
+              targetBusinessType: field.targetBusinessType,
+              relationName: field.field.name || '关联'
+            })
+          }
+        }
+      }
+    }
+    
+    // 找出需要删除的关联关系（之前存在但现在表单中没有的）
+    existingRelations.forEach((rel: any) => {
+      if (!currentTargetIds.has(rel.targetEntityId)) {
+        relationsToDelete.push({
+          id: rel.id,
+          sourceBusinessTypeCode: businessTypeCode,
+          targetBusinessTypeCode: rel.targetBusinessTypeCode
+        })
+      }
+    })
+    
+    // 删除不再需要的关联关系
+    for (const rel of relationsToDelete) {
+      try {
+        await BusinessEntityApi.deleteEntityRelation(rel.id, rel.sourceBusinessTypeCode, rel.targetBusinessTypeCode)
+      } catch (error) {
+        console.error('删除关联关系失败:', error)
+      }
+    }
+    
+    // 创建新的关联关系
+    for (const rel of relationsToCreate) {
+      try {
+        await BusinessEntityApi.createEntityRelation({
+          sourceEntityId: entityId,
+          sourceBusinessTypeCode: businessTypeCode,
+          targetEntityId: rel.targetEntityId,
+          targetBusinessTypeCode: rel.targetBusinessType,
+          relationType: 'ONE_TO_MANY',
+          relationName: rel.relationName
+        })
+      } catch (error: any) {
+        // 如果关联关系已存在，忽略错误
+        if (error?.message?.includes('已存在') || error?.message?.includes('exists')) {
+          console.log('关联关系已存在，跳过创建')
+        } else {
+          console.error('创建关联关系失败:', error)
+        }
+      }
+    }
+  } catch (error) {
+    console.error('同步关联关系失败:', error)
+    // 不阻止流程继续，只记录错误
+  }
+}
 
 const submitForm = async () => {
   if (!formRef.value) return
@@ -1011,7 +1166,10 @@ const submitForm = async () => {
       submitData.parentId = parentId.value
     }
     
+    let savedEntityId: number | null = null
+    
     if (isEditMode.value && formData.value.id) {
+      savedEntityId = formData.value.id
       await BusinessEntityApi.updateBusinessEntity({ ...submitData, id: formData.value.id })
       message.success(t('common.updateSuccess'))
       
@@ -1040,7 +1198,21 @@ const submitForm = async () => {
         }
       }
     } else {
-      await BusinessEntityApi.createBusinessEntity(submitData)
+      const createRes: any = await BusinessEntityApi.createBusinessEntity(submitData)
+      // 获取创建的实体ID（后端返回的是实体ID，可能是数字或包含在响应对象中）
+      if (typeof createRes === 'number') {
+        savedEntityId = createRes
+      } else {
+        const resData = createRes?.data || createRes?.id || createRes
+        // 如果返回的是对象，尝试获取id字段
+        if (resData && typeof resData === 'object') {
+          savedEntityId = resData.id || resData.data || null
+        } else if (typeof resData === 'number') {
+          savedEntityId = resData
+        } else {
+          savedEntityId = null
+        }
+      }
       message.success(t('common.createSuccess'))
       
       // 新增实体时，如果选中了分类，需要更新模型的分类ID
@@ -1067,6 +1239,11 @@ const submitForm = async () => {
           // 不阻止流程继续，只记录错误
         }
       }
+    }
+    
+    // 同步关联关系
+    if (savedEntityId && formData.value.modelId) {
+      await syncEntityRelations(savedEntityId, String(formData.value.businessTypeCode))
     }
 
     visible.value = false

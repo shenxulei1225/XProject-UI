@@ -39,7 +39,7 @@
           <!-- 左侧树面板插槽 -->
           <template v-if="showCategoryTree" #left-panel>
             <!-- 当存在关联业务时，在左侧树上方展示业务类型切换 Tab -->
-            <el-tabs
+            <!-- <el-tabs
               v-if="hasRelatedBusiness"
               v-model="activeBusinessTypeCode"
               type="card"
@@ -56,7 +56,7 @@
                 :label="rel.targetBusinessTypeName || rel.targetBusinessTypeCode"
                 :name="rel.targetBusinessTypeCode"
               />
-            </el-tabs>
+            </el-tabs> -->
 
             <div class="header-title">
               <div class="header-title-left" :class="{ 'search-expanded': categorySearchExpanded }">
@@ -297,7 +297,9 @@
                 </div>
               </template>
               <div class="custom-fields-display">
-                <div 
+
+                <span style="color: #2f365b; cursor: pointer;text-decoration: underline;" @click="handleViewEntity(row)">查看</span>
+                <!-- <div 
                   v-for="(value, fieldId) in getParsedCustomFields(row.customFields)" 
                   :key="fieldId"
                   class="custom-field-row"
@@ -307,7 +309,7 @@
                     <span class="field-value">{{ formatFieldValue(value, getFieldInfo(row, fieldId)) }}</span>
                     <span v-if="getFieldUnit(row, fieldId)" class="field-unit">{{ getFieldUnit(row, fieldId) }}</span>
                   </span>
-                </div>
+                </div> -->
               </div>
             </el-tooltip>
             <span v-else>-</span>
@@ -381,7 +383,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch, triggerRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Edit, Delete, Document, Plus, Folder, Search } from '@element-plus/icons-vue'
 import * as CategoryApi from '@/api/system/category'
@@ -668,7 +670,7 @@ const entityColumns = ref<ProColumn[]>([
   {
     prop: 'customFields',
     label: '自定义字段',
-    minWidth: 300,
+    minWidth: 100,
     showOverflowTooltip: false
   },
   {
@@ -859,15 +861,21 @@ const loadEntityNames = async (entityIds: (string | number)[], targetBusinessTyp
     return
   }
 
-  // 过滤掉已经缓存过的实体ID
+  // 过滤掉已经缓存过的实体ID和正在加载的实体ID
   const uncachedIds = entityIds.filter(id => {
     const cacheKey = `${targetBusinessType}_${id}`
-    return !entityNameCache.value[cacheKey]
+    return !entityNameCache.value[cacheKey] && !loadingEntityIds.has(cacheKey)
   })
 
   if (uncachedIds.length === 0) {
     return
   }
+
+  // 标记这些实体ID为正在加载
+  uncachedIds.forEach(id => {
+    const cacheKey = `${targetBusinessType}_${id}`
+    loadingEntityIds.add(cacheKey)
+  })
 
   try {
     // 构建查询参数
@@ -876,24 +884,13 @@ const loadEntityNames = async (entityIds: (string | number)[], targetBusinessTyp
       status: 1 // 只获取启用状态的实体
     }
 
-    // 如果指定了目标 Model，添加过滤条件
-    if (targetModelCode) {
-      try {
-        const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
-        const models = (Array.isArray(modelsRes) && modelsRes) || modelsRes?.data || modelsRes?.list || []
-        const targetModel = models?.find((m: any) => m.code === targetModelCode)
-        if (targetModel) {
-          params.modelId = targetModel.id
-        }
-      } catch (error) {
-        console.error('获取目标模型失败:', error)
-      }
-    }
+   
 
     // 批量获取实体列表
     const res = await BusinessEntityApi.getBusinessEntityList(params)
     const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
 
+    console.log('entities:', entities)
     // 将实体名字存入缓存
     entities.forEach((entity: any) => {
       const cacheKey = `${targetBusinessType}_${entity.id}`
@@ -916,21 +913,45 @@ const loadEntityNames = async (entityIds: (string | number)[], targetBusinessTyp
       }
 
       entityNameCache.value[cacheKey] = displayName
+      // 从正在加载集合中移除
+      loadingEntityIds.delete(cacheKey)
+    })
+    
+    // 触发响应式更新（在循环外部调用一次即可）
+    triggerRef(entityNameCache)
+    
+    // 对于未找到的实体ID，也需要从正在加载集合中移除（避免永久标记为加载中）
+    // 不设置缓存，这样下次还可以尝试加载（如果数据更新了的话）
+    const foundIds = new Set(entities.map((e: any) => String(e.id)))
+    uncachedIds.forEach(id => {
+      const cacheKey = `${targetBusinessType}_${id}`
+      if (!foundIds.has(String(id))) {
+        // 如果实体不在返回列表中，从正在加载集合中移除，但不设置缓存
+        loadingEntityIds.delete(cacheKey)
+      }
     })
   } catch (error) {
     console.error('加载关联实体名字失败:', error)
+    // 发生错误时，也要从正在加载集合中移除
+    uncachedIds.forEach(id => {
+      const cacheKey = `${targetBusinessType}_${id}`
+      loadingEntityIds.delete(cacheKey)
+    })
   }
 }
 
 // 格式化字段值
 const formatFieldValue = (value: any, fieldInfo?: { type?: string; targetBusinessType?: string; targetModelCode?: string; displayFieldCode?: string }) => {
   if (value === null || value === undefined) return '-'
-  
+  // console.log('formatFieldValue 被调用:', {
+  //   value,
+  //   fieldInfo: JSON.stringify(fieldInfo, null, 2)
+  // })
   // 如果是关联字段（ENTITY_REF），显示实体名字
   if (fieldInfo?.type === 'ENTITY_REF' && fieldInfo?.targetBusinessType && value) {
     const cacheKey = `${fieldInfo.targetBusinessType}_${value}`
     const entityName = entityNameCache.value[cacheKey]
-    // 如果缓存中有名字，返回名字；否则返回ID（稍后会异步加载）
+    // 如果缓存中有名字，返回名字；否则返回ID（应该在数据加载时批量加载）
     return entityName || String(value)
   }
   
@@ -1277,6 +1298,8 @@ const getCategoryToModelPath = (categoryId: number | string | null | undefined, 
 
 // 实体名字缓存（用于关联字段显示）
 const entityNameCache = ref<Record<string, string>>({})
+// 正在加载的实体ID集合（避免重复加载）
+const loadingEntityIds = new Set<string>()
 
 // 模型信息缓存（避免重复请求同一个模型）
 const modelInfoCache = ref<Record<string | number, {

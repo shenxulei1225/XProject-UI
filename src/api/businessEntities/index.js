@@ -96,9 +96,14 @@ export const getBusinessEntityTree = (params) => {
 
 // 获取关联到指定实体的其他实体列表（反向查询）
 // id 目标实体ID（必填）
-// modelCode 过滤条件：只返回指定 Model 的关联 Entity（可选）
+// params.businessTypeCode 业务类型编码（可选）
+// params.targetBusinessTypeCode 目标业务类型编码（可选，用于过滤特定业务类型的关联实体）
 export const getRelatedEntities = (id, params) => {
-  return request.get({ url: `/system/entity/${id}/related`, params })
+  const queryParams = {
+    entityId: id,
+    ...params
+  }
+  return request.get({ url: '/system/business/entity-relations/related-entities', params: queryParams })
 }
 
 // 统计关联到指定实体的其他实体数量
@@ -110,4 +115,71 @@ export const countRelatedEntities = (id, modelCode, businessTypeCode) => {
   if (modelCode) params.modelCode = modelCode
   if (businessTypeCode) params.businessTypeCode = businessTypeCode
   return request.get({ url: `/system/entity/${id}/related/count`, params })
+}
+
+// 创建实体关联关系
+// data.sourceEntityId 源实体ID（必填）
+// data.sourceBusinessTypeCode 源实体业务类型编码（必填）
+// data.targetEntityId 目标实体ID（必填）
+// data.targetBusinessTypeCode 目标实体业务类型编码（必填）
+// data.relationType 关联类型（必填，ONE_TO_ONE/ONE_TO_MANY/MANY_TO_MANY）
+// data.relationName 关联名称（可选）
+// data.description 关联描述（可选）
+// data.relationAttributes 关联属性JSON（可选）
+export const createEntityRelation = (data) => {
+  return request.post({ url: '/system/business/entity-relations/create', data })
+}
+
+// 更新实体关联关系
+// data.id 关联关系ID（必填）
+// data.relationType 关联类型（可选）
+// data.relationName 关联名称（可选）
+// data.description 关联描述（可选）
+// data.relationAttributes 关联属性JSON（可选）
+// data.status 状态（可选）
+export const updateEntityRelation = (data) => {
+  return request.put({ url: '/system/business/entity-relations/update', data })
+}
+
+// 删除实体关联关系
+// id 关联关系ID（必填）
+// sourceBusinessTypeCode 源实体业务类型编码（必填）
+// targetBusinessTypeCode 目标实体业务类型编码（必填）
+export const deleteEntityRelation = (id, sourceBusinessTypeCode, targetBusinessTypeCode) => {
+  return request.delete({
+    url: '/system/business/entity-relations/delete',
+    params: { id, sourceBusinessTypeCode, targetBusinessTypeCode }
+  })
+}
+
+// 获取源实体的关联关系列表
+// sourceEntityId 源实体ID（必填）
+// businessTypeCode 源实体业务类型编码（必填）
+export const getEntityRelationsBySource = (sourceEntityId, businessTypeCode) => {
+  return request.get({
+    url: '/system/business/entity-relations/list-by-source',
+    params: { sourceEntityId, businessTypeCode }
+  })
+}
+
+// 获取目标实体的关联关系列表
+// targetEntityId 目标实体ID（必填）
+// businessTypeCode 目标实体业务类型编码（必填）
+export const getEntityRelationsByTarget = (targetEntityId, businessTypeCode) => {
+  return request.get({
+    url: '/system/business/entity-relations/list-by-target',
+    params: { targetEntityId, businessTypeCode }
+  })
+}
+
+// 检查两个实体之间是否存在关联关系
+// sourceEntityId 源实体ID（必填）
+// sourceBusinessTypeCode 源实体业务类型编码（必填）
+// targetEntityId 目标实体ID（必填）
+// targetBusinessTypeCode 目标实体业务类型编码（必填）
+export const existsEntityRelation = (sourceEntityId, sourceBusinessTypeCode, targetEntityId, targetBusinessTypeCode) => {
+  return request.get({
+    url: '/system/business/entity-relations/exists',
+    params: { sourceEntityId, sourceBusinessTypeCode, targetEntityId, targetBusinessTypeCode }
+  })
 }
