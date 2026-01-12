@@ -9,7 +9,7 @@
                 <img :src="expandRightIcon" v-if="isActive&&treeData.stepStage != 1" @click="changeActive('left')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <img :src="expandLeftIcon" v-if="!isActive&&treeData.stepStage != 1" @click="changeActive('right')" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" />
                 <!-- 复制 -->
-                
+                <img :src="copyIcon" v-if="isActive && isEditMode && treeData.stepStage == 2" @click.stop="handleCopyFromOtherLevel" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;cursor: pointer;" />
                 <!-- <img :src="addIcon" v-if="isActive && isEditMode && treeData" @click="addRootStep(treeData)" style="width: 12px;height: 12px;margin-right: 10px;margin-top: 2px; vertical-align:middle;" /> -->
                 <img :src="deleteIcon" v-if="isActive && isEditMode&&treeData.stepStage != 1" @click="deleteResLevel" style="width: 12px;height: 12px;margin-right: 5px;margin-top: 2px; vertical-align:middle;" />
             </div>
@@ -187,6 +187,36 @@
                 </span>
             </template>
         </el-dialog>
+        <!-- 复制到其他响应级别对话框 -->
+        <el-dialog
+            v-model="showCopyDialog"
+            title="复制响应流程"
+            width="400px"
+            :close-on-click-modal="false"
+        >
+            <el-form label-width="120px">
+                <el-form-item label="选择响应级别">
+                    <el-select 
+                        v-model="targetPlanLevel" 
+                        placeholder="请选择"
+                        style="width: 100%;"
+                    >
+                        <el-option
+                            v-for="level in availablePlanLevels"
+                            :key="level.value"
+                            :label="`${level.label}级响应`"
+                            :value="level.value"
+                        />
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <span class="dialog-footer">
+                    <el-button @click="showCopyDialog = false">取消</el-button>
+                    <el-button type="primary" @click="confirmCopyToOtherLevel" :loading="copyLoading">确定</el-button>
+                </span>
+            </template>
+        </el-dialog>
         <div v-if="showDeleteConfirm" class="delete-confirm-overlay" @click.self="closeDeleteConfirm">
             <div class="delete-confirm">
                 <h3>确认删除</h3>
@@ -210,6 +240,7 @@ import addIcon from '@/assets/imgs/add-icon.svg'
 import deleteIcon from '@/assets/imgs/delete-icon.svg'
 import expandLeftIcon from '@/assets/imgs/expand-left-icon.svg'
 import expandRightIcon from '@/assets/imgs/expand-right-icon.svg'
+import copyIcon from '@/assets/imgs/copy.svg'
 import { createStep, updateStep,getStepTree, deleteStep as deleteStepApi } from '@/api/emergency/step'
 import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@/utils/dict'
 import * as UserApi from '@/api/system/user'
@@ -252,6 +283,46 @@ const emit = defineEmits([
   'change-active'
 ])
 const romanLevels = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+// 可用的响应级别选项（从当前预案的响应流程根节点中获取）
+const availablePlanLevels = ref([]);
+
+// 设置可用的响应级别，来源于当前预案的响应阶段根节点
+const loadAvailablePlanLevels = async () => {
+  if (!props.planId) {
+    availablePlanLevels.value = [];
+    return;
+  }
+
+  const treeData = await getStepTree({ planId: props.planId });
+  console.log('treeData:', treeData);
+  const list = Array.isArray(treeData) ? treeData : (treeData?.list || []);
+
+  const roots = list.filter(node => {
+    const isResponseStage = Number(node.stepStage) == 2;
+    const isRoot = !node.parentId || node.parentId === 0;
+    const notCurrent = String(node.planLevel) !== String(props.planLevel);
+    return isResponseStage && isRoot && notCurrent;
+  });
+console.log('roots:', roots);
+  // 去重并映射展示
+  const seen = new Set();
+  availablePlanLevels.value = roots
+    .filter(r => {
+      if (!r.planLevel) return false;
+      const key = String(r.planLevel);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map(r => {
+      const key = String(r.planLevel);
+      // 如果 planLevel 是数字，转成罗马展示
+      const num = Number(key);
+      const label = !isNaN(num) && num >= 1 && num <= romanLevels.length ? romanLevels[num - 1] : key;
+      return { value: key, label };
+    });
+};
 
 // 辅助函数：将负责人类字段转换为null（如果是数组或无效值）
 const normalizeResponsibleField = (value) => {
@@ -322,6 +393,9 @@ const rules = {
 
 const showEditDialog = ref(false);
 const showDeleteConfirm = ref(false);
+const showCopyDialog = ref(false);
+const targetPlanLevel = ref('');
+const copyLoading = ref(false);
 const isAddingChild = ref(false);
 const isAddingRoot = ref(false); // 标识是否正在添加根节点
 
@@ -943,6 +1017,143 @@ const findParentId = (nodes, nodeId, parentId) => {
     }
   }
   return parentId;
+};
+
+// 处理复制到当前响应级别（从其他级别）
+const handleCopyFromOtherLevel = () => {
+  if (Number(props.treeData?.stepStage) !== 2) {
+    ElMessage.warning('仅响应阶段支持复制');
+    return;
+  }
+  if (!props.planId) {
+    ElMessage.warning('请先创建并保存预案后再复制');
+    return;
+  }
+  loadAvailablePlanLevels().then(() => {
+    if (availablePlanLevels.value.length === 0) {
+      ElMessage.warning('没有可选择的其他响应级别');
+      return;
+    }
+    targetPlanLevel.value = '';
+    showCopyDialog.value = true;
+  });
+};
+
+// 确认复制到当前响应级别
+const confirmCopyToOtherLevel = async () => {
+  if (!targetPlanLevel.value) {
+    ElMessage.warning('请选择来源响应级别');
+    return;
+  }
+  
+  copyLoading.value = true;
+  try {
+    // 拉取最新树，获取来源与目标根节点
+    const treeData = await getStepTree({ planId: props.planId });
+    const treeList = Array.isArray(treeData) ? treeData : (treeData?.list || []);
+    const sourceRoot = findResponseRoot(treeList, targetPlanLevel.value);
+    const targetRoot = findResponseRoot(treeList, props.planLevel) || props.treeData;
+
+    if (!sourceRoot || !sourceRoot.children || sourceRoot.children.length === 0) {
+      ElMessage.warning('来源响应级别没有可复制的步骤');
+      return;
+    }
+
+    if (!targetRoot || !targetRoot.id) {
+      ElMessage.warning('当前响应级别未找到根节点，请先创建');
+      return;
+    }
+
+    // 清空当前响应级别的子步骤，防止重复
+    if (targetRoot.children && targetRoot.children.length > 0) {
+      await Promise.all(
+        targetRoot.children.map(child =>
+          deleteStepApi({ id: child.id, cascade: true })
+        )
+      );
+    }
+    
+    // 复制来源的子步骤到当前响应级别
+    const sortedChildren = [...sourceRoot.children].sort((a, b) => {
+      const orderA = a.stepOrder || 0;
+      const orderB = b.stepOrder || 0;
+      return orderA - orderB;
+    });
+
+    for (const child of sortedChildren) {
+      await copyStepRecursively(child, targetRoot.id, props.planLevel);
+    }
+    
+    ElMessage.success('复制成功');
+    showCopyDialog.value = false;
+    // 刷新树数据
+    await refreshTreeData();
+  } catch (error) {
+    console.error('复制失败', error);
+    ElMessage.error('复制失败，请稍后重试');
+  } finally {
+    copyLoading.value = false;
+  }
+};
+
+// 查找响应阶段指定级别的根节点（stepStage=2）
+const findResponseRoot = (nodes, planLevel) => {
+  for (const node of nodes) {
+    if (
+      Number(node.stepStage) === 2 &&
+      String(node.planLevel) === String(planLevel) &&
+      (!node.parentId || node.parentId === 0)
+    ) {
+      return node;
+    }
+    if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+      const found = findResponseRoot(node.children, planLevel);
+      if (found) return found;
+    }
+  }
+  return null;
+};
+
+// 递归复制步骤及其子步骤
+const copyStepRecursively = async (step, newParentId, targetPlanLevel) => {
+  // 构建新步骤数据
+  const stepData = {
+    planId: props.planId,
+    planLevel: targetPlanLevel,
+    parentId: newParentId || 0,
+    stepOrder: step.stepOrder || 1,
+    stepTitle: step.stepTitle,
+    stepStage: step.stepStage,
+    stepDescription: step.stepDescription,
+    responsiblePostId: normalizeResponsibleField(step.responsiblePostId),
+    responsibleDeptId: normalizeResponsibleField(step.responsibleDeptId),
+    responsibleUserId: normalizeResponsibleField(step.responsibleUserId),
+    timeLimit: step.timeLimit !== undefined && step.timeLimit !== null ? Number(step.timeLimit) : undefined,
+    commandIdList: step.commandIdList && Array.isArray(step.commandIdList) 
+      ? step.commandIdList.map(id => String(id))
+      : [],
+    configFields: step.configFields || undefined
+  };
+  
+  // 创建新步骤
+  const newStepId = await createStep(stepData);
+  
+  // 如果有子步骤，递归复制
+  if (step.children && Array.isArray(step.children) && step.children.length > 0) {
+    // 按照 stepOrder 排序子步骤
+    const sortedChildren = [...step.children].sort((a, b) => {
+      const orderA = a.stepOrder || 0;
+      const orderB = b.stepOrder || 0;
+      return orderA - orderB;
+    });
+    
+    // 递归复制每个子步骤
+    for (const child of sortedChildren) {
+      await copyStepRecursively(child, newStepId, targetPlanLevel);
+    }
+  }
+  
+  return newStepId;
 };
 
 defineExpose({
