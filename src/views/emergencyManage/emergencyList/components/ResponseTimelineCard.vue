@@ -18,7 +18,7 @@
           :key="index"
           :timestamp="formatDateTime(item.timestamp || item.createTime || item.createdAt || 0)"
           placement="top"
-          :type="index === 0 ? undefined : getRecordType(item.type || item.actionType)"
+          :type="index === 0 ? undefined : 'primary'"
           :icon="index === 0 ? undefined : getRecordIcon(item.type || item.actionType)"
           size="large"
         >
@@ -143,7 +143,7 @@ import * as ResponseApi from '@/api/emergency/responses'
 import * as EventApi from '@/api/emergency/event'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
-import { getDictLabel, DICT_TYPE } from '@/utils/dict'
+import { getEventStatusLabel } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'ResponseTimelineCard' })
 
@@ -200,35 +200,6 @@ const getItemData = (item: any) => {
   return item?.data || item || {}
 }
 
-// 获取记录类型
-const getRecordType = (type: string): 'success' | 'info' | 'warning' | 'danger' | 'primary' => {
-  if (!type) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'primary'> = {
-    start: 'success',
-    complete: 'success',
-    suspend: 'warning',
-    resume: 'info',
-    upgrade: 'warning',
-    cancel: 'danger',
-    task: 'info',
-    task_complete: 'success',
-    task_completed: 'success',
-    task_start: 'info',
-    task_create: 'info',
-    task_pending: 'info',
-    task_status_change: 'primary',
-    response_start: 'success',
-    response_upgrade: 'warning',
-    response_cancel: 'danger',
-    event_created: 'primary',
-    event_status_change: 'info',
-    event_assess: 'warning',
-    event_report_internal: 'info',
-    event_report_external: 'info'
-  }
-  return map[type] || 'info'
-}
-
 // 获取记录图标
 const getRecordIcon = (type: string) => {
   if (!type) return 'ep:document'
@@ -257,62 +228,6 @@ const getRecordIcon = (type: string) => {
     event_report_external: 'ep:message'
   }
   return map[type] || 'ep:document'
-}
-
-// 获取类型文本
-const getTypeText = (type: string) => {
-  if (!type) return '未知'
-  const map: Record<string, string> = {
-    start: '开始',
-    complete: '完成',
-    suspend: '暂停',
-    resume: '恢复',
-    upgrade: '升级',
-    cancel: '取消',
-    task: '任务',
-    task_complete: '任务完成',
-    task_completed: '任务完成',
-    task_start: '任务开始',
-    task_create: '任务创建',
-    task_pending: '任务待处理',
-    task_status_change: '任务状态变更',
-    response_start: '响应启动',
-    response_upgrade: '响应升级',
-    response_cancel: '响应取消',
-    event_created: '事件创建',
-    event_assess: '事件评估',
-    event_report_internal: '内部上报',
-    event_report_external: '外部上报'
-  }
-  return map[type] || type
-}
-
-// 获取记录标签类型
-const getRecordTagType = (type: string): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!type) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    start: 'success',
-    complete: 'success',
-    suspend: 'warning',
-    resume: 'info',
-    upgrade: 'warning',
-    cancel: 'danger',
-    task: 'info',
-    task_complete: 'success',
-    task_completed: 'success',
-    task_start: 'info',
-    task_create: 'info',
-    task_pending: 'info',
-    task_status_change: 'info',
-    response_start: 'success',
-    response_upgrade: 'warning',
-    response_cancel: 'danger',
-    event_created: 'info',
-    event_assess: 'warning',
-    event_report_internal: 'info',
-    event_report_external: 'info'
-  }
-  return map[type] || 'info'
 }
 
 // 解析comment，判断是否为填报表单数据
@@ -619,13 +534,7 @@ const getRecordOperator = (data: any) => {
   return data.operator || data.operatorName || data.creator || data.creatorName || data.createdBy || '-'
 }
 
-// 获取事件状态标签
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 // 获取任务状态标签
 const getTaskStatusLabel = (status: string | undefined): string => {
@@ -642,20 +551,7 @@ const getTaskStatusLabel = (status: string | undefined): string => {
   return statusMap[status] || status
 }
 
-// 获取任务状态标签类型
-const getTaskStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    processing: 'warning',
-    in_progress: 'warning',
-    completed: 'success',
-    suspended: 'info',
-    cancelled: 'danger',
-    terminated: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 任务状态 Tag 类型（当前 UI 区块已注释，避免产生未使用警告先不保留实现）
 
 /** 加载时间轴数据 */
 const loadTimeline = async (pageNo = 1, pageSize = 100) => {

@@ -32,15 +32,15 @@
         </el-select>
       </el-form-item> -->
 
-      <el-form-item label="发生时间" prop="occurredAt" required>
+      <el-form-item label="发现时间" prop="occurredAt" required>
         <el-date-picker v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
-          placeholder="请选择发生时间" style="width: 100%" />
-      </el-form-item>
-
-      <el-form-item label="发现时间" prop="discoveredAt">
-        <el-date-picker v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
           placeholder="请选择发现时间" style="width: 100%" />
       </el-form-item>
+
+      <!-- <el-form-item label="发现时间" prop="discoveredAt">
+        <el-date-picker v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+          placeholder="请选择发现时间" style="width: 100%" />
+      </el-form-item> -->
 
       <el-form-item label="地址位置" prop="location.address" required>
         <el-input v-model="formData.location.address" placeholder="请输入详细地址" />

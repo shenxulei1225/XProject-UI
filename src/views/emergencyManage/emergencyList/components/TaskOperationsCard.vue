@@ -3,8 +3,8 @@
     <div class="card-header">
       <div class="header-left">
         <Icon icon="ep:list" class="header-icon" />
-        <span class="header-title">任务操作</span>
-        <span class="badge-text">待处理
+        <span class="header-title">{{ responseInfo?.responseNo ? '响应步骤' : '预警步骤' }}</span>
+        <span v-if="!isEventTerminated" class="badge-text">待处理
           <span style="color: #fff;background-color: #f56c6c;
           width: 20px;
           height: 20px;
@@ -15,13 +15,31 @@
         </span>
       </div>
       <div class="header-actions">
-        <el-button type="primary" size="small" @click="openReportDialog">
+        <el-button
+          v-if="!isEventTerminated && taskStats.pending === 0"
+          type="danger"
+          size="small"
+          @click="handleEmergencyClose"
+        >
+          应急终止
+        </el-button>
+        <el-button v-if="!isEventTerminated" type="primary" size="small" @click="openReportDialog">
           上报信息
         </el-button>
-        <el-button type="warning" size="small" v-if="eventStatus === 'warning'" @click="openStartResponseDialog">
+        <el-button
+          v-if="!isEventTerminated && currentEventStatus === 'warning'"
+          type="primary"
+          size="small"
+          @click="openStartResponseDialog"
+        >
           启动响应
         </el-button>
-        <el-button type="warning" size="small" v-else @click="openUpgradeResponseDialog">
+        <el-button
+          v-else-if="!isEventTerminated"
+          type="primary"
+          size="small"
+          @click="openUpgradeResponseDialog"
+        >
           响应等级调整
         </el-button>
       </div>
@@ -57,15 +75,15 @@
               </div>
               <div class="task-actions">
                 <el-button v-if="canStartTask(task)" type="primary" size="small" @click="handleStartTask(task)">
-                  开始任务
+                  开始
                 </el-button>
                 <el-button v-if="canCompleteTask(task)" type="success" size="small"
                   @click="openCompleteTaskDialog(task)">
-                  完成任务
+                  完成
                 </el-button>
                 <el-button v-if="canTerminateTask(task)" type="danger" size="small"
                   @click="openTerminateTaskDialog(task)">
-                  终止任务
+                  终止
                 </el-button>
               </div>
             </div>
@@ -109,18 +127,18 @@
                 </div>
                 <div class="task-actions">
                   <el-button v-if="canStartTask(child)" type="primary" size="small" @click="handleStartTask(child)">
-                    开始任务
+                    开始
                   </el-button>
-                  <el-button v-if="canFillForm(child)" type="warning" size="small" @click="openFillFormDialog(child)">
+                  <el-button v-if="canFillForm(child)" type="primary" size="small" @click="openFillFormDialog(child)">
                     填报
                   </el-button>
-                  <el-button v-if="canCompleteTask(child)" type="success" size="small"
+                  <el-button v-if="canCompleteTask(child)" type="primary" size="small"
                     @click="openCompleteTaskDialog(child)">
-                    完成任务
+                    填报
                   </el-button>
                   <el-button v-if="canTerminateTask(child)" type="danger" size="small"
                     @click="openTerminateTaskDialog(child)">
-                    终止任务
+                    终止
                   </el-button>
                 </div>
               </div>
@@ -393,7 +411,7 @@
 
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import type { ApiAttrs } from '@form-create/element-ui/types/config'
 import { Loading } from '@element-plus/icons-vue'
@@ -483,6 +501,41 @@ const taskStats = computed(() => {
     terminated: flatTaskList.filter(t => t.status === 'terminated').length
   }
 })
+
+const isEventTerminated = computed(() => {
+  const status = props.eventStatus
+  return status === 'closed' || status === 'cancelled'
+})
+
+// 根据任务状态动态推导事件状态：
+// 当待处理数量为 0 且当前事件状态不是 processing 时，在前端视图中将事件状态视为 processing
+const currentEventStatus = computed(() => {
+  if (taskStats.value.pending === 0 && props.eventStatus && props.eventStatus !== 'processing') {
+    return 'processing'
+  }
+  return props.eventStatus || ''
+})
+
+// 检查并自动更新事件状态为 processing
+const checkAndUpdateEventStatus = async () => {
+  // 如果待处理任务数量为0，且当前事件状态不是 processing，且事件状态是 responding（根据状态机，只能从 responding 转换到 processing）
+  if (taskStats.value.pending === 0 && 
+      props.eventStatus && 
+      props.eventStatus !== 'processing' && 
+      props.eventStatus === 'responding') {
+    try {
+      await EventApi.updateEventStatus(props.eventId, {
+        targetStatus: 'processing',
+        reason: '所有待处理任务已完成，自动进入处理中'
+      })
+      // 触发父组件刷新事件状态
+      emit('success')
+    } catch (error: any) {
+      // 静默失败，避免影响用户体验
+      console.warn('自动更新事件状态失败:', error)
+    }
+  }
+}
 
 const toggleTaskExpand = (taskId: number) => {
   if (expandedTasks.value.has(taskId)) {
@@ -649,9 +702,8 @@ const loadTasks = async () => {
         console.log('通过事件ID获取响应信息失败（可能还未启动响应）:', error)
       }
     }
-
+    
     const stage = hasResponse ? 2 : (props.eventStatus === 'warning' ? 1 : 2)
-
     const data: any = await TaskApi.getTasksByEventId({
       eventId: props.eventId,
       stage: stage,
@@ -697,6 +749,9 @@ const loadTasks = async () => {
     parentTaskIds.forEach(parentId => {
       expandedTasks.value.add(parentId)
     })
+
+    // 加载任务完成后，检查是否需要自动更新事件状态
+    await checkAndUpdateEventStatus()
   } catch (error: any) {
     console.error('加载任务列表失败:', error)
     ElMessage.error(error?.msg || '加载任务列表失败')
@@ -763,6 +818,47 @@ const canTerminateTask = (task: any): boolean => {
   return status === 'pending' || status === 'UNASSIGNED' || status === 'processing' || status === 'in_progress'
 }
 
+const handleEmergencyClose = async () => {
+  if (!props.eventId) {
+    ElMessage.error('缺少事件ID，无法终止事件')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `
+      所有任务都已完成，确认终止当前应急事件吗？<br/><br/>
+      终止前请再次核对以下条件是否全部满足：<br/>
+      ① 现场人员完全脱险；<br/>
+      ② 设施险情得到有效控制；<br/>
+      ③ 环境污染得到有效控制；<br/>
+      ④ 被疏散的人员处于安全场所。
+      `,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        // type: 'warning',
+        closeOnClickModal: false,
+        dangerouslyUseHTMLString: true
+      }
+    )
+
+    await EventApi.closeEventById(props.eventId, {
+      reason: '前端手动触发事件终止'
+    })
+    ElMessage.success('事件终止成功')
+    emit('success')
+  } catch (error: any) {
+    // 取消确认不会提示错误，只在真正接口异常时提示
+    if (error === 'cancel' || error === 'close') {
+      return
+    }
+    console.error('事件终止失败:', error)
+    ElMessage.error(error?.msg || error?.message || '事件终止失败，请稍后重试')
+  }
+}
+
 const handleStartTask = async (task: any) => {
   if (!task?.id) {
     ElMessage.error('缺少任务信息')
@@ -822,6 +918,7 @@ const submitCompleteTask = async () => {
     ElMessage.success('任务完成成功')
     completeTaskDialogVisible.value = false
     await loadTasks()
+    // loadTasks 中已经会调用 checkAndUpdateEventStatus，这里只需要触发父组件刷新
     emit('success')
   } catch (error: any) {
     ElMessage.error(error?.msg || error?.message || '任务完成失败，请稍后重试')
@@ -953,6 +1050,7 @@ const submitFillForm = async () => {
     ElMessage.success('填报提交成功')
     fillFormDialogVisible.value = false
     await loadTasks()
+    // loadTasks 中已经会调用 checkAndUpdateEventStatus，这里只需要触发父组件刷新
     emit('success')
   } catch (error: any) {
     if (error && !error.msg && !error.message) {

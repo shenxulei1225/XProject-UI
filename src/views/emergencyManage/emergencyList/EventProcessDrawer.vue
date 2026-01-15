@@ -113,14 +113,14 @@
           >
             取消响应
           </el-button> -->
-          <el-button type="primary" @click="detailActiveTab = 'supplement'">
+          <el-button type="primary" @click="detailActiveTab = 'supplement'" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
             追加上报
           </el-button>
         </div>
       </el-tab-pane>
 
       <!-- 补充上报 -->
-      <el-tab-pane label="补充" name="supplement">
+      <el-tab-pane label="补充" name="supplement" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
         <el-form
           ref="supplementFormRef"
           :model="supplementForm"
@@ -208,7 +208,7 @@
       </el-tab-pane>
 
       <!-- 事件研判 -->
-      <el-tab-pane label="研判" name="judge">
+      <el-tab-pane label="研判" name="judge" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
         <el-alert
           v-if="!canJudgeEvent"
           type="primary"
@@ -577,6 +577,7 @@ import * as PlanApi from '@/api/emergency/plan'
 import * as UserApi from '@/api/system/user'
 import ResponseTimelineCard from './components/ResponseTimelineCard.vue'
 import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'EventProcessDrawer' })
 
@@ -1154,28 +1155,7 @@ const submitConfirm = async () => {
   }
 }
 
-/** 获取事件状态标签 - 使用字典 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 启动响应相关 */
 const startResponseDialogVisible = ref(false)

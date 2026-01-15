@@ -73,7 +73,7 @@
           size="small"
           @click="openResponseDetail(row)"
         >
-          应急指挥
+          {{ row.status !== 'closed' && row.status !== 'cancelled' ? '应急指挥' : '应急记录' }}
         </el-button>
         <el-button
           link
@@ -88,6 +88,7 @@
           type="primary"
           size="small"
           @click="openDetailDrawer(row, 'supplement')"
+          v-if="row.status !== 'closed' && row.status !== 'cancelled'"
         >
           补充
         </el-button>
@@ -97,6 +98,7 @@
           size="small"
           :disabled="!canJudge(row)"
           @click="openDetailDrawer(row, 'judge')"
+          v-if="row.status !== 'closed' && row.status !== 'cancelled'"
         >
           研判
         </el-button>
@@ -148,6 +150,7 @@ import EventDrawer from './EventDrawer.vue'
 import EventProcessDrawer from './EventProcessDrawer.vue'
 import ResponseDetailView from './ResponseDetailView.vue'
 import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'EmergencyManage' })
 
@@ -371,53 +374,7 @@ const getEventLevelLabel = (eventLevel: string | undefined) => {
   return getDictLabel(DICT_TYPE.EVENT_LEVELS, eventLevel) || eventLevel || '-'
 }
 
-/** 获取事件状态标签 - 使用字典 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  
-  // 手动确定
-  if (status === 'pending') {
-    return '待确认'
-  }
-  if (status === 'warning') {
-    return '预警阶段'
-  }
-  if (status === 'responding') {
-    return '响应中'
-  }
-  if (status === 'processing') {
-    return '处理中'
-  }
-  if (status === 'monitoring') {
-    return '监控中'
-  }
-  if (status === 'closed') {
-    return '事件终止'
-  }
-  if (status === 'cancelled') {
-    return '事件终止'
-  }
-
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  // 根据状态值映射标签类型
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 是否可以确认事件（只有待响应状态才能确认） */
 const canConfirm = (row: EmergencyItem) => {
@@ -495,7 +452,7 @@ const canJudge = (row: EmergencyItem) => {
 const hasResponse = (row: EmergencyItem) => {
   const status = row.status
   // 只在响应中状态时显示应急指挥按钮
-  return status === 'responding'
+  return status === 'responding' || status === 'processing' || status === 'monitoring' || status === 'closed' 
 }
 
 /** 判断是否可以启动响应（事件已确认且未启动响应） */

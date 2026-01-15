@@ -6,10 +6,10 @@
         返回
       </el-button>
       <div class="header-title">
-        <span class="title-text">响应详情</span>
-        <el-tag v-if="responseInfo?.responseNo" type="info" size="large" class="response-tag">
+        <span class="title-text">事件详情</span>
+        <!-- <el-tag v-if="responseInfo?.responseNo" type="info" size="large" class="response-tag">
           {{ responseInfo.responseNo }}
-        </el-tag>
+        </el-tag> -->
       </div>
     </div>
 
@@ -22,7 +22,7 @@
             <div class="event-title-left">
               {{ eventDetail?.eventCode }}{{ eventDetail?.eventType ? `-${getEventTypeNameFn(eventDetail?.eventType)}` : '' }}
               <el-tag v-if="eventDetail?.status&&eventDetail?.status!='warning'" :type="getEventStatusTagType(eventDetail?.status)">
-                {{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}-{{ getEventStatusLabel(eventDetail?.status) }}
+                {{ getEventStatusLabel(eventDetail?.status) }}
               </el-tag>
               <el-tag v-else :type="getEventStatusTagType(eventDetail?.status)">
                 预警中
@@ -38,26 +38,29 @@
             <div class="info-item">
               <span class="info-label">事件级别:{{ getEventLevelLabelFn(eventDetail?.eventLevel) }}</span>
             </div>
-            <div class="info-item">
-              <span class="info-label">响应状态:{{ getResponseStatusLabel(responseInfo?.status) }}</span>
+            <div class="info-item" v-if="currentPlanName">
+              <span class="info-label">当前预案:{{ currentPlanName }}</span>
             </div>
-            <div class="info-item">
-              <span class="info-label">响应级别:{{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">发生时间:{{ eventDetail?.occurredAt ? formatDate(new Date(eventDetail.occurredAt)) : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">发现时间:{{ eventDetail?.discoveredAt ? formatDate(new Date(eventDetail.discoveredAt)) : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">上报单位:{{ eventDetail?.reportedBy || '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">指挥机构:{{ eventDetail?.commandOrg || '-' }}</span>
+            <div class="info-item" v-if="responseInfo?.responseLevel">
+              <span class="info-label">响应级别:{{ responseInfo.responseLevel }}级</span>
             </div>
             <div class="info-item" v-if="eventDetail?.description">
               <span class="info-label">事件描述:{{ eventDetail.description }}</span>
+            </div>
+            <!-- <div class="info-item">
+              <span class="info-label">响应状态:{{ getResponseStatusLabel(responseInfo?.status) }}</span>
+            </div> -->
+            <!-- <div class="info-item">
+              <span class="info-label">发生时间:{{ eventDetail?.occurredAt ? formatDate(new Date(eventDetail.occurredAt)) : '-' }}</span>
+            </div> -->
+            <div class="info-item">
+              <span class="info-label">发现时间:{{ eventDetail?.discoveredAt ? formatDate(new Date(eventDetail.discoveredAt)) : '-' }}</span>
+            </div>
+            <!-- <div class="info-item">
+              <span class="info-label">上报单位:{{ eventDetail?.reportedBy || '-' }}</span>
+            </div> -->
+            <div class="info-item">
+              <span class="info-label">指挥人:{{ eventDetail?.commandOrg || '-' }}</span>
             </div>
             <div class="info-item" v-if="eventDetail?.impactSummary">
               <span class="info-label">影响概述:{{ eventDetail.impactSummary }}</span>
@@ -97,8 +100,10 @@ import { nextTick } from 'vue'
 import { ArrowLeft, Location } from '@element-plus/icons-vue'
 import { formatDate } from '@/utils/formatTime'
 import { getDictLabel, DICT_TYPE } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 import * as EventApi from '@/api/emergency/event'
 import * as ResponseApi from '@/api/emergency/responses'
+import * as PlanApi from '@/api/emergency/plan'
 import TaskOperationsCard from './components/TaskOperationsCard.vue'
 import ResponseTimelineCard from './components/ResponseTimelineCard.vue'
 
@@ -146,7 +151,23 @@ const emit = defineEmits<{
 const loading = ref(false)
 const eventDetail = ref<any>(null)
 const responseInfo = ref<any>(null)
+const currentPlanName = ref<string>('')
 const timelineCardRef = ref<InstanceType<typeof ResponseTimelineCard> | null>(null)
+
+/** 加载当前响应关联的预案名称 */
+const loadPlanName = async (planId?: number) => {
+  if (!planId) {
+    currentPlanName.value = ''
+    return
+  }
+  try {
+    const result: any = await PlanApi.getPlanById({ id: planId })
+    currentPlanName.value = result?.planName || ''
+  } catch (error) {
+    console.error('获取预案名称失败:', error)
+    currentPlanName.value = ''
+  }
+}
 
 // 获取事件类型名称（如果没有传入prop，则使用默认方法）
 const getEventTypeNameFn = (id: string | number | undefined): string => {
@@ -162,33 +183,11 @@ const getEventLevelLabelFn = (level: string | undefined): string => {
   if (props.getEventLevelLabel) {
     return props.getEventLevelLabel(level)
   }
-  if (!level) return '-'
-  return getDictLabel(DICT_TYPE.EVENT_LEVELS, level) || level || '-'
+  if (!level) return '暂未定级'
+  return getDictLabel(DICT_TYPE.EVENT_LEVELS, level) || level || '暂未定级'
 }
 
-/** 获取事件状态标签 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  // 根据状态值映射标签类型
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 获取响应状态标签 */
 const getResponseStatusLabel = (status: string | undefined): string => {
@@ -260,6 +259,7 @@ const loadResponseByEventId = async (eventId: number) => {
     const data: any = await ResponseApi.getResponseByEventId(eventId)
     responseInfo.value = data?.data || data || null
     console.log('responseInfo', responseInfo.value)
+    await loadPlanName(responseInfo.value?.planId)
   } catch (error) {
     console.error('通过事件ID获取响应失败:', error)
     // 如果响应不存在（404或其他错误），设置为null
@@ -277,6 +277,7 @@ const loadResponseDetail = async (responseId: number) => {
   try {
     const data: any = await ResponseApi.getResponseById(responseId)
     responseInfo.value = data?.data || data || null
+    await loadPlanName(responseInfo.value?.planId)
   } catch (error) {
     console.error('获取响应详情失败:', error)
     // 如果获取失败，尝试通过事件ID获取响应
@@ -295,9 +296,13 @@ const handleBack = () => {
 
 /** 任务操作成功 */
 const handleTaskSuccess = async () => {
+  // 重新加载事件详情以获取最新事件状态（包括状态更新）
+  if (props.event?.id) {
+    await loadEventDetail()
+  }
   // 重新加载响应详情以获取最新任务状态
   if (responseInfo.value?.id) {
-    loadResponseDetail(responseInfo.value.id)
+    await loadResponseDetail(responseInfo.value.id)
   }
   // 刷新时间轴 - 使用 nextTick 确保 DOM 更新完成后再刷新
   await nextTick()
