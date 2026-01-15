@@ -60,6 +60,18 @@
               <template v-else>
                 {{ getRecordContent(item.type || item.actionType, getItemData(item)) }}
               </template>
+              <!-- 附件按钮 -->
+              <div v-if="hasAttachments(getItemData(item))" class="attachment-section">
+                <el-button 
+                  type="primary" 
+                  link 
+                  size="small" 
+                  @click="handleViewAttachments(getItemData(item))"
+                >
+                  <Icon icon="ep:paperclip" class="mr-5px" />
+                  查看附件 ({{ getAttachmentsCount(getItemData(item)) }})
+                </el-button>
+              </div>
             </div>
             <!-- 任务相关显示 -->
             <!-- <div v-if="(item.type === 'task_status_change' || item.type === 'task_create' || item.type === 'task_pending' || item.type === 'task_completed') && getItemData(item).taskName" class="record-task-info">
@@ -131,6 +143,53 @@
         表单加载失败
       </div>
     </el-dialog>
+
+    <!-- 附件预览弹窗 -->
+    <el-dialog
+      v-model="attachmentDialogVisible"
+      title="附件预览"
+      width="900px"
+      :close-on-click-modal="false"
+    >
+      <div class="attachment-list">
+        <div 
+          v-for="(attachment, index) in attachmentList" 
+          :key="index" 
+          class="attachment-item"
+        >
+          <div class="attachment-header">
+            <Icon :icon="getAttachmentIcon(attachment)" class="attachment-icon" />
+            <span class="attachment-name">{{ getAttachmentName(attachment) }}</span>
+            <el-button 
+              type="primary" 
+              link 
+              size="small" 
+              @click="handlePreviewAttachment(attachment)"
+            >
+              预览
+            </el-button>
+            <el-button 
+              type="primary" 
+              link 
+              size="small" 
+              @click="handleDownloadAttachment(attachment)"
+            >
+              下载
+            </el-button>
+          </div>
+          <!-- 图片预览 -->
+          <div v-if="isImage(attachment)" class="attachment-preview">
+            <img 
+              :src="attachment" 
+              :alt="getAttachmentName(attachment)"
+              @error="handleImageError"
+              style="max-width: 100%; max-height: 500px; border-radius: 4px;"
+            />
+          </div>
+        </div>
+        <el-empty v-if="attachmentList.length === 0" description="暂无附件" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -169,6 +228,10 @@ const formDetailData = ref({
     formData: {}
   }
 })
+
+// 附件预览弹窗相关状态
+const attachmentDialogVisible = ref(false)
+const attachmentList = ref<string[]>([])
 
 // 格式化日期时间
 const formatDateTime = (dateTime: string | number) => {
@@ -254,6 +317,32 @@ const parseExternalReportContent = (content: string | undefined | null): any => 
     }
   } catch (e) {
     // 不是JSON或解析失败，返回null
+  }
+  return null
+}
+
+// 解析 reason 字段，如果是 JSON 格式，提取 comment
+const parseReasonJson = (reason: any): string | null => {
+  if (!reason) return null
+  // 如果已经是解析后的对象，直接返回 comment
+  if (typeof reason === 'object' && reason !== null) {
+    return reason.comment || null
+  }
+  // 如果是字符串，检查是否是 JSON 格式
+  if (typeof reason === 'string' && reason.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(reason)
+      if (parsed && typeof parsed === 'object' && parsed !== null) {
+        return parsed.comment || null
+      }
+    } catch (e) {
+      // 不是有效的 JSON，返回原值
+      return reason
+    }
+  }
+  // 如果 reason 是普通字符串，直接返回
+  if (typeof reason === 'string') {
+    return reason
   }
   return null
 }
@@ -464,24 +553,24 @@ const getRecordContent = (type: string, data: any) => {
   switch (type) {
     case 'start':
     case 'response_start':
-      return data.reason || data.comment || '应急响应已启动'
+      return data.comment || parseReasonJson(data.reason) || '应急响应已启动'
     case 'complete':
-      return data.result || data.comment || '响应已完成'
+      return data.result || data.comment || parseReasonJson(data.reason) || '响应已完成'
     case 'suspend':
-      return data.reason || data.comment || '响应已暂停'
+      return data.comment || parseReasonJson(data.reason) || '响应已暂停'
     case 'resume':
-      return data.reason || data.comment || '响应已恢复'
+      return data.comment || parseReasonJson(data.reason) || '响应已恢复'
     case 'upgrade':
     case 'response_upgrade':
-      return data.reason || data.comment || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
+      return data.comment || parseReasonJson(data.reason) || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
     case 'cancel':
     case 'response_cancel':
-      return data.reason || data.comment || '响应已取消'
+      return data.comment || parseReasonJson(data.reason) || '响应已取消'
     case 'task':
     case 'task_complete':
     case 'task_completed':
     case 'task_start':
-      return data.result || data.comment || data.content || data.description || '任务操作'
+      return data.result || data.comment || parseReasonJson(data.reason) || data.content || data.description || '任务操作'
     case 'task_create':
       return data.comment || data.description || `任务 "${data.taskName || ''}" 已创建`
     case 'task_pending':
@@ -492,12 +581,17 @@ const getRecordContent = (type: string, data: any) => {
       if (formComment?.formName) {
         return `已填写表单: ${formComment.formName}`
       }
+      // 优先使用 comment 字段，如果不存在，尝试从 reason JSON 中解析
+      const commentText = data.comment || parseReasonJson(data.reason)
+      if (commentText) {
+        return commentText
+      }
       if (data.fromStatus && data.toStatus) {
         const fromLabel = getTaskStatusLabel(data.fromStatus)
         const toLabel = getTaskStatusLabel(data.toStatus)
-        return data.reason || `任务状态从 "${fromLabel}" 变更为 "${toLabel}"`
+        return `任务状态从 "${fromLabel}" 变更为 "${toLabel}"`
       }
-      return data.reason || data.comment || '任务状态已变更'
+      return '任务状态已变更'
     case 'event_created':
       return data.eventName ? `事件已创建，编号: ${data.eventCode || '-'}` : '事件已创建'
     case 'event_status_change':
@@ -627,6 +721,110 @@ watch([() => props.responseId, () => props.eventId], ([newResponseId, newEventId
   }
 }, { immediate: true })
 
+// 检查是否有附件
+const hasAttachments = (data: any): boolean => {
+  if (!data) return false
+  const attachments = data.attachments
+  return Array.isArray(attachments) && attachments.length > 0
+}
+
+// 获取附件数量
+const getAttachmentsCount = (data: any): number => {
+  if (!data) return 0
+  const attachments = data.attachments
+  return Array.isArray(attachments) ? attachments.length : 0
+}
+
+// 打开附件预览弹窗
+const handleViewAttachments = (data: any) => {
+  const attachments = data.attachments
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    attachmentList.value = attachments
+    attachmentDialogVisible.value = true
+  }
+}
+
+// 获取附件名称
+const getAttachmentName = (url: string): string => {
+  if (!url) return '未知文件'
+  try {
+    const urlObj = new URL(url)
+    const pathname = urlObj.pathname
+    const fileName = pathname.split('/').pop() || '未知文件'
+    // 解码 URL 编码的文件名
+    return decodeURIComponent(fileName)
+  } catch (e) {
+    // 如果不是有效的 URL，尝试从路径中提取文件名
+    const parts = url.split('/')
+    return parts[parts.length - 1] || '未知文件'
+  }
+}
+
+// 获取附件图标
+const getAttachmentIcon = (url: string): string => {
+  const name = getAttachmentName(url).toLowerCase()
+  if (name.match(/\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i)) {
+    return 'ep:picture'
+  } else if (name.match(/\.(doc|docx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(xls|xlsx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(ppt|pptx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.pdf$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(txt|md)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(mp4|avi|mov|wmv|flv)$/i)) {
+    return 'ep:video-play'
+  } else {
+    return 'ep:document'
+  }
+}
+
+// 判断是否为图片
+const isImage = (url: string): boolean => {
+  const name = getAttachmentName(url).toLowerCase()
+  return !!name.match(/\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i)
+}
+
+// 判断是否为文档
+const isDocument = (url: string): boolean => {
+  const name = getAttachmentName(url).toLowerCase()
+  return !!name.match(/\.(doc|docx|xls|xlsx|ppt|pptx|pdf|txt|md)$/i)
+}
+
+// 预览附件
+const handlePreviewAttachment = (url: string) => {
+  if (isImage(url)) {
+    // 图片已经在弹窗中显示，不需要额外操作
+    return
+  } else if (isDocument(url)) {
+    // 文档类型，在新窗口打开预览
+    window.open(url, '_blank')
+  } else {
+    // 其他类型，直接下载
+    handleDownloadAttachment(url)
+  }
+}
+
+// 下载附件
+const handleDownloadAttachment = (url: string) => {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = getAttachmentName(url)
+  link.target = '_blank'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+// 图片加载错误处理
+const handleImageError = (event: Event) => {
+  const img = event.target as HTMLImageElement
+  img.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI2Y1ZjVmNSIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMTQiIGZpbGw9IiM5OTk5OTkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIj7lm77niYfliqDovb3lpLHotKU8L3RleHQ+PC9zdmc+'
+}
+
 // 暴露刷新方法
 defineExpose({
   loadTimeline
@@ -751,6 +949,12 @@ defineExpose({
           color: #66b1ff;
         }
       }
+
+      .attachment-section {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #f0f0f0;
+      }
     }
 
     .record-footer {
@@ -806,6 +1010,51 @@ defineExpose({
       align-items: center;
       font-size: 12px;
       color: #909399;
+    }
+  }
+}
+
+.attachment-list {
+  max-height: 600px;
+  overflow-y: auto;
+
+  .attachment-item {
+    margin-bottom: 20px;
+    padding: 16px;
+    border: 1px solid #e4e7ed;
+    border-radius: 4px;
+    background: #fafafa;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    .attachment-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+
+      .attachment-icon {
+        font-size: 20px;
+        color: #409eff;
+      }
+
+      .attachment-name {
+        flex: 1;
+        color: #303133;
+        font-weight: 500;
+        word-break: break-all;
+      }
+    }
+
+    .attachment-preview {
+      margin-top: 12px;
+      text-align: center;
+      padding: 12px;
+      background: #fff;
+      border-radius: 4px;
+      border: 1px solid #e4e7ed;
     }
   }
 }

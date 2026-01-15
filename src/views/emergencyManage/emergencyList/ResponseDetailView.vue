@@ -65,7 +65,7 @@
             <div class="info-item" v-if="eventDetail?.impactSummary">
               <span class="info-label">影响概述:{{ eventDetail.impactSummary }}</span>
             </div>
-            <div class="info-item" v-if="normalizedAttachments.length" style="width: 100%">
+            <div class="info-item" v-if="normalizedAttachments.length&&false" style="width: 100%">
               <span class="info-label">附件:</span>
               <div class="event-attachments">
                 <div v-if="imageAttachments.length" class="event-attachments__images">
