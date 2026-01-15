@@ -23,7 +23,7 @@
           size="large"
         >
           <template v-if="index === 0" #dot>
-            <el-tag type="success" size="small" class="latest-tag">最新</el-tag>
+            <el-tag type="primary" size="small" class="latest-tag">最新</el-tag>
           </template>
           <el-card class="timeline-record-card" shadow="hover">
             <div class="record-header">
@@ -649,7 +649,7 @@ defineExpose({
 
     .header-icon {
       font-size: 18px;
-      color: #409eff;
+      color: #293056;
     }
 
     .header-title {

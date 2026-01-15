@@ -412,7 +412,7 @@ watch(
 
           .location-icon {
             font-size: 16px;
-            color: #409eff;
+            color: #293056;
           }
 
           .location-text {
@@ -420,7 +420,7 @@ watch(
             max-width: 300px;
             overflow: hidden;
             text-overflow: ellipsis;
-            color: #409eff;
+            color: #293056;
             // 下划线
             text-decoration: underline;
             cursor: pointer;

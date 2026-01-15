@@ -74,16 +74,16 @@
                 </span>
               </div>
               <div class="task-actions">
+                <el-button v-if="canTerminateTask(task)" type="danger" size="small"
+                  @click="openTerminateTaskDialog(task)">
+                  终止
+                </el-button>
                 <el-button v-if="canStartTask(task)" type="primary" size="small" @click="handleStartTask(task)">
                   开始
                 </el-button>
                 <el-button v-if="canCompleteTask(task)" type="success" size="small"
                   @click="openCompleteTaskDialog(task)">
                   完成
-                </el-button>
-                <el-button v-if="canTerminateTask(task)" type="danger" size="small"
-                  @click="openTerminateTaskDialog(task)">
-                  终止
                 </el-button>
               </div>
             </div>
@@ -126,20 +126,20 @@
                   </span>
                 </div>
                 <div class="task-actions">
+                  <el-button v-if="canTerminateTask(child)" type="danger" size="small"
+                    @click="openTerminateTaskDialog(child)">
+                    终止
+                  </el-button>
                   <el-button v-if="canStartTask(child)" type="primary" size="small" @click="handleStartTask(child)">
                     开始
                   </el-button>
                   <el-button v-if="canFillForm(child)" type="primary" size="small" @click="openFillFormDialog(child)">
                     填报
                   </el-button>
-                  <el-button v-if="canCompleteTask(child)" type="primary" size="small"
-                    @click="openCompleteTaskDialog(child)">
+                  <!-- <el-button v-if="canCompleteTask(child)" type="primary" size="small"
+                    @click="openFillFormDialog(child)">
                     填报
-                  </el-button>
-                  <el-button v-if="canTerminateTask(child)" type="danger" size="small"
-                    @click="openTerminateTaskDialog(child)">
-                    终止
-                  </el-button>
+                  </el-button> -->
                 </div>
               </div>
               <div class="task-content">
@@ -358,17 +358,39 @@
           <el-tag type="info">{{ props.responseInfo?.responseLevel || '-' }}级</el-tag>
         </el-form-item>
         <el-form-item label="新的响应级别" prop="newResponseLevel">
-          <el-select v-model="upgradeResponseForm.newResponseLevel" placeholder="请选择新的响应级别" style="width: 100%"
-            clearable :loading="planDetailLoading" :disabled="availableResponseLevels.length === 0">
-            <el-option v-for="level in availableResponseLevels" :key="level.value"
-              :label="level.isCurrent ? `${level.label}（当前级别）` : level.label" :value="level.value"
-              :disabled="level.isCurrent" />
+          <el-select
+            v-model="upgradeResponseForm.newResponseLevel"
+            placeholder="请选择新的响应级别"
+            style="width: 100%"
+            clearable
+            :loading="planDetailLoading"
+            :disabled="availableResponseLevels.length === 0"
+          >
+            <el-option
+              v-for="level in availableResponseLevels"
+              :key="level.value"
+              :label="level.isCurrent ? `${level.label}（当前级别）` : level.label"
+              :value="level.value"
+              :disabled="level.isCurrent"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="新预案（可选）">
-          <el-select v-model="upgradeResponseForm.newPlanId" placeholder="请选择新预案（可选）" style="width: 100%" filterable
-            clearable :loading="planOptionsLoading">
-            <el-option v-for="plan in planOptions" :key="plan.id" :label="plan.planName" :value="plan.id" />
+          <el-select
+            v-model="upgradeResponseForm.newPlanId"
+            placeholder="请选择新预案（可选）"
+            style="width: 100%"
+            filterable
+            clearable
+            :loading="planOptionsLoading"
+            @change="handleUpgradePlanChange"
+          >
+            <el-option
+              v-for="plan in upgradePlanOptions"
+              :key="plan.id"
+              :label="plan.planName"
+              :value="plan.id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="调整原因">
@@ -803,9 +825,11 @@ const isFillFormTask = (task: any): boolean => {
   return task.taskType === 'COMMAND_STEP' && task.formId != null && task.formId > 0
 }
 
+// 填报任务是否可以填报：指令任务 + 绑定表单 + 状态为待处理
 const canFillForm = (task: any): boolean => {
   const status = task.status
-  return isFillFormTask(task) && (status === 'pending' || status === 'UNASSIGNED')
+  // 只在“待处理”状态显示填报按钮，不再包含 UNASSIGNED
+  return isFillFormTask(task) && status === 'pending'
 }
 
 const canCompleteTask = (task: any): boolean => {
@@ -866,7 +890,45 @@ const handleStartTask = async (task: any) => {
   }
 
   try {
+    // 1. 先启动当前任务
     await TaskApi.startTask(task.id)
+    
+    // 2. 如果是子任务，检查父任务状态
+    if (task.parentId) {
+      // 查找父任务
+      const parentTask = tasks.value.find(t => t.id === task.parentId)
+      if (parentTask) {
+        // 如果父任务状态是待处理，且父任务不是标题任务，则将父任务状态改为处理中
+        const isParentPending = parentTask.status === 'pending' || parentTask.status === 'UNASSIGNED'
+        if (isParentPending && !isTitleTask(parentTask)) {
+          try {
+            await TaskApi.startTask(parentTask.id)
+          } catch (parentError: any) {
+            // 父任务启动失败不影响当前任务，只记录错误
+            console.warn('父任务启动失败:', parentError)
+          }
+        }
+      }
+    }
+    
+    // 3. 如果是父任务，将所有未处理的子任务状态改为处理中
+    const childTasks = tasks.value.filter(t => t.parentId === task.id)
+    if (childTasks.length > 0) {
+      const pendingChildTasks = childTasks.filter(
+        child => child.status === 'pending' || child.status === 'UNASSIGNED'
+      )
+      // 并行启动所有未处理的子任务
+      const childStartPromises = pendingChildTasks.map(async (childTask) => {
+        try {
+          await TaskApi.startTask(childTask.id)
+        } catch (childError: any) {
+          // 某个子任务启动失败不影响其他子任务，只记录错误
+          console.warn(`子任务 ${childTask.id} 启动失败:`, childError)
+        }
+      })
+      await Promise.all(childStartPromises)
+    }
+    
     ElMessage.success('任务开始成功')
     await loadTasks()
     emit('success')
@@ -995,13 +1057,7 @@ const openFillFormDialog = async (task: any) => {
   currentFormInfo.value = {}
 
   try {
-    try {
-      await TaskApi.startTask(task.id)
-      await loadTasks()
-    } catch (startError: any) {
-      console.warn('启动任务失败（可能任务已经在处理中）:', startError)
-    }
-
+    // 打开填报弹窗时只加载表单，不改变任务状态
     const formData = await FormApi.getForm(task.formId)
     setConfAndFields2(fillFormData.value, formData.conf, formData.fields)
     currentFormInfo.value = {
@@ -1046,7 +1102,19 @@ const submitFillForm = async () => {
       comment: JSON.stringify(formSubmissionData)
     }
 
-    await TaskApi.completeTask(currentFillFormTask.value.id, payload)
+    const taskId = currentFillFormTask.value.id
+
+    // 提交时：先将任务状态改为“开始任务”，再延时 300ms 改为“已完成”
+    try {
+      await TaskApi.startTask(taskId)
+    } catch (startError: any) {
+      // 如果任务已经是处理中等状态，则开始失败可以忽略，继续后续完成逻辑
+      console.warn('填报提交时启动任务失败（可能任务已在处理中）:', startError)
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 300))
+
+    await TaskApi.completeTask(taskId, payload)
     ElMessage.success('填报提交成功')
     fillFormDialogVisible.value = false
     await loadTasks()
@@ -1592,6 +1660,53 @@ const upgradeResponseRules = reactive<FormRules>({
   newResponseLevel: [{ required: true, message: '请选择新的响应级别', trigger: 'change' }]
 })
 
+// 升级响应弹窗中可选择的新预案列表：不包含当前正在使用的预案
+const upgradePlanOptions = computed(() => {
+  const currentPlanId = props.responseInfo?.planId
+  if (!currentPlanId) {
+    return planOptions.value
+  }
+  return planOptions.value.filter(plan => plan.id !== currentPlanId)
+})
+
+// 根据预案加载可用的响应级别选项
+const loadAvailableResponseLevelsByPlanId = async (planId: number, currentLevel?: string) => {
+  if (!planId) {
+    availableResponseLevels.value = []
+    return
+  }
+
+  planDetailLoading.value = true
+  try {
+    const result: any = await PlanApi.getPlanById({ id: planId })
+
+    let planLevels: number[] | string[] = []
+    if (Array.isArray(result?.planLevels)) {
+      planLevels = result.planLevels
+    } else if (typeof result?.planLevels === 'number') {
+      planLevels = Array.from({ length: result.planLevels }, (_, i) => i + 1)
+    }
+
+    const allLevels = convertPlanLevelsToResponseOptions(planLevels)
+
+    availableResponseLevels.value = allLevels.map(level => ({
+      ...level,
+      isCurrent: currentLevel ? level.value === currentLevel : false
+    }))
+
+    if (availableResponseLevels.value.length === 0) {
+      ElMessage.warning('该预案中没有可用的响应级别')
+    }
+  } catch (error) {
+    console.error('获取预案详情失败:', error)
+    ElMessage.error('获取预案详情失败，请稍后重试')
+    availableResponseLevels.value = []
+  } finally {
+    planDetailLoading.value = false
+  }
+}
+
+// 打开响应等级变化对话框
 const openUpgradeResponseDialog = async () => {
   const response = props.responseInfo
   if (!response?.responseNo) {
@@ -1610,39 +1725,31 @@ const openUpgradeResponseDialog = async () => {
   const planId = response.planId
   if (!planId) {
     ElMessage.error('缺少预案ID，无法获取响应级别选项')
+    availableResponseLevels.value = []
+    upgradeResponseDialogVisible.value = true
     return
   }
 
-  planDetailLoading.value = true
-  try {
-    const result: any = await PlanApi.getPlanById({ id: planId })
+  await loadAvailableResponseLevelsByPlanId(planId, response.responseLevel)
+  upgradeResponseDialogVisible.value = true
+}
 
-    let planLevels: number[] | string[] = []
-    if (Array.isArray(result?.planLevels)) {
-      planLevels = result.planLevels
-    } else if (typeof result?.planLevels === 'number') {
-      planLevels = Array.from({ length: result.planLevels }, (_, i) => i + 1)
+// 选择新预案时：1）清空新的响应级别；2）按所选预案加载响应级别选项
+const handleUpgradePlanChange = async (planId: number | null) => {
+  upgradeResponseForm.newResponseLevel = ''
+
+  if (!planId) {
+    // 未选择新预案时，恢复为当前预案的级别选项
+    const response = props.responseInfo
+    if (response?.planId) {
+      await loadAvailableResponseLevelsByPlanId(response.planId, response.responseLevel)
+    } else {
+      availableResponseLevels.value = []
     }
-
-    const allLevels = convertPlanLevelsToResponseOptions(planLevels)
-
-    const currentLevel = response.responseLevel
-    availableResponseLevels.value = allLevels.map(level => ({
-      ...level,
-      isCurrent: level.value === currentLevel
-    }))
-
-    if (availableResponseLevels.value.length === 0) {
-      ElMessage.warning('该预案中没有可用的响应级别')
-    }
-  } catch (error) {
-    console.error('获取预案详情失败:', error)
-    ElMessage.error('获取预案详情失败，请稍后重试')
-    availableResponseLevels.value = []
-  } finally {
-    planDetailLoading.value = false
-    upgradeResponseDialogVisible.value = true
+    return
   }
+
+  await loadAvailableResponseLevelsByPlanId(planId)
 }
 
 const submitUpgradeResponse = async () => {
@@ -1751,7 +1858,7 @@ onUnmounted(() => {
 
     .header-icon {
       font-size: 18px;
-      color: #409eff;
+      color: #343b5f;
     }
 
     .header-title {
@@ -1862,7 +1969,7 @@ onUnmounted(() => {
 
         .task-time-remaining {
           font-size: 12px;
-          color: #409eff;
+          color: #303133;
           margin-left: 8px;
           font-weight: normal;
           white-space: nowrap;
@@ -1878,6 +1985,19 @@ onUnmounted(() => {
         display: flex;
         gap: 8px;
         flex-shrink: 0;
+
+        // 默认隐藏“终止”按钮，鼠标悬停任务行时再显示
+        .el-button--danger {
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.2s ease;
+        }
+
+        // 悬停当前任务行时，仅显示“终止”按钮
+        .task-item:hover & .el-button--danger {
+          opacity: 1;
+          pointer-events: auto;
+        }
       }
     }
 
@@ -1911,6 +2031,14 @@ onUnmounted(() => {
           }
         }
       }
+    }
+  }
+
+  // 鼠标移到任务行上时，显示“终止”按钮（危险按钮）
+  .task-item:hover {
+    .task-actions .el-button--danger {
+      opacity: 1;
+      pointer-events: auto;
     }
   }
 
