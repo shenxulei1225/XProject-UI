@@ -20,8 +20,8 @@
             {{ currentEventDetail.eventCode || '-' }}
           </el-descriptions-item>
           <el-descriptions-item label="事件状态">
-            <el-tag :type="getEventStatusTagType(currentEventDetail.status)">
-              {{ getEventStatusLabel(currentEventDetail.status) }}
+            <el-tag :type="getEventStatusTagType(currentEventDetail?.status)">
+              {{ getEventStatusLabel(currentEventDetail?.status) }}
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="事件类型">
@@ -62,6 +62,36 @@
           </el-descriptions-item>
           <el-descriptions-item label="影响概述" :span="2">
             {{ currentEventDetail.impactSummary || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="附件" :span="2">
+            <div v-if="normalizedAttachments.length" class="event-attachments">
+              <div v-if="imageAttachments.length" class="event-attachments__images">
+                <el-image
+                  v-for="(img, idx) in imageAttachments"
+                  :key="img.url"
+                  :src="img.url"
+                  :preview-src-list="imagePreviewUrls"
+                  :initial-index="idx"
+                  fit="cover"
+                  preview-teleported
+                  class="event-attachments__image"
+                />
+              </div>
+              <div v-if="fileAttachments.length" class="event-attachments__files">
+                <el-link
+                  v-for="file in fileAttachments"
+                  :key="file.url"
+                  :href="file.url"
+                  target="_blank"
+                  type="primary"
+                  :underline="false"
+                  class="event-attachments__file"
+                >
+                  {{ file.name || file.url }}
+                </el-link>
+              </div>
+            </div>
+            <span v-else>-</span>
           </el-descriptions-item>
         </el-descriptions>
         <div v-else class="empty-detail">
@@ -113,102 +143,29 @@
           >
             取消响应
           </el-button> -->
-          <el-button type="primary" @click="detailActiveTab = 'supplement'" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
+          <el-button type="primary" @click="detailActiveTab = 'supplement'" v-if="currentEventDetail?.status !== 'closed' && currentEventDetail?.status !== 'cancelled'">
             追加上报
           </el-button>
         </div>
       </el-tab-pane>
 
       <!-- 补充上报 -->
-      <el-tab-pane label="补充" name="supplement" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
-        <el-form
-          ref="supplementFormRef"
-          :model="supplementForm"
-          :rules="supplementRules"
-          label-width="120px"
-        >
-          <el-form-item label="上报分类" prop="reportCategory">
-            <el-select
-              v-model="supplementForm.reportCategory"
-              placeholder="请选择上报分类"
-              style="width: 100%"
-            >
-              <el-option label="内部上报" value="INTERNAL" />
-              <el-option label="外部上报" value="EXTERNAL" />
-            </el-select>
-          </el-form-item>
-          <el-form-item
-            v-if="supplementForm.reportCategory === 'EXTERNAL'"
-            label="上报机构名称"
-            prop="reportOrgName"
-          >
-            <el-input
-              v-model="supplementForm.reportOrgName"
-              placeholder="请输入上报机构名称"
-            />
-          </el-form-item>
-          <el-form-item
-            v-if="supplementForm.reportCategory === 'EXTERNAL'"
-            label="上报人姓名"
-            prop="reporterName"
-          >
-            <el-input
-              v-model="supplementForm.reporterName"
-              placeholder="请输入上报人姓名"
-            />
-          </el-form-item>
-          <el-form-item
-            v-if="supplementForm.reportCategory === 'EXTERNAL'"
-            label="上报人联系方式"
-            prop="reporterContact"
-          >
-            <el-input
-              v-model="supplementForm.reporterContact"
-              placeholder="请输入上报人联系方式"
-            />
-          </el-form-item>
-          <el-form-item label="上报内容" prop="content">
-            <el-input
-              v-model="supplementForm.content"
-              type="textarea"
-              :rows="4"
-              placeholder="请输入本次补充的具体内容"
-            />
-          </el-form-item>
-          <el-form-item label="附件" prop="attachments">
-            <UploadFile
-              ref="supplementUploadRef"
-              v-model="supplementForm.attachments"
-              :file-type="[
-                'doc',
-                'docx',
-                'xls',
-                'xlsx',
-                'ppt',
-                'pptx',
-                'txt',
-                'pdf',
-                'jpg',
-                'jpeg',
-                'png',
-                'gif',
-                'mp4',
-                'avi',
-                'mov'
-              ]"
-              :file-size="50"
-              :limit="10"
-            />
-          </el-form-item>
-          <el-form-item>
-            <el-button @click="visible = false">取 消</el-button>
-            <el-button type="primary" @click="submitSupplement">确 定</el-button>
-          </el-form-item>
-        </el-form>
+      <el-tab-pane label="补充" name="supplement" v-if="currentEventDetail?.status !== 'closed' && currentEventDetail?.status !== 'cancelled'">
+        <div style="text-align: center; padding: 20px 0;">
+          <el-button type="primary" @click="openSupplementDialog">打开补充上报</el-button>
+        </div>
+        <EventReportDialog 
+          v-model="supplementDialogVisible" 
+          :event-id="props.event?.id || 0" 
+          title="补充上报"
+          :enable-attachment="false"
+          :enable-form-select="true"
+          @success="handleSupplementSuccess" 
+        />
       </el-tab-pane>
 
       <!-- 事件研判 -->
-      <el-tab-pane label="研判" name="judge" v-if="currentEventDetail.status !== 'closed' && currentEventDetail.status !== 'cancelled'">
+      <el-tab-pane label="研判" name="judge" v-if="currentEventDetail?.status !== 'closed' && currentEventDetail?.status !== 'cancelled'">
         <el-alert
           v-if="!canJudgeEvent"
           type="primary"
@@ -570,13 +527,13 @@
 import { formatDate } from '@/utils/formatTime'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
-import { UploadFile } from '@/components/UploadFile'
+import EventReportDialog from '@/components/EventReportDialog/index.vue'
 import * as EventApi from '@/api/emergency/event'
 import * as ResponseApi from '@/api/emergency/responses'
 import * as PlanApi from '@/api/emergency/plan'
 import * as UserApi from '@/api/system/user'
 import ResponseTimelineCard from './components/ResponseTimelineCard.vue'
-import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
+import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'EventProcessDrawer' })
@@ -667,12 +624,6 @@ const canUpgradeResponse = computed(() => {
   return response && response.status === 'executing'
 })
 
-// 是否可以取消响应（已有响应且状态为执行中）
-const canCancelResponse = computed(() => {
-  const response = currentEventDetail.value?.response
-  return response && response.status === 'executing'
-})
-
 // 是否可以打开预警指挥（事件状态为预警中）
 const canOpenWarningDetail = computed(() => {
   const status = currentEventDetail.value?.status
@@ -752,10 +703,8 @@ watch(
   (val) => {
     if (val) {
       detailActiveTab.value = props.defaultTab || 'detail'
-      resetSupplementForm()
       resetJudgeForm()
       if (props.event?.id) {
-        supplementForm.eventId = props.event.id
         judgeForm.eventId = props.event.id
         loadDetail().then(() => {
           // 如果设置了自动打开确认对话框，则在详情加载完成后自动打开
@@ -782,12 +731,12 @@ watch(
         }
       }
     } else {
-      resetSupplementForm()
       resetJudgeForm()
       currentEventDetail.value = null
       confirmDialogVisible.value = false
       assessRecords.value = []
       planOptions.value = []
+      supplementDialogVisible.value = false
     }
   }
 )
@@ -796,7 +745,6 @@ watch(
   () => props.event?.id,
   () => {
     if (visible.value && props.event?.id) {
-      supplementForm.eventId = props.event.id
       judgeForm.eventId = props.event.id
       loadDetail()
     }
@@ -818,42 +766,58 @@ interface AttachmentItem {
   url: string
 }
 
-/** 补充事件：仅填写补充内容和附件，走 reports 接口 */
-const supplementFormRef = ref<FormInstance>()
-// 补充上报中的附件上传组件 ref
-const supplementUploadRef = ref<{ hasUploading: () => boolean } | null>(null)
-const supplementForm = reactive<{
-  eventId: number | null
-  reportCategory: string
-  content: string
-  attachments: AttachmentItem[]
-  reportOrgName?: string
-  reporterName?: string
-  reporterContact?: string
-}>({
-  eventId: null,
-  reportCategory: 'INTERNAL',
-  content: '',
-  attachments: [],
-  reportOrgName: '',
-  reporterName: '',
-  reporterContact: ''
+const isImageUrl = (url: string) => {
+  const clean = (url || '').split('?')[0].toLowerCase()
+  return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].some((ext) => clean.endsWith(ext))
+}
+
+const normalizedAttachments = computed<AttachmentItem[]>(() => {
+  const raw = currentEventDetail.value?.attachments
+  // 新结构：{ photos: AttachmentItem[] }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray((raw as any).photos)) {
+    return (raw as any).photos
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => ({ name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  // 旧结构：AttachmentItem[]
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => (typeof it === 'string'
+        ? { name: (it as string).split('/').pop() || it, url: it as string }
+        : { name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  // 兼容字符串（逗号分隔）
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((url) => ({ name: url.split('/').pop() || url, url }))
+  }
+  return []
 })
 
-const supplementRules = reactive<FormRules>({
-  reportCategory: [{ required: true, message: '上报分类不能为空', trigger: 'change' }],
-  content: [{ required: true, message: '上报内容不能为空', trigger: 'blur' }]
-})
+const imageAttachments = computed(() => normalizedAttachments.value.filter((it) => isImageUrl(it.url)))
+const fileAttachments = computed(() => normalizedAttachments.value.filter((it) => !isImageUrl(it.url)))
+const imagePreviewUrls = computed(() => imageAttachments.value.map((it) => it.url))
 
-const resetSupplementForm = () => {
-  supplementForm.eventId = null
-  supplementForm.reportCategory = 'INTERNAL'
-  supplementForm.content = ''
-  supplementForm.attachments = []
-  supplementForm.reportOrgName = ''
-  supplementForm.reporterName = ''
-  supplementForm.reporterContact = ''
-  supplementFormRef.value?.clearValidate()
+/** 补充上报 */
+const supplementDialogVisible = ref(false)
+
+const openSupplementDialog = () => {
+  if (!props.event?.id) {
+    ElMessage.error('缺少事件ID，无法补充上报')
+    return
+  }
+  supplementDialogVisible.value = true
+}
+
+const handleSupplementSuccess = () => {
+  supplementDialogVisible.value = false
+  emit('success')
 }
 
 /** 研判表单 */
@@ -968,50 +932,6 @@ const loadAssessRecords = async () => {
   }
 }
 
-const submitSupplement = async () => {
-  if (!supplementFormRef.value) return
-  const valid = await supplementFormRef.value.validate()
-  if (!valid) return
-
-  // 如果附件仍在上传中，则不给提交
-  if (supplementUploadRef.value?.hasUploading?.() && supplementUploadRef.value.hasUploading()) {
-    ElMessage.error('附件正在上传中，请稍候再提交')
-    return
-  }
-
-  if (!supplementForm.eventId) {
-    ElMessage.error('缺少事件ID，无法补充上报')
-    return
-  }
-
-  try {
-    const payload: any = {
-      reportCategory: supplementForm.reportCategory,
-      content: supplementForm.content,
-      attachments: supplementForm.attachments
-    }
-    // 外部上报时添加额外字段
-    if (supplementForm.reportCategory === 'EXTERNAL') {
-      if (supplementForm.reportOrgName) {
-        payload.reportOrgName = supplementForm.reportOrgName
-      }
-      if (supplementForm.reporterName) {
-        payload.reporterName = supplementForm.reporterName
-      }
-      if (supplementForm.reporterContact) {
-        payload.reporterContact = supplementForm.reporterContact
-      }
-    }
-    await EventApi.appendEventReportById(supplementForm.eventId, payload)
-    ElMessage.success('补充上报成功')
-    visible.value = false
-    resetSupplementForm()
-    emit('success')
-  } catch (error) {
-    ElMessage.error('补充上报失败，请稍后重试')
-    console.error(error)
-  }
-}
 
 /** 提交事件研判 */
 const submitJudge = async () => {
@@ -1217,7 +1137,7 @@ const searchUser = async (query = '') => {
 }
 
 // 处理负责人选择变化
-const handleCommandOrgChange = (value: string) => {
+const handleCommandOrgChange = (_value: string) => {
   // commandOrg 已经是用户名称，无需额外处理
 }
 
@@ -1474,18 +1394,6 @@ const cancelResponseRules = reactive<FormRules>({
   reason: [{ required: true, message: '请输入取消原因', trigger: 'blur' }]
 })
 
-const openCancelResponseDialog = () => {
-  const response = currentResponseInfo.value
-  if (!response?.responseNo) {
-    ElMessage.error('缺少响应编号，无法取消响应')
-    return
-  }
-  cancelResponseForm.responseNo = response.responseNo
-  cancelResponseForm.reason = ''
-  cancelResponseFormRef.value?.clearValidate()
-  cancelResponseDialogVisible.value = true
-}
-
 const submitCancelResponse = async () => {
   if (!cancelResponseFormRef.value) return
   const valid = await cancelResponseFormRef.value.validate()
@@ -1619,6 +1527,38 @@ const openResponseDetail = () => {
     text-align: center;
     color: #909399;
     padding: 40px 0;
+  }
+
+  .event-attachments {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .event-attachments__images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .event-attachments__image {
+    width: 72px;
+    height: 72px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid #ebeef5;
+  }
+
+  .event-attachments__files {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .event-attachments__file {
+    display: block;
+    max-width: 100%;
+    word-break: break-all;
   }
 }
 </style>

@@ -50,89 +50,8 @@
       @success="handleTaskOperationSuccess" />
 
     <!-- 上报信息对话框 -->
-    <el-dialog v-model="reportDialogVisible" title="上报信息" width="700px" :close-on-click-modal="false">
-      <el-form ref="reportFormRef" :model="reportForm" :rules="reportRules" label-width="120px">
-        <el-form-item label="上报分类" prop="reportCategory">
-          <el-select v-model="reportForm.reportCategory" placeholder="请选择上报分类" style="width: 100%">
-            <el-option label="内部上报" value="INTERNAL" />
-            <el-option label="外部上报" value="EXTERNAL" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="reportForm.reportCategory === 'EXTERNAL'" label="上报单位" prop="reportOrgName" required>
-          <el-input v-model="reportForm.reportOrgName" placeholder="请输入上报单位" />
-        </el-form-item>
-        <el-form-item v-if="reportForm.reportCategory === 'EXTERNAL'" label="上报人姓名" prop="reporterName" required>
-          <el-input v-model="reportForm.reporterName" placeholder="请输入上报人姓名" />
-        </el-form-item>
-        <el-form-item v-if="reportForm.reportCategory === 'EXTERNAL'" label="联系方式">
-          <el-input v-model="reportForm.reporterContact" placeholder="请输入联系方式（选填）" />
-        </el-form-item>
-        <el-form-item v-if="reportForm.reportCategory !== 'EXTERNAL'" label="上报内容" prop="content">
-          <el-input v-model="reportForm.content" type="textarea" :rows="6" placeholder="请输入上报内容" />
-        </el-form-item>
-        <el-form-item v-else label="上报表单" prop="content" required>
-          <div class="report-form-picker">
-            <el-button v-if="!reportSelectedFormInfo?.formId" type="primary" size="small" plain
-              @click="openReportFormSelectDialog">
-              点击选择上报表单
-            </el-button>
-            <el-tag v-else type="success" effect="light" closable @close="clearReportFormSelection"
-              @click="handleEditSelectedReportForm" class="report-form-tag">
-              {{ reportSelectedFormInfo?.formName || '未命名表单' }}（点击可修改）
-            </el-tag>
-          </div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="reportDialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitReport" :loading="reportLoading">
-          确 定
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 选择上报表单弹窗 -->
-    <el-dialog v-model="reportFormSelectDialogVisible" title="选择上报表单" width="800px" :close-on-click-modal="false">
-      <el-table :data="reportFormList" v-loading="reportFormListLoading" style="width: 100%" size="small">
-        <el-table-column prop="name" label="表单名称" min-width="200" />
-        <el-table-column prop="remark" label="描述" min-width="220" />
-        <el-table-column label="操作" width="120" align="center">
-          <template #default="{ row }">
-            <el-button type="primary" link @click="handlePickReportForm(row)">选择</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="report-form-pagination">
-        <el-pagination layout="prev, pager, next" :current-page="reportFormPagination.pageNo"
-          :page-size="reportFormPagination.pageSize" :total="reportFormPagination.total"
-          @current-change="handleReportFormPageChange" />
-      </div>
-    </el-dialog>
-
-    <!-- 填写上报表单弹窗 -->
-    <el-dialog v-model="reportFillDialogVisible"
-      :title="currentReportFormInfo.formName ? `填写表单：${currentReportFormInfo.formName}` : '填写表单'" width="800px"
-      :close-on-click-modal="false">
-      <div v-if="reportFillLoading" class="report-fill-loading">
-        <el-icon class="is-loading">
-          <Loading />
-        </el-icon>
-        <div class="report-fill-loading__text">加载表单中...</div>
-      </div>
-      <div v-else-if="reportFillData.rule.length > 0">
-        <form-create v-model="reportFillData.formData" v-model:api="reportFillApiRef" :rule="reportFillData.rule"
-          :option="reportFillData.option" />
-      </div>
-      <div v-else class="report-fill-empty">
-        表单加载失败
-      </div>
-      <template #footer>
-        <el-button @click="reportFillDialogVisible = false">取 消</el-button>
-        <el-button type="primary" :loading="reportFillLoading" @click="submitReportFillForm">
-          保 存
-        </el-button>
-      </template>
-    </el-dialog>
+    <EventReportDialog v-model="reportDialogVisible" :event-id="props.eventId" :enable-form-select="true"
+      @success="handleReportSuccess" />
 
     <!-- 启动响应对话框 -->
     <el-dialog v-model="startResponseDialogVisible" title="启动应急响应" width="600px" :close-on-click-modal="false">
@@ -212,18 +131,15 @@ import TaskList from './TaskList.vue'
 import CompleteTaskDialog from './CompleteTaskDialog.vue'
 import TerminateTaskDialog from './TerminateTaskDialog.vue'
 import FillTaskFormDialog from './FillTaskFormDialog.vue'
+import EventReportDialog from '@/components/EventReportDialog/index.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
-import type { ApiAttrs } from '@form-create/element-ui/types/config'
-import { Loading } from '@element-plus/icons-vue'
 import * as TaskApi from '@/api/emergency/task'
 import * as EventApi from '@/api/emergency/event'
 import * as ResponseApi from '@/api/emergency/responses'
 import * as PlanApi from '@/api/emergency/plan'
 import * as CommandApi from '@/api/emergency/command'
-import * as FormApi from '@/api/bpm/form'
 import * as UserApi from '@/api/system/user'
-import { setConfAndFields2 } from '@/utils/formCreate'
 
 defineOptions({ name: 'TaskOperationsCard' })
 
@@ -669,303 +585,17 @@ const loadPlanOptions = async () => {
 }
 
 const reportDialogVisible = ref(false)
-const reportFormRef = ref<FormInstance>()
-const reportLoading = ref(false)
-const reportFormSelectDialogVisible = ref(false)
-const reportSelectedFormInfo = ref<{ formId?: number; formName?: string; formData?: any } | null>(null)
-const reportForm = reactive<{
-  reportCategory: string
-  content: string
-  reportOrgName?: string
-  reporterName?: string
-  reporterContact?: string
-}>({
-  reportCategory: 'INTERNAL',
-  content: '',
-  reportOrgName: '',
-  reporterName: '',
-  reporterContact: ''
-})
-
-const reportFormList = ref<any[]>([])
-const reportFormListLoading = ref(false)
-const reportFormPagination = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  total: 0
-})
-
-const reportFillDialogVisible = ref(false)
-const reportFillLoading = ref(false)
-const reportFillApiRef = ref<ApiAttrs>()
-const reportFillData = ref({
-  formData: {},
-  rule: [],
-  option: {
-    submitBtn: false,
-    resetBtn: false,
-    formData: {}
-  }
-})
-const currentReportFormInfo = reactive<{ formId?: number; formName?: string }>({})
-
-const validateReportContent = (_rule: any, value: any, callback: any) => {
-  if (reportForm.reportCategory === 'EXTERNAL') {
-    if (!reportSelectedFormInfo.value?.formId) {
-      callback(new Error('请选择并填写上报表单'))
-      return
-    }
-    callback()
-    return
-  }
-
-  if (!value || !String(value).trim()) {
-    callback(new Error('上报内容不能为空'))
-    return
-  }
-  callback()
-}
-
-const validateReportOrgName = (_rule: any, value: any, callback: any) => {
-  if (reportForm.reportCategory !== 'EXTERNAL') {
-    callback()
-    return
-  }
-  if (!value || !String(value).trim()) {
-    callback(new Error('上报单位不能为空'))
-    return
-  }
-  callback()
-}
-
-const validateReporterName = (_rule: any, value: any, callback: any) => {
-  if (reportForm.reportCategory !== 'EXTERNAL') {
-    callback()
-    return
-  }
-  if (!value || !String(value).trim()) {
-    callback(new Error('上报人姓名不能为空'))
-    return
-  }
-  callback()
-}
-
-const reportRules = reactive<FormRules>({
-  reportCategory: [{ required: true, message: '上报分类不能为空', trigger: 'change' }],
-  content: [{ validator: validateReportContent, trigger: 'change' }],
-  reportOrgName: [{ validator: validateReportOrgName, trigger: 'blur' }],
-  reporterName: [{ validator: validateReporterName, trigger: 'blur' }]
-})
 
 const openReportDialog = () => {
   if (!props.eventId) {
     ElMessage.error('缺少事件ID，无法上报信息')
     return
   }
-  reportForm.reportCategory = 'INTERNAL'
-  reportForm.content = ''
-  reportForm.reportOrgName = ''
-  reportForm.reporterName = ''
-  reportForm.reporterContact = ''
-  clearReportFormSelection()
-  resetReportFillData()
-  reportFormRef.value?.clearValidate()
   reportDialogVisible.value = true
 }
 
-const loadReportFormList = async () => {
-  reportFormListLoading.value = true
-  try {
-    const params = {
-      pageNo: reportFormPagination.pageNo,
-      pageSize: reportFormPagination.pageSize
-    }
-    const data = await FormApi.getFormPage(params)
-    const list = Array.isArray(data?.list) ? data.list : (data?.records || [])
-    reportFormList.value = list
-    reportFormPagination.total = data?.total || data?.totalCount || list.length
-  } catch (error: any) {
-    console.error('加载上报表单列表失败:', error)
-    ElMessage.error(error?.msg || '加载上报表单列表失败，请稍后重试')
-    reportFormList.value = []
-  } finally {
-    reportFormListLoading.value = false
-  }
-}
-
-const openReportFormSelectDialog = async () => {
-  reportFormPagination.pageNo = 1
-  reportFormSelectDialogVisible.value = true
-  await loadReportFormList()
-}
-
-const handleReportFormPageChange = (page: number) => {
-  reportFormPagination.pageNo = page
-  loadReportFormList()
-}
-
-const resetReportFillData = () => {
-  reportFillData.value = {
-    formData: {},
-    rule: [],
-    option: {
-      submitBtn: false,
-      resetBtn: false,
-      formData: {}
-    }
-  }
-  currentReportFormInfo.formId = undefined
-  currentReportFormInfo.formName = ''
-}
-
-const handlePickReportForm = (row: any) => {
-  if (!row?.id) return
-  reportFormSelectDialogVisible.value = false
-  openReportFillDialog(row.id, row.name || '未命名表单')
-}
-
-const openReportFillDialog = async (formId: number, formName: string) => {
-  if (!formId) {
-    ElMessage.error('缺少表单ID')
-    return
-  }
-  reportFillDialogVisible.value = true
-  reportFillLoading.value = true
-  resetReportFillData()
-  currentReportFormInfo.formId = formId
-  currentReportFormInfo.formName = formName
-
-  try {
-    const formData = await FormApi.getForm(formId)
-    setConfAndFields2(reportFillData.value, formData.conf, formData.fields)
-
-    if (reportSelectedFormInfo.value?.formId === formId && reportSelectedFormInfo.value.formData) {
-      reportFillData.value.formData = { ...reportSelectedFormInfo.value.formData }
-    }
-
-    reportFillData.value.option = {
-      ...reportFillData.value.option,
-      submitBtn: false,
-      resetBtn: false
-    }
-  } catch (error: any) {
-    console.error('加载上报表单失败:', error)
-    ElMessage.error(error?.msg || '加载上报表单失败，请稍后重试')
-    reportFillDialogVisible.value = false
-  } finally {
-    reportFillLoading.value = false
-  }
-}
-
-const submitReportFillForm = async () => {
-  if (!reportFillApiRef.value || !currentReportFormInfo.formId) {
-    ElMessage.error('缺少表单信息')
-    return
-  }
-
-  try {
-    await reportFillApiRef.value.validate()
-    reportFillLoading.value = true
-    const savedData = {
-      formId: currentReportFormInfo.formId,
-      formName: currentReportFormInfo.formName || '',
-      formData: JSON.parse(JSON.stringify(reportFillData.value.formData || {}))
-    }
-    reportSelectedFormInfo.value = savedData
-    reportForm.content = JSON.stringify({
-      type: reportForm.reportCategory,
-      formId: savedData.formId,
-      formName: savedData.formName,
-      formData: savedData.formData
-    })
-    reportFillDialogVisible.value = false
-    ElMessage.success('表单已保存到上报内容，可继续提交')
-  } catch (error: any) {
-    if (error && !error.msg && !error.message) return
-    console.error('保存上报表单失败:', error)
-    ElMessage.error(error?.msg || error?.message || '保存上报表单失败，请稍后重试')
-  } finally {
-    reportFillLoading.value = false
-  }
-}
-
-const clearReportFormSelection = () => {
-  reportSelectedFormInfo.value = null
-  reportForm.content = ''
-  resetReportFillData()
-}
-
-const handleEditSelectedReportForm = () => {
-  if (!reportSelectedFormInfo.value?.formId) return
-  openReportFillDialog(reportSelectedFormInfo.value.formId, reportSelectedFormInfo.value.formName || '未命名表单')
-}
-
-watch(
-  () => reportForm.reportCategory,
-  (val) => {
-    if (val === 'INTERNAL') {
-      clearReportFormSelection()
-      reportForm.content = ''
-    } else {
-      reportForm.content = ''
-      // 外部上报时切换后重新校验
-      reportFormRef.value?.clearValidate('content')
-    }
-  }
-)
-
-const submitReport = async () => {
-  if (!reportFormRef.value) return
-  const valid = await reportFormRef.value.validate()
-  if (!valid) return
-
-  if (!props.eventId) {
-    ElMessage.error('缺少事件ID，无法上报信息')
-    return
-  }
-
-  if (reportForm.reportCategory === 'EXTERNAL') {
-    if (!reportSelectedFormInfo.value?.formId) {
-      ElMessage.error('请先选择并填写上报表单')
-      return
-    }
-    reportForm.content = JSON.stringify({
-      type: reportForm.reportCategory,
-      formId: reportSelectedFormInfo.value.formId,
-      formName: reportSelectedFormInfo.value.formName || '',
-      formData: reportSelectedFormInfo.value.formData || {}
-    })
-  }
-
-  reportLoading.value = true
-  try {
-    const payload: any = {
-      content: reportForm.content
-    }
-    if (reportForm.reportCategory === 'EXTERNAL') {
-      if (reportForm.reportOrgName) {
-        payload.reportOrgName = reportForm.reportOrgName
-      }
-      if (reportForm.reporterName) {
-        payload.reporterName = reportForm.reporterName
-      }
-      if (reportForm.reporterContact) {
-        payload.reporterContact = reportForm.reporterContact
-      }
-      await EventApi.appendExternalEventReportById(props.eventId, payload)
-    } else {
-      payload.reportCategory = reportForm.reportCategory
-      await EventApi.appendEventReportById(props.eventId, payload)
-    }
-    ElMessage.success('上报信息成功')
-    reportDialogVisible.value = false
-    emit('success')
-  } catch (error: any) {
-    ElMessage.error(error?.msg || '上报信息失败，请稍后重试')
-    console.error(error)
-  } finally {
-    reportLoading.value = false
-  }
+const handleReportSuccess = () => {
+  emit('success')
 }
 const startResponseDialogVisible = ref(false)
 const startResponseFormRef = ref<FormInstance>()
@@ -1494,37 +1124,5 @@ watch(
     }
   }
 
-  .report-form-picker {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .report-form-tip {
-    margin-top: 8px;
-    color: #909399;
-    font-size: 12px;
-  }
-
-  .report-form-pagination {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
-  }
-
-  .report-fill-loading,
-  .report-fill-empty {
-    text-align: center;
-    padding: 40px;
-    color: #909399;
-  }
-
-  .report-fill-loading__text {
-    margin-top: 8px;
-  }
-
-  .report-form-tag {
-    cursor: pointer;
-  }
 }
 </style>

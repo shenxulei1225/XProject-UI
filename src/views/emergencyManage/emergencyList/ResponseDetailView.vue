@@ -65,6 +65,36 @@
             <div class="info-item" v-if="eventDetail?.impactSummary">
               <span class="info-label">影响概述:{{ eventDetail.impactSummary }}</span>
             </div>
+            <div class="info-item" v-if="normalizedAttachments.length" style="width: 100%">
+              <span class="info-label">附件:</span>
+              <div class="event-attachments">
+                <div v-if="imageAttachments.length" class="event-attachments__images">
+                  <el-image
+                    v-for="(img, idx) in imageAttachments"
+                    :key="img.url"
+                    :src="img.url"
+                    :preview-src-list="imagePreviewUrls"
+                    :initial-index="idx"
+                    fit="cover"
+                    preview-teleported
+                    class="event-attachments__image"
+                  />
+                </div>
+                <div v-if="fileAttachments.length" class="event-attachments__files">
+                  <el-link
+                    v-for="file in fileAttachments"
+                    :key="file.url"
+                    :href="file.url"
+                    target="_blank"
+                    type="primary"
+                    :underline="false"
+                    class="event-attachments__file"
+                  >
+                    {{ file.name || file.url }}
+                  </el-link>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -154,6 +184,46 @@ const responseInfo = ref<any>(null)
 const currentPlanName = ref<string>('')
 const timelineCardRef = ref<InstanceType<typeof ResponseTimelineCard> | null>(null)
 
+interface AttachmentItem {
+  name: string
+  url: string
+}
+
+const isImageUrl = (url: string) => {
+  const clean = (url || '').split('?')[0].toLowerCase()
+  return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].some((ext) => clean.endsWith(ext))
+}
+
+const normalizedAttachments = computed<AttachmentItem[]>(() => {
+  const raw = eventDetail.value?.attachments
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray((raw as any).photos)) {
+    return (raw as any).photos
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => ({ name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => (typeof it === 'string'
+        ? { name: (it as string).split('/').pop() || it, url: it as string }
+        : { name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((url) => ({ name: url.split('/').pop() || url, url }))
+  }
+  return []
+})
+
+const imageAttachments = computed(() => normalizedAttachments.value.filter((it) => isImageUrl(it.url)))
+const fileAttachments = computed(() => normalizedAttachments.value.filter((it) => !isImageUrl(it.url)))
+const imagePreviewUrls = computed(() => imageAttachments.value.map((it) => it.url))
+
 /** 加载当前响应关联的预案名称 */
 const loadPlanName = async (planId?: number) => {
   if (!planId) {
@@ -188,18 +258,6 @@ const getEventLevelLabelFn = (level: string | undefined): string => {
 }
 
 // 事件状态展示口径已抽到：@/utils/emergency/eventStatus
-
-/** 获取响应状态标签 */
-const getResponseStatusLabel = (status: string | undefined): string => {
-  if (!status) return '-'
-  const statusMap: Record<string, string> = {
-    executing: '执行中',
-    completed: '已完成',
-    cancelled: '已取消',
-    suspended: '已暂停'
-  }
-  return statusMap[status] || status
-}
 
 /** 获取地址位置文本 */
 const getLocationText = (event: any): string => {
@@ -449,6 +507,39 @@ watch(
             word-break: break-word;
           }
         }
+      }
+
+      .event-attachments {
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .event-attachments__images {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .event-attachments__image {
+        width: 72px;
+        height: 72px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid #ebeef5;
+      }
+
+      .event-attachments__files {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .event-attachments__file {
+        display: block;
+        max-width: 100%;
+        word-break: break-all;
       }
     }
 
