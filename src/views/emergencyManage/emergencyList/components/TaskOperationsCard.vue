@@ -15,221 +15,39 @@
         </span>
       </div>
       <div class="header-actions">
-        <el-button
-          v-if="!isEventTerminated && taskStats.pending === 0"
-          type="danger"
-          size="small"
-          @click="handleEmergencyClose"
-        >
+        <el-button v-if="!isEventTerminated && taskStats.pending === 0" type="danger" size="small"
+          @click="handleEmergencyClose">
           应急终止
         </el-button>
         <el-button v-if="!isEventTerminated" type="primary" size="small" @click="openReportDialog">
           上报信息
         </el-button>
-        <el-button
-          v-if="!isEventTerminated && currentEventStatus === 'warning'"
-          type="primary"
-          size="small"
-          @click="openStartResponseDialog"
-        >
+        <el-button v-if="!isEventTerminated && currentEventStatus === 'warning'" type="primary" size="small"
+          @click="openStartResponseDialog">
           启动响应
         </el-button>
-        <el-button
-          v-else-if="!isEventTerminated"
-          type="primary"
-          size="small"
-          @click="openUpgradeResponseDialog"
-        >
+        <el-button v-else-if="!isEventTerminated" type="primary" size="small" @click="openUpgradeResponseDialog">
           响应等级调整
         </el-button>
       </div>
     </div>
     <div class="header-divider"></div>
 
-    <div class="card-content">
-      <div v-if="tasks.length === 0 && !loading" class="empty-tasks">
-        <el-empty description="暂无任务" :image-size="80" />
-      </div>
-
-      <div v-else class="task-list">
-        <template v-for="task in taskTree" :key="task.id">
-          <div class="task-item" :class="{
-            'task-completed': task.status === 'completed',
-            'task-pending': task.status === 'pending' || task.status === 'UNASSIGNED',
-            'task-processing': task.status === 'processing' || task.status === 'in_progress'
-          }">
-            <div class="task-header">
-              <div class="task-info">
-                <el-button v-if="task.children && task.children.length > 0" link type="primary" size="small"
-                  @click="toggleTaskExpand(task.id)" class="task-expand-btn" style="padding: 0; margin-right: 4px;">
-                  <Icon :icon="isTaskExpanded(task.id) ? 'ep:arrow-down' : 'ep:arrow-right'" />
-                </el-button>
-                <el-tag :type="getTaskStatusTagType(task.status)" size="small" class="task-status-tag">
-                  {{ getTaskStatusLabel(task.status) }}
-                </el-tag>
-                <span class="task-name">{{ task.title || task.name || task.taskName || '未命名任务' }}</span>
-                <span v-if="shouldShowTimeRemaining(task)" class="task-time-remaining"
-                  :class="{ 'time-overdue': isTimeOverdue(task.dueTime) }">
-                  {{ getTimeRemaining(task.dueTime) }}
-                </span>
-              </div>
-              <div class="task-actions">
-                <el-button v-if="canTerminateTask(task)" type="danger" size="small"
-                  @click="openTerminateTaskDialog(task)">
-                  终止
-                </el-button>
-                <el-button v-if="canStartTask(task)" type="primary" size="small" @click="handleStartTask(task)">
-                  开始
-                </el-button>
-                <el-button v-if="canCompleteTask(task)" type="success" size="small"
-                  @click="openCompleteTaskDialog(task)">
-                  完成
-                </el-button>
-              </div>
-            </div>
-            <div class="task-content">
-              <div v-if="task.content || task.description" class="task-description">
-                {{ task.content || task.description }}
-              </div>
-              <div class="task-meta">
-                <span v-if="task.assignee" class="task-meta-item">
-                  <Icon icon="ep:user" />
-                  执行人: {{ task.assigneeName || task.assignee }}
-                </span>
-                <span v-if="task.dueTime" class="task-meta-item">
-                  <Icon icon="ep:clock" />
-                  截止时间: {{ formatDate(new Date(task.dueTime)) }}
-                </span>
-                <span v-if="task.taskCode" class="task-meta-item">
-                  <Icon icon="ep:document" />
-                  任务编号: {{ task.taskCode }}
-                </span>
-              </div>
-            </div>
-          </div>
-          <template v-if="task.children && task.children.length > 0 && isTaskExpanded(task.id)">
-            <div v-for="child in task.children" :key="child.id" class="task-item task-child" :class="{
-              'task-completed': child.status === 'completed',
-              'task-pending': child.status === 'pending' || child.status === 'UNASSIGNED',
-              'task-processing': child.status === 'processing' || child.status === 'in_progress'
-            }">
-              <div class="task-header">
-                <div class="task-info">
-                  <el-tag :type="getTaskStatusTagType(child.status)" size="small" class="task-status-tag">
-                    {{ getTaskStatusLabel(child.status) }}
-                  </el-tag>
-                  <span class="task-name" style="font-size: 14px;">{{ child.taskType === 'COMMAND_STEP' ? '指令-' : ''
-                    }}{{ child.title || child.name || child.taskName || '未命名任务' }}</span>
-                  <span v-if="shouldShowTimeRemaining(child)" class="task-time-remaining"
-                    :class="{ 'time-overdue': isTimeOverdue(child.dueTime) }">
-                    {{ getTimeRemaining(child.dueTime) }}
-                  </span>
-                </div>
-                <div class="task-actions">
-                  <el-button v-if="canTerminateTask(child)" type="danger" size="small"
-                    @click="openTerminateTaskDialog(child)">
-                    终止
-                  </el-button>
-                  <el-button v-if="canStartTask(child)" type="primary" size="small" @click="handleStartTask(child)">
-                    开始
-                  </el-button>
-                  <el-button v-if="canFillForm(child)" type="primary" size="small" @click="openFillFormDialog(child)">
-                    填报
-                  </el-button>
-                  <!-- <el-button v-if="canCompleteTask(child)" type="primary" size="small"
-                    @click="openFillFormDialog(child)">
-                    填报
-                  </el-button> -->
-                </div>
-              </div>
-              <div class="task-content">
-                <div v-if="child.content || child.description" class="task-description">
-                  {{ child.content || child.description }}
-                </div>
-              </div>
-            </div>
-          </template>
-        </template>
-      </div>
-    </div>
+    <TaskList :tasks="tasks" :task-tree="taskTree" :loading="loading" :can-start-task="canStartTask"
+      :can-complete-task="canCompleteTask" :can-terminate-task="canTerminateTask" :can-fill-form="canFillForm"
+      :get-task-status-label="getTaskStatusLabel" :get-task-status-tag-type="getTaskStatusTagType"
+      @start-task="handleStartTask" @complete-task="openCompleteTaskDialog" @terminate-task="openTerminateTaskDialog"
+      @fill-form="openFillFormDialog" />
 
     <!-- 完成任务对话框 -->
-    <el-dialog v-model="completeTaskDialogVisible" title="完成任务" width="700px" :close-on-click-modal="false">
-      <div v-if="currentTask">
-        <el-form ref="completeTaskFormRef" :model="completeTaskForm" :rules="completeTaskRules" label-width="100px">
-          <el-form-item label="任务名称">
-            <el-input :value="currentTask?.title || currentTask?.name || currentTask?.taskName || ''" disabled />
-          </el-form-item>
-          <el-form-item label="当前状态">
-            <el-tag :type="getTaskStatusTagType(currentTask.status)">
-              {{ getTaskStatusLabel(currentTask.status) }}
-            </el-tag>
-          </el-form-item>
-          <el-form-item label="完成说明">
-            <el-input v-model="completeTaskForm.result" type="textarea" :rows="4" placeholder="请输入任务完成说明（选填）" />
-          </el-form-item>
-          <el-form-item label="及时上报记录">
-            <el-input v-model="completeTaskForm.timelyReport" type="textarea" :rows="3" placeholder="请输入及时上报记录内容（选填）" />
-          </el-form-item>
-          <el-form-item label="附件上传">
-            <UploadFile ref="completeTaskUploadRef" v-model="completeTaskForm.attachments" :file-type="[
-              'doc',
-              'docx',
-              'xls',
-              'xlsx',
-              'ppt',
-              'pptx',
-              'txt',
-              'pdf',
-              'jpg',
-              'jpeg',
-              'png',
-              'gif',
-              'mp4',
-              'avi',
-              'mov',
-              'wmv'
-            ]" :limit="10" />
-          </el-form-item>
-        </el-form>
-      </div>
-
-      <template #footer>
-        <el-button @click="completeTaskDialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitCompleteTask" :loading="completeTaskLoading">
-          确 定
-        </el-button>
-      </template>
-    </el-dialog>
+    <CompleteTaskDialog v-model:visible="completeTaskDialogVisible" :task="currentTask"
+      :get-task-status-label="getTaskStatusLabel" :get-task-status-tag-type="getTaskStatusTagType"
+      @success="handleTaskOperationSuccess" />
 
     <!-- 终止任务对话框 -->
-    <el-dialog v-model="terminateTaskDialogVisible" title="终止任务" width="700px" :close-on-click-modal="false">
-      <div v-if="currentTask">
-        <el-form ref="terminateTaskFormRef" :model="terminateTaskForm" :rules="terminateTaskRules" label-width="100px">
-          <el-form-item label="任务名称">
-            <el-input :value="currentTask?.title || currentTask?.name || currentTask?.taskName || ''" disabled />
-          </el-form-item>
-          <el-form-item label="当前状态">
-            <el-tag :type="getTaskStatusTagType(currentTask.status)">
-              {{ getTaskStatusLabel(currentTask.status) }}
-            </el-tag>
-          </el-form-item>
-          <el-form-item label="终止原因" prop="reason">
-            <el-input v-model="terminateTaskForm.reason" type="textarea" :rows="4" placeholder="请输入终止原因（必填）" />
-          </el-form-item>
-          <el-form-item label="备注">
-            <el-input v-model="terminateTaskForm.remark" type="textarea" :rows="3" placeholder="请输入备注（选填）" />
-          </el-form-item>
-        </el-form>
-      </div>
-
-      <template #footer>
-        <el-button @click="terminateTaskDialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitTerminateTask" :loading="terminateTaskLoading">
-          确 定
-        </el-button>
-      </template>
-    </el-dialog>
+    <TerminateTaskDialog v-model:visible="terminateTaskDialogVisible" :task="currentTask"
+      :get-task-status-label="getTaskStatusLabel" :get-task-status-tag-type="getTaskStatusTagType"
+      @success="handleTaskOperationSuccess" />
 
     <!-- 上报信息对话框 -->
     <el-dialog v-model="reportDialogVisible" title="上报信息" width="700px" :close-on-click-modal="false">
@@ -358,39 +176,17 @@
           <el-tag type="info">{{ props.responseInfo?.responseLevel || '-' }}级</el-tag>
         </el-form-item>
         <el-form-item label="新的响应级别" prop="newResponseLevel">
-          <el-select
-            v-model="upgradeResponseForm.newResponseLevel"
-            placeholder="请选择新的响应级别"
-            style="width: 100%"
-            clearable
-            :loading="planDetailLoading"
-            :disabled="availableResponseLevels.length === 0"
-          >
-            <el-option
-              v-for="level in availableResponseLevels"
-              :key="level.value"
-              :label="level.isCurrent ? `${level.label}（当前级别）` : level.label"
-              :value="level.value"
-              :disabled="level.isCurrent"
-            />
+          <el-select v-model="upgradeResponseForm.newResponseLevel" placeholder="请选择新的响应级别" style="width: 100%"
+            clearable :loading="planDetailLoading" :disabled="availableResponseLevels.length === 0">
+            <el-option v-for="level in availableResponseLevels" :key="level.value"
+              :label="level.isCurrent ? `${level.label}（当前级别）` : level.label" :value="level.value"
+              :disabled="level.isCurrent" />
           </el-select>
         </el-form-item>
         <el-form-item label="新预案（可选）">
-          <el-select
-            v-model="upgradeResponseForm.newPlanId"
-            placeholder="请选择新预案（可选）"
-            style="width: 100%"
-            filterable
-            clearable
-            :loading="planOptionsLoading"
-            @change="handleUpgradePlanChange"
-          >
-            <el-option
-              v-for="plan in upgradePlanOptions"
-              :key="plan.id"
-              :label="plan.planName"
-              :value="plan.id"
-            />
+          <el-select v-model="upgradeResponseForm.newPlanId" placeholder="请选择新预案（可选）" style="width: 100%" filterable
+            clearable :loading="planOptionsLoading" @change="handleUpgradePlanChange">
+            <el-option v-for="plan in upgradePlanOptions" :key="plan.id" :label="plan.planName" :value="plan.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="调整原因">
@@ -406,33 +202,16 @@
     </el-dialog>
 
     <!-- 填报对话框 -->
-    <el-dialog v-model="fillFormDialogVisible" title="填报" width="800px" :close-on-click-modal="false">
-      <div v-if="currentFillFormTask && fillFormData.rule.length > 0">
-        <form-create v-model="fillFormData.formData" v-model:api="fillFormApiRef" :rule="fillFormData.rule"
-          :option="fillFormData.option" />
-      </div>
-      <div v-else-if="fillFormLoading" style="text-align: center; padding: 40px;">
-        <el-icon class="is-loading">
-          <Loading />
-        </el-icon>
-        <div style="margin-top: 10px;">加载表单中...</div>
-      </div>
-      <div v-else style="text-align: center; padding: 40px; color: #909399;">
-        表单加载失败
-      </div>
-
-      <template #footer>
-        <el-button @click="fillFormDialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitFillForm" :loading="fillFormLoading">
-          提 交
-        </el-button>
-      </template>
-    </el-dialog>
+    <FillTaskFormDialog v-model:visible="fillFormDialogVisible" :task="currentFillFormTask"
+      @success="handleTaskOperationSuccess" />
   </div>
 </template>
 
 <script lang="ts" setup>
-import { formatDate } from '@/utils/formatTime'
+import TaskList from './TaskList.vue'
+import CompleteTaskDialog from './CompleteTaskDialog.vue'
+import TerminateTaskDialog from './TerminateTaskDialog.vue'
+import FillTaskFormDialog from './FillTaskFormDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import type { ApiAttrs } from '@form-create/element-ui/types/config'
@@ -444,7 +223,6 @@ import * as PlanApi from '@/api/emergency/plan'
 import * as CommandApi from '@/api/emergency/command'
 import * as FormApi from '@/api/bpm/form'
 import * as UserApi from '@/api/system/user'
-import { UploadFile } from '@/components/UploadFile'
 import { setConfAndFields2 } from '@/utils/formCreate'
 
 defineOptions({ name: 'TaskOperationsCard' })
@@ -473,8 +251,6 @@ const loading = ref(false)
 const tasks = ref<any[]>([])
 const expandedTasks = ref<Set<number>>(new Set())
 
-const timeRefreshTrigger = ref(0)
-let timeRefreshTimer: NodeJS.Timeout | null = null
 const taskTree = computed(() => {
   const taskMap = new Map<number, any>()
   const rootTasks: any[] = []
@@ -541,10 +317,10 @@ const currentEventStatus = computed(() => {
 // 检查并自动更新事件状态为 processing
 const checkAndUpdateEventStatus = async () => {
   // 如果待处理任务数量为0，且当前事件状态不是 processing，且事件状态是 responding（根据状态机，只能从 responding 转换到 processing）
-  if (taskStats.value.pending === 0 && 
-      props.eventStatus && 
-      props.eventStatus !== 'processing' && 
-      props.eventStatus === 'responding') {
+  if (taskStats.value.pending === 0 &&
+    props.eventStatus &&
+    props.eventStatus !== 'processing' &&
+    props.eventStatus === 'responding') {
     try {
       await EventApi.updateEventStatus(props.eventId, {
         targetStatus: 'processing',
@@ -559,67 +335,15 @@ const checkAndUpdateEventStatus = async () => {
   }
 }
 
-const toggleTaskExpand = (taskId: number) => {
-  if (expandedTasks.value.has(taskId)) {
-    expandedTasks.value.delete(taskId)
-  } else {
-    expandedTasks.value.add(taskId)
-  }
-}
-
-const isTaskExpanded = (taskId: number): boolean => {
-  return expandedTasks.value.has(taskId)
-}
+// expandedTasks 在 TaskList 组件内维护展开状态
 
 const currentTask = ref<any>(null)
 
 const fillFormDialogVisible = ref(false)
-const fillFormLoading = ref(false)
 const currentFillFormTask = ref<any>(null)
-const fillFormApiRef = ref<ApiAttrs>()
-const fillFormData = ref({
-  formData: {},
-  rule: [],
-  option: {
-    submitBtn: false,
-    resetBtn: false,
-    formData: {}
-  }
-})
-const currentFormInfo = ref<{ formId?: number; formName?: string }>({})
 
 const completeTaskDialogVisible = ref(false)
-const completeTaskFormRef = ref<FormInstance>()
-const completeTaskLoading = ref(false)
-const completeTaskUploadRef = ref<{ hasUploading: () => boolean } | null>(null)
-
-interface AttachmentItem {
-  name: string
-  url: string
-}
-
-const completeTaskForm = reactive({
-  result: '',
-  remark: '',
-  timelyReport: '',
-  attachments: [] as AttachmentItem[]
-})
-
-const completeTaskRules = reactive<FormRules>({})
-
-// 终止任务对话框
 const terminateTaskDialogVisible = ref(false)
-const terminateTaskFormRef = ref<FormInstance>()
-const terminateTaskLoading = ref(false)
-
-const terminateTaskForm = reactive({
-  reason: '',
-  remark: ''
-})
-
-const terminateTaskRules = reactive<FormRules>({
-  reason: [{ required: true, message: '终止原因不能为空', trigger: 'blur' }]
-})
 
 const isTitleTask = (task: any): boolean => {
   const taskName = task.title || task.name || task.taskName || ''
@@ -628,79 +352,6 @@ const isTitleTask = (task: any): boolean => {
   return titlePattern.test(taskName)
 }
 
-const shouldShowTimeRemaining = (task: any): boolean => {
-  if (!task.dueTime) return false
-  const status = task.status
-  // 已完成或已终止的任务不显示剩余时间
-  if (status === 'completed' || status === 'terminated' || status === 'cancelled') {
-    return false
-  }
-  return true
-}
-
-const isTimeOverdue = (dueTime: string | number | Date): boolean => {
-  if (!dueTime) return false
-  const due = new Date(dueTime).getTime()
-  const now = Date.now()
-  return now > due
-}
-
-const getTimeRemaining = (dueTime: string | number | Date): string => {
-  if (!dueTime) return ''
-
-  timeRefreshTrigger.value
-
-  const due = new Date(dueTime).getTime()
-  const now = Date.now()
-  const diff = due - now
-
-  if (diff <= 0) {
-    const overdueDiff = Math.abs(diff)
-    const overdueDays = Math.floor(overdueDiff / (1000 * 60 * 60 * 24))
-    const overdueHours = Math.floor((overdueDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
-    const overdueMinutes = Math.floor((overdueDiff % (1000 * 60 * 60)) / (1000 * 60))
-
-    if (overdueDays > 0) {
-      return `已超时 ${overdueDays}天${overdueHours}小时`
-    } else if (overdueHours > 0) {
-      return `已超时 ${overdueHours}小时${overdueMinutes}分钟`
-    } else {
-      return `已超时 ${overdueMinutes}分钟`
-    }
-  } else {
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24))
-    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
-    const seconds = Math.floor((diff % (1000 * 60)) / 1000)
-
-    if (days > 0) {
-      return `剩余 ${days}天${hours}小时`
-    } else if (hours > 0) {
-      return `剩余 ${hours}小时${minutes}分钟`
-    } else if (minutes > 0) {
-      return `剩余 ${minutes}分钟${seconds}秒`
-    } else {
-      return `剩余 ${seconds}秒`
-    }
-  }
-}
-
-const startTimeRefresh = () => {
-  if (timeRefreshTimer) {
-    clearInterval(timeRefreshTimer)
-  }
-
-  timeRefreshTimer = setInterval(() => {
-    timeRefreshTrigger.value = Date.now()
-  }, 1000)
-}
-
-const stopTimeRefresh = () => {
-  if (timeRefreshTimer) {
-    clearInterval(timeRefreshTimer)
-    timeRefreshTimer = null
-  }
-}
 
 const loadTasks = async () => {
   if (!props.eventId) {
@@ -724,7 +375,7 @@ const loadTasks = async () => {
         console.log('通过事件ID获取响应信息失败（可能还未启动响应）:', error)
       }
     }
-    
+
     const stage = hasResponse ? 2 : (props.eventStatus === 'warning' ? 1 : 2)
     const data: any = await TaskApi.getTasksByEventId({
       eventId: props.eventId,
@@ -892,7 +543,7 @@ const handleStartTask = async (task: any) => {
   try {
     // 1. 先启动当前任务
     await TaskApi.startTask(task.id)
-    
+
     // 2. 如果是子任务，检查父任务状态
     if (task.parentId) {
       // 查找父任务
@@ -910,7 +561,7 @@ const handleStartTask = async (task: any) => {
         }
       }
     }
-    
+
     // 3. 如果是父任务，将所有未处理的子任务状态改为处理中
     const childTasks = tasks.value.filter(t => t.parentId === task.id)
     if (childTasks.length > 0) {
@@ -928,7 +579,7 @@ const handleStartTask = async (task: any) => {
       })
       await Promise.all(childStartPromises)
     }
-    
+
     ElMessage.success('任务开始成功')
     await loadTasks()
     emit('success')
@@ -940,195 +591,28 @@ const handleStartTask = async (task: any) => {
 
 const openCompleteTaskDialog = (task: any) => {
   currentTask.value = task
-  completeTaskForm.result = ''
-  completeTaskForm.remark = ''
-  completeTaskForm.timelyReport = ''
-  completeTaskForm.attachments = []
-  completeTaskFormRef.value?.clearValidate()
   completeTaskDialogVisible.value = true
-}
-
-const submitCompleteTask = async () => {
-  if (!completeTaskFormRef.value) return
-
-  const valid = await completeTaskFormRef.value.validate()
-  if (!valid) return
-
-  if (!currentTask.value?.id) {
-    ElMessage.error('缺少任务信息')
-    return
-  }
-
-  if (completeTaskUploadRef.value?.hasUploading?.() && completeTaskUploadRef.value.hasUploading()) {
-    ElMessage.error('附件正在上传中，请稍候再提交')
-    return
-  }
-
-  completeTaskLoading.value = true
-  try {
-    const payload: any = {}
-    if (completeTaskForm.result?.trim()) {
-      payload.comment = completeTaskForm.result.trim()
-    }
-    if (completeTaskForm.attachments && completeTaskForm.attachments.length > 0) {
-      payload.attachments = completeTaskForm.attachments
-    }
-    if (completeTaskForm.timelyReport?.trim()) {
-      payload.timelyReport = completeTaskForm.timelyReport.trim()
-    }
-    await TaskApi.completeTask(currentTask.value.id, payload)
-    ElMessage.success('任务完成成功')
-    completeTaskDialogVisible.value = false
-    await loadTasks()
-    // loadTasks 中已经会调用 checkAndUpdateEventStatus，这里只需要触发父组件刷新
-    emit('success')
-  } catch (error: any) {
-    ElMessage.error(error?.msg || error?.message || '任务完成失败，请稍后重试')
-    console.error(error)
-  } finally {
-    completeTaskLoading.value = false
-  }
 }
 
 const openTerminateTaskDialog = (task: any) => {
   currentTask.value = task
-  terminateTaskForm.reason = ''
-  terminateTaskForm.remark = ''
-  terminateTaskFormRef.value?.clearValidate()
   terminateTaskDialogVisible.value = true
 }
 
-const submitTerminateTask = async () => {
-  if (!terminateTaskFormRef.value) return
-
-  const valid = await terminateTaskFormRef.value.validate()
-  if (!valid) return
-
-  if (!currentTask.value?.id) {
-    ElMessage.error('缺少任务信息')
-    return
-  }
-
-  if (!terminateTaskForm.reason?.trim()) {
-    ElMessage.error('终止原因不能为空')
-    return
-  }
-
-  terminateTaskLoading.value = true
-  try {
-    const payload: any = {
-      reason: terminateTaskForm.reason.trim()
-    }
-    if (terminateTaskForm.remark?.trim()) {
-      payload.remark = terminateTaskForm.remark.trim()
-    }
-    await TaskApi.terminateTask(currentTask.value.id, payload)
-    ElMessage.success('终止成功，已移除任务')
-    terminateTaskDialogVisible.value = false
-    await loadTasks()
-    emit('success')
-  } catch (error: any) {
-    ElMessage.error(error?.msg || error?.message || '任务终止失败，请稍后重试')
-    console.error(error)
-  } finally {
-    terminateTaskLoading.value = false
-  }
+// 处理任务操作成功后的回调（完成任务、终止任务等）
+const handleTaskOperationSuccess = async () => {
+  await loadTasks()
+  // loadTasks 中已经会调用 checkAndUpdateEventStatus，这里只需要触发父组件刷新
+  emit('success')
 }
 
-const openFillFormDialog = async (task: any) => {
+const openFillFormDialog = (task: any) => {
   if (!task?.id || !task?.formId) {
     ElMessage.error('缺少任务信息或表单信息')
     return
   }
-
   currentFillFormTask.value = task
   fillFormDialogVisible.value = true
-  fillFormLoading.value = true
-
-  fillFormData.value = {
-    formData: {},
-    rule: [],
-    option: {
-      submitBtn: false,
-      resetBtn: false,
-      formData: {}
-    }
-  }
-  currentFormInfo.value = {}
-
-  try {
-    // 打开填报弹窗时只加载表单，不改变任务状态
-    const formData = await FormApi.getForm(task.formId)
-    setConfAndFields2(fillFormData.value, formData.conf, formData.fields)
-    currentFormInfo.value = {
-      formId: task.formId,
-      formName: formData.name || ''
-    }
-    fillFormData.value.option = {
-      ...fillFormData.value.option,
-      submitBtn: false,
-      resetBtn: false
-    }
-  } catch (error: any) {
-    console.error('加载表单失败:', error)
-    ElMessage.error(error?.msg || '加载表单失败，请稍后重试')
-    fillFormDialogVisible.value = false
-  } finally {
-    fillFormLoading.value = false
-  }
-}
-
-const submitFillForm = async () => {
-  if (!fillFormApiRef.value || !currentFillFormTask.value?.id) {
-    ElMessage.error('缺少表单信息或任务信息')
-    return
-  }
-
-  try {
-    await fillFormApiRef.value.validate()
-
-    fillFormLoading.value = true
-
-    const formData = fillFormData.value.formData
-
-    const formSubmissionData = {
-      isFormSubmission: true,
-      formId: currentFormInfo.value.formId,
-      formName: currentFormInfo.value.formName || '',
-      formData: formData
-    }
-
-    const payload: any = {
-      comment: JSON.stringify(formSubmissionData)
-    }
-
-    const taskId = currentFillFormTask.value.id
-
-    // 提交时：先将任务状态改为“开始任务”，再延时 300ms 改为“已完成”
-    try {
-      await TaskApi.startTask(taskId)
-    } catch (startError: any) {
-      // 如果任务已经是处理中等状态，则开始失败可以忽略，继续后续完成逻辑
-      console.warn('填报提交时启动任务失败（可能任务已在处理中）:', startError)
-    }
-
-    await new Promise(resolve => setTimeout(resolve, 300))
-
-    await TaskApi.completeTask(taskId, payload)
-    ElMessage.success('填报提交成功')
-    fillFormDialogVisible.value = false
-    await loadTasks()
-    // loadTasks 中已经会调用 checkAndUpdateEventStatus，这里只需要触发父组件刷新
-    emit('success')
-  } catch (error: any) {
-    if (error && !error.msg && !error.message) {
-      return
-    }
-    console.error('提交填报失败:', error)
-    ElMessage.error(error?.msg || error?.message || '提交填报失败，请稍后重试')
-  } finally {
-    fillFormLoading.value = false
-  }
 }
 
 const romanLevels = ['I', 'II', 'III', 'IV', 'V']
@@ -1483,7 +967,6 @@ const submitReport = async () => {
     reportLoading.value = false
   }
 }
-
 const startResponseDialogVisible = ref(false)
 const startResponseFormRef = ref<FormInstance>()
 const startResponseLoading = ref(false)
@@ -1640,7 +1123,6 @@ const submitStartResponse = async () => {
     startResponseLoading.value = false
   }
 }
-
 const upgradeResponseDialogVisible = ref(false)
 const upgradeResponseFormRef = ref<FormInstance>()
 const upgradeResponseLoading = ref(false)
@@ -1802,39 +1284,9 @@ watch(
   },
   { immediate: true }
 )
-
-watch(
-  () => tasks.value.length,
-  () => {
-    const hasTasksWithDueTime = tasks.value.some(task => task.dueTime)
-    if (hasTasksWithDueTime) {
-      startTimeRefresh()
-    } else {
-      stopTimeRefresh()
-    }
-  },
-  { immediate: true }
-)
-
-watch(
-  () => tasks.value.map(task => task.dueTime).join(','),
-  () => {
-    const hasTasksWithDueTime = tasks.value.some(task => task.dueTime)
-    if (hasTasksWithDueTime) {
-      startTimeRefresh()
-    } else {
-      stopTimeRefresh()
-    }
-  },
-  { immediate: true }
-)
-
-onUnmounted(() => {
-  stopTimeRefresh()
-})
 </script>
 
-<style lang="scss" scoped>
+<style lang="scss">
 .task-operations-card {
   flex: 1;
   min-height: 0;
