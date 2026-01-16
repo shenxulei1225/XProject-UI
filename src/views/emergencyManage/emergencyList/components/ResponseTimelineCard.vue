@@ -6,7 +6,7 @@
     </div>
     <div class="header-divider"></div>
 
-    <div class="card-content">
+    <div class="card-content" ref="scrollContainerRef">
       <div v-if="timelineList.length === 0 && !loading" class="empty-timeline">
         <el-empty description="暂无时间轴记录" :image-size="80" />
       </div>
@@ -118,6 +118,15 @@
           </el-card>
         </el-timeline-item>
       </el-timeline>
+      
+      <!-- 加载更多提示 -->
+      <div v-if="loadingMore" class="load-more-tip">
+        <el-icon class="is-loading"><Loading /></el-icon>
+        <span>加载中...</span>
+      </div>
+      <div v-else-if="!hasMore && timelineList.length > 0" class="load-more-tip">
+        <span>没有更多数据了</span>
+      </div>
     </div>
     </div>
 
@@ -194,6 +203,7 @@
 </template>
 
 <script lang="ts" setup>
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
@@ -215,6 +225,12 @@ const props = defineProps<Props>()
 
 const loading = ref(false)
 const timelineList = ref<any[]>([])
+
+// 分页相关状态
+const currentPage = ref(1)
+const pageSize = ref(30)
+const hasMore = ref(true) // 是否还有更多数据
+const loadingMore = ref(false) // 是否正在加载更多
 
 // 表单详情弹窗相关状态
 const formDetailDialogVisible = ref(false)
@@ -648,7 +664,7 @@ const getTaskStatusLabel = (status: string | undefined): string => {
 // 任务状态 Tag 类型（当前 UI 区块已注释，避免产生未使用警告先不保留实现）
 
 /** 加载时间轴数据 */
-const loadTimeline = async (pageNo = 1, pageSize = 100) => {
+const loadTimeline = async (pageNo = 1, size = 30, append = false) => {
   // 预警阶段：使用eventId调用事件时间轴接口
   // 响应阶段：使用responseId调用响应时间轴接口（内部会包含预警+响应的数据）
   if (!props.eventId && !props.responseId) {
@@ -656,7 +672,13 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
     return
   }
   
-  loading.value = true
+  // 如果是追加模式，使用loadingMore；否则使用loading
+  if (append) {
+    loadingMore.value = true
+  } else {
+    loading.value = true
+  }
+  
   try {
     let res: any
     
@@ -664,13 +686,13 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
       // 响应阶段：调用响应时间轴接口（后端会返回预警+响应的完整时间轴）
       res = await ResponseApi.getResponseTimeline(props.responseId, {
         pageNo,
-        pageSize
+        pageSize: size
       })
     } else if (props.eventId) {
       // 预警阶段：调用事件时间轴接口
       res = await EventApi.getEventTimeline(props.eventId, {
         pageNo,
-        pageSize
+        pageSize: size
       })
     } else {
       timelineList.value = []
@@ -678,16 +700,35 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
     }
     
     // 兼容不同的数据结构
+    let newData: any[] = []
     if (Array.isArray(res)) {
-      timelineList.value = res
+      newData = res
     } else if (res?.list) {
-      timelineList.value = res.list
+      newData = res.list
     } else if (res?.records) {
-      timelineList.value = res.records
+      newData = res.records
     } else if (res?.data) {
-      timelineList.value = Array.isArray(res.data) ? res.data : []
+      newData = Array.isArray(res.data) ? res.data : []
+    }
+    
+    // 判断是否还有更多数据
+    // 如果返回的数据量小于请求的pageSize，说明没有更多数据了
+    // 或者如果有total字段，可以通过total判断
+    if (res?.total !== undefined) {
+      const total = res.total
+      const loadedCount = append ? timelineList.value.length + newData.length : newData.length
+      hasMore.value = loadedCount < total
     } else {
-      timelineList.value = []
+      // 如果没有total字段，通过返回的数据量判断
+      hasMore.value = newData.length >= size
+    }
+    
+    if (append) {
+      // 追加模式：将新数据追加到现有列表
+      timelineList.value = [...timelineList.value, ...newData]
+    } else {
+      // 非追加模式：替换现有列表
+      timelineList.value = newData
     }
     
     // 按时间倒序排列（最新的在前）
@@ -706,20 +747,93 @@ const loadTimeline = async (pageNo = 1, pageSize = 100) => {
     })
   } catch (error) {
     console.error('加载时间轴失败:', error)
-    timelineList.value = []
+    if (!append) {
+      timelineList.value = []
+    }
   } finally {
-    loading.value = false
+    if (append) {
+      loadingMore.value = false
+    } else {
+      loading.value = false
+    }
   }
+}
+
+/** 加载更多数据 */
+const loadMore = async () => {
+  if (loadingMore.value || !hasMore.value) {
+    return
+  }
+  
+  currentPage.value += 1
+  await loadTimeline(currentPage.value, pageSize.value, true)
 }
 
 // 监听 responseId 和 eventId 变化
 watch([() => props.responseId, () => props.eventId], ([newResponseId, newEventId], [oldResponseId, oldEventId]) => {
   if ((newResponseId && newResponseId !== oldResponseId) || (newEventId && newEventId !== oldEventId)) {
-    loadTimeline()
+    // 重置分页状态
+    currentPage.value = 1
+    hasMore.value = true
+    loadTimeline(1, pageSize.value, false)
   } else if (!newResponseId && !newEventId) {
     timelineList.value = []
+    currentPage.value = 1
+    hasMore.value = true
   }
 }, { immediate: true })
+
+// 滚动容器引用
+const scrollContainerRef = ref<HTMLElement | null>(null)
+
+// 滚动监听（添加防抖）
+let scrollTimer: NodeJS.Timeout | null = null
+const handleScroll = () => {
+  // 清除之前的定时器
+  if (scrollTimer) {
+    clearTimeout(scrollTimer)
+  }
+  
+  // 防抖处理，100ms后执行
+  scrollTimer = setTimeout(() => {
+    const container = scrollContainerRef.value
+    if (!container || loadingMore.value || !hasMore.value) {
+      return
+    }
+    
+    // 计算滚动位置
+    const scrollTop = container.scrollTop
+    const scrollHeight = container.scrollHeight
+    const clientHeight = container.clientHeight
+    
+    // 当滚动到距离底部100px时，触发加载更多
+    if (scrollHeight - scrollTop - clientHeight < 100) {
+      loadMore()
+    }
+  }, 100)
+}
+
+// 组件挂载后添加滚动监听
+onMounted(() => {
+  // 使用nextTick确保DOM已渲染
+  nextTick(() => {
+    const container = scrollContainerRef.value
+    if (container) {
+      container.addEventListener('scroll', handleScroll)
+    }
+  })
+})
+
+// 组件卸载前移除滚动监听
+onUnmounted(() => {
+  if (scrollTimer) {
+    clearTimeout(scrollTimer)
+  }
+  const container = scrollContainerRef.value
+  if (container) {
+    container.removeEventListener('scroll', handleScroll)
+  }
+})
 
 // 检查是否有附件
 const hasAttachments = (data: any): boolean => {
@@ -867,6 +981,16 @@ defineExpose({
     flex: 1;
     overflow-y: auto;
     padding-left: 10px;
+  }
+
+  .load-more-tip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #909399;
+    font-size: 14px;
+    gap: 8px;
   }
 
   .empty-timeline {
