@@ -249,6 +249,9 @@ const formDetailData = ref({
 const attachmentDialogVisible = ref(false)
 const attachmentList = ref<string[]>([])
 
+// 需要过滤的时间轴数据type值数组
+const filteredTypes = ref<string[]>(['task_pending','task_create'])
+
 // 格式化日期时间
 const formatDateTime = (dateTime: string | number) => {
   if (!dateTime) return '-'
@@ -487,6 +490,7 @@ const handleViewExternalReportFormDetail = async (data: any) => {
 
 // 获取记录标题
 const getRecordTitle = (type: string, data: any) => {
+
   if (!type) return '操作记录'
 
   const fromStatus = data?.fromStatus
@@ -548,6 +552,8 @@ const getRecordTitle = (type: string, data: any) => {
     task_start: data?.taskName ? `任务开始: ${data.taskName}` : '任务开始',
     task_create: data?.taskName ? `创建任务: ${data.taskName}` : '创建任务',
     task_pending: data?.taskName ? `任务待处理: ${data.taskName}` : '任务待处理',
+    task_in_progress: data?.taskName ? `任务处理中: ${data.taskName}` : '任务处理中',
+    task_terminated: data?.taskName ? `终止任务: ${data.taskName}` : '终止任务',
     response_start: '应急响应启动',
     response_upgrade: '应急响应升级',
     response_cancel: '应急响应取消',
@@ -558,6 +564,7 @@ const getRecordTitle = (type: string, data: any) => {
     event_assess: '事件评估',
     event_report_internal: '内部上报'
   }
+  console.log('type', type,map[type])
   return map[type] || '操作记录'
 }
 
@@ -709,6 +716,15 @@ const loadTimeline = async (pageNo = 1, size = 30, append = false) => {
       newData = res.records
     } else if (res?.data) {
       newData = Array.isArray(res.data) ? res.data : []
+    }
+    
+    // 使用filteredTypes过滤数据
+    if (filteredTypes.value.length > 0) {
+      newData = newData.filter((item: any) => {
+        const itemType = item.type || item.actionType
+        // 如果type不在过滤列表中，则保留该项
+        return !filteredTypes.value.includes(itemType)
+      })
     }
     
     // 判断是否还有更多数据
