@@ -50,6 +50,15 @@
         <el-input v-model="formData.description" type="textarea" :rows="3" placeholder="请描述事件经过、当前状况等" />
       </el-form-item>
 
+<el-form-item label="联系人" prop="contactPerson">
+  <el-input v-model="formData.contactPerson" placeholder="请输入联系人" />
+</el-form-item>
+
+<el-form-item label="联系方式" prop="contactPhone">
+  <el-input v-model="formData.contactPhone" placeholder="请输入联系方式" />
+</el-form-item>
+
+
       <el-form-item label="影响概述" style="margin-bottom: 0">
         <div style="width: 100%">
           <div >
@@ -97,7 +106,6 @@
       <el-form-item label="指挥机构" prop="commandOrg">
         <el-input v-model="formData.commandOrg" placeholder="请输入指挥机构" />
       </el-form-item>
-
       <el-form-item label="附件信息" prop="attachments">
         <!-- 支持文件 / 照片 / 视频等多种类型的附件 -->
         <UploadFile
@@ -174,6 +182,8 @@ interface EventFormData {
   impactSummary: ImpactSummary
   reportedBy?: string
   commandOrg?: string
+  contactPerson?: string
+  contactPhone?: string
   // 附件信息：文件 / 照片 / 视频等，使用上传组件返回的对象数组，格式为 { name: string, url: string }[]
   attachments: AttachmentItem[]
 }
@@ -203,6 +213,8 @@ const formData = ref<EventFormData>({
   },
   reportedBy: '',
   commandOrg: '',
+  contactPerson: '',
+  contactPhone: '',
   location: { ...defaultLocation },
   attachments: []
 })
@@ -334,6 +346,8 @@ const open = async (type: 'create' | 'update', id?: number) => {
           impactSummary,
           reportedBy: detail.reportedBy,
           commandOrg: detail.commandOrg,
+          contactPerson: detail.contactPerson || '',
+          contactPhone: detail.contactPhone || '',
           location: {
             longitude: detail.location?.longitude ?? detail.longitude,
             latitude: detail.location?.latitude ?? detail.latitude,
@@ -403,6 +417,8 @@ const submitForm = async () => {
       impactSummary: formData.value.impactSummary,
       reportedBy: formData.value.reportedBy,
       commandOrg: formData.value.commandOrg,
+      contactPerson: formData.value.contactPerson,
+      contactPhone: formData.value.contactPhone,
       location: {
         ...formData.value.location
       },
@@ -454,6 +470,8 @@ const resetForm = () => {
     },
     reportedBy: '',
     commandOrg: '',
+    contactPerson: '',
+    contactPhone: '',
     location: { ...defaultLocation },
     attachments: []
   }

@@ -32,8 +32,14 @@
       <!-- <el-descriptions-item label="上报单位">
         {{ eventDetail.reportedBy || '-' }}
       </el-descriptions-item> -->
+      <el-descriptions-item label="联系人">
+        {{ eventDetail.contactPerson || '-' }}
+      </el-descriptions-item>
       <el-descriptions-item label="指挥人">
         {{ eventDetail.commandOrg || '-' }}
+      </el-descriptions-item>
+      <el-descriptions-item label="联系方式">
+        {{ eventDetail.contactPhone || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="地址位置" :span="2">
         {{
