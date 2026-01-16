@@ -126,6 +126,12 @@ const canStartResponse = computed(() => {
 
 // 是否可以升级响应（已有响应且状态为执行中）
 const canUpgradeResponse = computed(() => {
+  console.log(props.eventDetail)
+  if(props.eventDetail&&props.eventDetail.status){
+    if(props.eventDetail.status === 'closed'||props.eventDetail.status === 'cancelled'){
+      return false
+    }
+  }
   const response = props.eventDetail?.response
   return response && response.status === 'executing'
 })

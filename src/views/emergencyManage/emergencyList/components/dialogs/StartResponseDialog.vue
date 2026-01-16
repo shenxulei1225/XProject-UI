@@ -47,6 +47,7 @@ interface Props {
   visible: boolean
   eventId: number | null
   eventType?: string | number
+  currentPlanId?: number | null
   onSuccess?: () => void
 }
 
@@ -102,15 +103,21 @@ watch(
           loadPlanOptions(props.eventType),
           searchUser()
         ])
+        // 如果有当前使用的预案ID，回填到表单中
+        if (props.currentPlanId) {
+          form.planId = props.currentPlanId
+          // 触发预案变更以加载响应级别选项
+          await handlePlanChange(props.currentPlanId)
+        }
       }
     }
   },
   { immediate: false }
 )
 
-const handlePlanChange = (planId: number | null) => {
+const handlePlanChange = async (planId: number | null) => {
   form.responseLevel = ''
-  handlePlanChangeBase(planId, () => {
+  await handlePlanChangeBase(planId, () => {
     form.responseLevel = ''
   })
 }

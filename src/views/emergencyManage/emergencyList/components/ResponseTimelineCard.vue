@@ -25,6 +25,11 @@
           <template v-if="index === 0" #dot>
             <el-tag type="primary" size="small" class="latest-tag">最新</el-tag>
           </template>
+          <template v-else-if="getStatusChangeLabel(item)" #dot>
+            <el-tag type="danger" size="small" class="status-tag">
+              <span style="display: block; line-height: 1.2;" v-html="formatStatusLabelForTag(getStatusChangeLabel(item))"></span>
+            </el-tag>
+          </template>
           <el-card class="timeline-record-card" shadow="hover">
             <div class="record-header">
               <div class="record-title">
@@ -281,6 +286,60 @@ const formatDateTime = (dateTime: string | number) => {
 // 获取数据对象（兼容 data 字段和直接字段）
 const getItemData = (item: any) => {
   return item?.data || item || {}
+}
+
+// 判断是否是需要显示状态标签的状态变更
+// 1. 从待确认到预警阶段
+// 2. 从预警阶段到响应中
+// 返回变更后的状态名称，如果不需要显示则返回 null
+const getStatusChangeLabel = (item: any): string | null => {
+  const type = item?.type || item?.actionType
+  if (type !== 'event_status_change') {
+    return null
+  }
+  const data = getItemData(item)
+  // 从待确认到预警阶段
+  const isPendingToWarning = data?.fromStatus === 'pending' && data?.toStatus === 'warning'
+  // 从预警阶段到响应中
+  const isWarningToResponding = data?.fromStatus === 'warning' && data?.toStatus === 'responding'
+  
+  if (isPendingToWarning || isWarningToResponding) {
+    // 返回变更后的状态名称
+    return getEventStatusLabel(data?.toStatus)=='响应中'?'响应阶段':'预警阶段'
+  }
+  return null
+}
+
+// 格式化状态标签文字，使其能够换行显示
+// 对于4个字的状态（如"预警阶段"），每行2个字
+// 对于3个字的状态（如"响应中"），第一行2个字，第二行1个字
+const formatStatusLabelForTag = (label: string | null): string => {
+  if (!label) return ''
+  
+  // 如果已经是HTML格式（包含<br>），直接返回
+  if (label.includes('<br>')) {
+    return label
+  }
+  
+  const length = label.length
+  
+  if (length === 4) {
+    // 4个字：每行2个字
+    return `${label.substring(0, 2)}<br>${label.substring(2)}`
+  } else if (length === 3) {
+    // 3个字：第一行2个字，第二行1个字
+    return `${label.substring(0, 2)}<br>${label.substring(2)}`
+  } else if (length === 2) {
+    // 2个字：不换行
+    return label
+  } else {
+    // 其他长度：尝试每2个字一行
+    const parts: string[] = []
+    for (let i = 0; i < length; i += 2) {
+      parts.push(label.substring(i, i + 2))
+    }
+    return parts.join('<br>')
+  }
 }
 
 // 获取记录图标
@@ -1144,6 +1203,24 @@ defineExpose({
       // min-width: 36px;
       font-weight: 500;
       transform: translateX(-40%);
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 500;
+      transform: translateX(-40%);
+      width: 37px;
+      min-height: 37px;
+      padding: 5px 5px !important;
+      text-align: center;
+      line-height: 1.2;
+      
+      span {
+        display: block;
+        line-height: 1.2;
+      }
     }
   }
 

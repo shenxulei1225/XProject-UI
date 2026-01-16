@@ -30,7 +30,8 @@ export function usePlanOptions() {
       const list = Array.isArray(data) ? data : (data?.list || data?.records || [])
 
       if (eventType) {
-        planOptions.value = list.filter((item: any) => item.planType == eventType)
+        // planOptions.value = list.filter((item: any) => item.planType == eventType)
+        planOptions.value = list
       } else {
         planOptions.value = list
       }

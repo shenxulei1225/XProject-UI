@@ -49,7 +49,8 @@
 
     <!-- 启动响应对话框 -->
     <StartResponseDialog :visible="startResponseDialogVisible" @update:visible="startResponseDialogVisible = $event"
-      :event-id="props.event?.id || null" :event-type="props.event?.eventType" @success="handleStartResponseSuccess" />
+      :event-id="props.event?.id || null" :event-type="props.event?.eventType" :current-plan-id="currentResponseInfo?.planId"
+      @success="handleStartResponseSuccess" />
 
     <!-- 升级响应对话框 -->
     <UpgradeResponseDialog :visible="upgradeResponseDialogVisible"
