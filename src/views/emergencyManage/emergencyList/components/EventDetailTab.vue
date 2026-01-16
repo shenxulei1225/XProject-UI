@@ -15,13 +15,13 @@
       <el-descriptions-item label="事件级别">
         {{ getEventLevelLabel(eventDetail.eventLevel) }}
       </el-descriptions-item>
-      <el-descriptions-item label="发生时间">
+      <!-- <el-descriptions-item label="发生时间">
         {{
           eventDetail.occurredAt
             ? formatDate(new Date(eventDetail.occurredAt))
             : '-'
         }}
-      </el-descriptions-item>
+      </el-descriptions-item> -->
       <el-descriptions-item label="发现时间">
         {{
           eventDetail.discoveredAt
@@ -29,10 +29,10 @@
             : '-'
         }}
       </el-descriptions-item>
-      <el-descriptions-item label="上报单位">
+      <!-- <el-descriptions-item label="上报单位">
         {{ eventDetail.reportedBy || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item label="指挥机构">
+      </el-descriptions-item> -->
+      <el-descriptions-item label="指挥人">
         {{ eventDetail.commandOrg || '-' }}
       </el-descriptions-item>
       <el-descriptions-item label="地址位置" :span="2">

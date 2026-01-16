@@ -5,7 +5,7 @@
         <el-radio-group v-model="form.result">
           <el-radio value="real">真实事件</el-radio>
           <el-radio value="false_alarm">误报</el-radio>
-          <el-radio value="ignore">忽略</el-radio>
+          <!-- <el-radio value="ignore">忽略</el-radio> -->
         </el-radio-group>
       </el-form-item>
       <el-form-item v-if="form.result === 'real'" label="选择预案" prop="planId">

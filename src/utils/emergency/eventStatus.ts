@@ -11,7 +11,7 @@ export const getEventStatusLabel = (status: string | undefined): string => {
   if (status === 'processing') return '处理中'
   if (status === 'monitoring') return '监控中'
   if (status === 'closed') return '事件终止'
-  if (status === 'cancelled') return '事件终止'
+  if (status === 'cancelled') return '事件取消'
 
   // 兜底：走字典
   if (!status) {
