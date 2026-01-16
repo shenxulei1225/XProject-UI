@@ -24,8 +24,8 @@ export const assessEventById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/assess`, data })
 }
 // 事件分页列表
-export const getEventPage = (data) => {
-  return request.get({ url: '/emergency/events/page', data })
+export const getEventPage = (params) => {
+  return request.get({ url: '/emergency/events/page', params })
 }
 // 事件详情
 export const getEventById = (params) => {

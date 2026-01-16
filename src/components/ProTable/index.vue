@@ -1163,14 +1163,17 @@ defineExpose({
     justify-content: center;
     font-size: 12px;
   }
-
-  // 悬停展开显示完整内容
-  &:hover {
-    padding: 0 10px;
+  padding: 0 10px;
     max-width: 260px;
     // border-radius: 13px;
     justify-content: flex-start;
-  }
+  // 悬停展开显示完整内容
+  // &:hover {
+  //   padding: 0 10px;
+  //   max-width: 260px;
+  //   // border-radius: 13px;
+  //   justify-content: flex-start;
+  // }
 }
 
 .button-icon {
