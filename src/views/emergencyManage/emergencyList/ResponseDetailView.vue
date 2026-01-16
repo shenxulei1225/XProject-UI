@@ -118,6 +118,7 @@
             ref="timelineCardRef" 
             :response-id="responseInfo?.id" 
             :event-id="eventDetail?.id"
+            order-by="desc"
           />
         </div>
       </div>

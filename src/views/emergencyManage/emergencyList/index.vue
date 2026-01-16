@@ -215,7 +215,7 @@ const statusOptions = [
   { label: '响应中', value: 'responding' },
   { label: '处理中', value: 'processing' },
   { label: '监控中', value: 'monitoring' },
-  { label: '事件终止', value: 'closed' },
+  { label: '响应终止', value: 'closed' },
   { label: '事件取消', value: 'cancelled' }
 ]
 

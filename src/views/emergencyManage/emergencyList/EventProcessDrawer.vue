@@ -30,10 +30,16 @@
 
       <!-- 时间轴 -->
       <el-tab-pane label="时间轴" name="timeline">
-        <ResponseTimelineCard v-if="detailActiveTab === 'timeline' && currentResponseInfo?.id"
-          :response-id="currentResponseInfo.id" />
-        <el-empty v-else-if="!props.event?.id" description="暂无事件数据" />
-        <el-empty v-else description="该事件尚未启动响应，暂无时间轴记录" :image-size="80" />
+        <div class="timeline-container-wrapper">
+          <ResponseTimelineCard 
+            v-if="detailActiveTab === 'timeline' && (currentResponseInfo?.id || currentEventDetail?.status === 'warning')"
+            ref="timelineCardRef"
+            :response-id="currentResponseInfo?.id" 
+            :event-id="currentEventDetail?.id"
+            order-by="asc" />
+          <el-empty v-else-if="!props.event?.id" description="暂无事件数据" />
+          <el-empty v-else description="该事件尚未启动响应，暂无时间轴记录" :image-size="80" />
+        </div>
       </el-tab-pane>
     </el-tabs>
 
@@ -58,7 +64,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import EventReportDialog from '@/components/EventReportDialog/index.vue'
 import * as EventApi from '@/api/emergency/event'
@@ -278,6 +284,19 @@ watch(
     if (val === 'judge' && props.event?.id) {
       loadAssessRecords()
     }
+    // 切换到时间轴 tab 时，确保滚动监听正确初始化
+    if (val === 'timeline') {
+      nextTick(() => {
+        // 延迟一下，确保组件已经渲染完成
+        setTimeout(() => {
+          if (timelineCardRef.value) {
+            // 重新加载时间轴数据，确保滚动监听正确绑定
+            // loadTimeline 内部会自动重新绑定滚动监听
+            timelineCardRef.value.loadTimeline()
+          }
+        }, 200)
+      })
+    }
   }
 )
 
@@ -300,6 +319,9 @@ const handleSupplementSuccess = () => {
 
 /** 研判表单 */
 const judgeTabRef = ref<InstanceType<typeof EventJudgeTab>>()
+
+/** 时间轴组件引用 */
+const timelineCardRef = ref<InstanceType<typeof ResponseTimelineCard>>()
 
 /** 研判记录相关 */
 const assessRecords = ref<any[]>([])
@@ -431,5 +453,37 @@ const openResponseDetail = () => {
     /* 默认是 20px 或更大 */
   }
 
+  // 确保 drawer body 有正确的高度
+  :deep(.el-drawer__body) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 20px;
+  }
+
+  // 确保 tabs 有正确的高度
+  :deep(.el-tabs) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  // 确保 tabs 内容区域有正确的高度
+  :deep(.el-tabs__content) {
+    flex: 1;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  :deep(.el-tab-pane) {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .timeline-container-wrapper {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 </style>

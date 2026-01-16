@@ -203,7 +203,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, watch, onMounted, onUnmounted, onUpdated, nextTick } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
@@ -219,6 +219,7 @@ defineOptions({ name: 'ResponseTimelineCard' })
 interface Props {
   responseId?: number
   eventId?: number
+  orderBy?: 'asc' | 'desc' // 排序方式：asc-正序，desc-倒序，默认为desc
 }
 
 const props = defineProps<Props>()
@@ -228,7 +229,7 @@ const timelineList = ref<any[]>([])
 
 // 分页相关状态
 const currentPage = ref(1)
-const pageSize = ref(30)
+const pageSize = ref(30) // 减少初始加载数量，使用虚拟滚动加载更多
 const hasMore = ref(true) // 是否还有更多数据
 const loadingMore = ref(false) // 是否正在加载更多
 
@@ -250,7 +251,7 @@ const attachmentDialogVisible = ref(false)
 const attachmentList = ref<string[]>([])
 
 // 需要过滤的时间轴数据type值数组
-const filteredTypes = ref<string[]>(['task_pending','task_create'])
+const filteredTypes = ref<string[]>(['task_pending'])
 
 // 格式化日期时间
 const formatDateTime = (dateTime: string | number) => {
@@ -693,13 +694,15 @@ const loadTimeline = async (pageNo = 1, size = 30, append = false) => {
       // 响应阶段：调用响应时间轴接口（后端会返回预警+响应的完整时间轴）
       res = await ResponseApi.getResponseTimeline(props.responseId, {
         pageNo,
-        pageSize: size
+        pageSize: size,
+        orderBy: props.orderBy || 'desc'
       })
     } else if (props.eventId) {
       // 预警阶段：调用事件时间轴接口
       res = await EventApi.getEventTimeline(props.eventId, {
         pageNo,
-        pageSize: size
+        pageSize: size,
+        orderBy: props.orderBy || 'desc'
       })
     } else {
       timelineList.value = []
@@ -747,19 +750,14 @@ const loadTimeline = async (pageNo = 1, size = 30, append = false) => {
       timelineList.value = newData
     }
     
-    // 按时间倒序排列（最新的在前）
-    timelineList.value.sort((a, b) => {
-      const getTimestamp = (item: any) => {
-        const ts = item.timestamp || item.createTime || item.createdAt || 0
-        // 如果是数字，直接返回；如果是字符串，转换为时间戳
-        if (typeof ts === 'number') {
-          return ts
-        }
-        return new Date(ts).getTime()
-      }
-      const timeA = getTimestamp(a)
-      const timeB = getTimestamp(b)
-      return timeB - timeA
+    // 后端已经根据 orderBy 参数排序，不需要前端再次排序
+    
+    // 数据加载完成后，确保滚动监听已绑定（用于 drawer 等动态容器）
+    // 无论是首次加载还是追加加载，都需要重新绑定（因为滚动容器可能变化）
+    nextTick(() => {
+      setTimeout(() => {
+        rebindScrollListener()
+      }, 200)
     })
   } catch (error) {
     console.error('加载时间轴失败:', error)
@@ -799,8 +797,61 @@ watch([() => props.responseId, () => props.eventId], ([newResponseId, newEventId
   }
 }, { immediate: true })
 
+// 监听 timelineList 变化，确保在数据更新后重新绑定滚动监听
+watch(
+  () => timelineList.value.length,
+  () => {
+    // 数据变化后，延迟重新绑定滚动监听（用于 drawer 等动态容器）
+    // 数据变化可能导致滚动容器的高度变化，需要重新查找滚动容器
+    nextTick(() => {
+      setTimeout(() => {
+        rebindScrollListener()
+      }, 150)
+    })
+  }
+)
+
 // 滚动容器引用
 const scrollContainerRef = ref<HTMLElement | null>(null)
+
+// 实际滚动容器（可能是组件内部的，也可能是外部的如 drawer body）
+let actualScrollContainer: HTMLElement | null = null
+
+// 滚动监听是否已绑定
+let isScrollListenerBound = false
+
+// 查找实际的滚动容器
+const findActualScrollContainer = (): HTMLElement | null => {
+  const container = scrollContainerRef.value
+  if (!container) return null
+  
+  // 检查组件内部的滚动容器是否有滚动
+  if (container.scrollHeight > container.clientHeight) {
+    return container
+  }
+  
+  // 如果没有滚动，向上查找父元素，看是否有可滚动的容器（如 drawer body）
+  let parent = container.parentElement
+  while (parent) {
+    // 检查是否是 drawer body
+    if (parent.classList.contains('el-drawer__body')) {
+      if (parent.scrollHeight > parent.clientHeight) {
+        return parent
+      }
+    }
+    // 检查是否有 overflow-y: auto 或 scroll
+    const style = window.getComputedStyle(parent)
+    if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+      if (parent.scrollHeight > parent.clientHeight) {
+        return parent
+      }
+    }
+    parent = parent.parentElement
+  }
+  
+  // 如果找不到，返回组件内部的容器
+  return container
+}
 
 // 滚动监听（添加防抖）
 let scrollTimer: NodeJS.Timeout | null = null
@@ -812,7 +863,8 @@ const handleScroll = () => {
   
   // 防抖处理，100ms后执行
   scrollTimer = setTimeout(() => {
-    const container = scrollContainerRef.value
+    // 重新查找滚动容器（可能动态变化）
+    const container = findActualScrollContainer()
     if (!container || loadingMore.value || !hasMore.value) {
       return
     }
@@ -822,22 +874,66 @@ const handleScroll = () => {
     const scrollHeight = container.scrollHeight
     const clientHeight = container.clientHeight
     
+    // 如果容器高度为0或内容高度小于容器高度，说明不需要滚动，直接返回
+    if (clientHeight === 0 || scrollHeight <= clientHeight) {
+      return
+    }
+    
+    // 计算距离底部的距离
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
+    
     // 当滚动到距离底部100px时，触发加载更多
-    if (scrollHeight - scrollTop - clientHeight < 100) {
+    // 使用 <= 100 而不是 < 100，确保在刚好到达100px时也能触发
+    // 同时添加容错，如果距离底部很近（比如 <= 150px）也触发，避免因为计算误差导致无法触发
+    if (distanceToBottom <= 150) {
       loadMore()
     }
   }, 100)
 }
 
-// 组件挂载后添加滚动监听
-onMounted(() => {
-  // 使用nextTick确保DOM已渲染
+// 绑定滚动监听
+const bindScrollListener = () => {
   nextTick(() => {
-    const container = scrollContainerRef.value
-    if (container) {
-      container.addEventListener('scroll', handleScroll)
+    // 先移除旧的监听
+    if (actualScrollContainer && isScrollListenerBound) {
+      actualScrollContainer.removeEventListener('scroll', handleScroll)
+      isScrollListenerBound = false
+    }
+    
+    // 查找实际的滚动容器
+    actualScrollContainer = findActualScrollContainer()
+    
+    if (actualScrollContainer) {
+      // 添加新的监听
+      actualScrollContainer.addEventListener('scroll', handleScroll)
+      isScrollListenerBound = true
     }
   })
+}
+
+// 强制重新绑定滚动监听（用于 drawer 等动态容器）
+const rebindScrollListener = () => {
+  isScrollListenerBound = false
+  actualScrollContainer = null
+  bindScrollListener()
+}
+
+// 组件挂载后添加滚动监听
+onMounted(() => {
+  // 延迟绑定，确保在 drawer 等动态容器中也能正确绑定
+  setTimeout(() => {
+    bindScrollListener()
+  }, 200)
+})
+
+// 组件更新后也尝试绑定滚动监听（用于 drawer 等动态容器）
+onUpdated(() => {
+  // 延迟绑定，避免频繁触发
+  setTimeout(() => {
+    if (!isScrollListenerBound) {
+      bindScrollListener()
+    }
+  }, 100)
 })
 
 // 组件卸载前移除滚动监听
@@ -845,9 +941,10 @@ onUnmounted(() => {
   if (scrollTimer) {
     clearTimeout(scrollTimer)
   }
-  const container = scrollContainerRef.value
-  if (container) {
-    container.removeEventListener('scroll', handleScroll)
+  if (actualScrollContainer && isScrollListenerBound) {
+    actualScrollContainer.removeEventListener('scroll', handleScroll)
+    isScrollListenerBound = false
+    actualScrollContainer = null
   }
 })
 
@@ -996,7 +1093,7 @@ defineExpose({
   .card-content {
     flex: 1;
     overflow-y: auto;
-    padding-left: 10px;
+    padding-left: 12px;
   }
 
   .load-more-tip {
@@ -1024,8 +1121,8 @@ defineExpose({
         padding-bottom: 20px;
 
         .el-timeline-item__timestamp {
-          color: #909399;
-          font-size: 12px;
+          color: var(--primary-color);
+          font-size: 14px;
           margin-bottom: 8px;
         }
 
@@ -1199,4 +1296,5 @@ defineExpose({
   }
 }
 </style>
+
 

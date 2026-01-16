@@ -436,17 +436,17 @@ const handleEmergencyClose = async () => {
     )
 
     await EventApi.closeEventById(props.eventId, {
-      reason: '前端手动触发事件终止'
+      reason: '前端手动触发响应终止'
     })
-    ElMessage.success('事件终止成功')
+    ElMessage.success('响应终止成功')
     emit('success')
   } catch (error: any) {
     // 取消确认不会提示错误，只在真正接口异常时提示
     if (error === 'cancel' || error === 'close') {
       return
     }
-    console.error('事件终止失败:', error)
-    ElMessage.error(error?.msg || error?.message || '事件终止失败，请稍后重试')
+    console.error('响应终止失败:', error)
+    ElMessage.error(error?.msg || error?.message || '响应终止失败，请稍后重试')
   }
 }
 
