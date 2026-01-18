@@ -6,7 +6,7 @@
     </div>
     <div class="header-divider"></div>
 
-    <div class="card-content">
+    <div class="card-content" ref="scrollContainerRef">
       <div v-if="timelineList.length === 0 && !loading" class="empty-timeline">
         <el-empty description="暂无时间轴记录" :image-size="80" />
       </div>
@@ -18,12 +18,17 @@
           :key="index"
           :timestamp="formatDateTime(item.timestamp || item.createTime || item.createdAt || 0)"
           placement="top"
-          :type="index === 0 ? undefined : getRecordType(item.type || item.actionType)"
+          :type="index === 0 ? undefined : 'primary'"
           :icon="index === 0 ? undefined : getRecordIcon(item.type || item.actionType)"
           size="large"
         >
           <template v-if="index === 0" #dot>
-            <el-tag type="success" size="small" class="latest-tag">最新</el-tag>
+            <el-tag type="primary" size="small" class="latest-tag">最新</el-tag>
+          </template>
+          <template v-else-if="getStatusChangeLabel(item)" #dot>
+            <el-tag type="danger" size="small" class="status-tag">
+              <span style="display: block; line-height: 1.2;" v-html="formatStatusLabelForTag(getStatusChangeLabel(item))"></span>
+            </el-tag>
           </template>
           <el-card class="timeline-record-card" shadow="hover">
             <div class="record-header">
@@ -46,10 +51,32 @@
                   {{ getFormName(getItemData(item)) }}
                 </span>
               </template>
+              <!-- 外部上报表单类型：显示可点击链接 -->
+              <template v-else-if="(item.type || item.actionType) === 'event_report_external' && isExternalReportForm(getItemData(item))">
+                <span>已填写表单: </span>
+                <span 
+                  class="form-link" 
+                  @click="handleViewExternalReportFormDetail(getItemData(item))"
+                >
+                  {{ getExternalReportFormName(getItemData(item)) }}
+                </span>
+              </template>
               <!-- 其他类型：显示普通文本 -->
               <template v-else>
                 {{ getRecordContent(item.type || item.actionType, getItemData(item)) }}
               </template>
+              <!-- 附件按钮 -->
+              <div v-if="hasAttachments(getItemData(item))" class="attachment-section">
+                <el-button 
+                  type="primary" 
+                  link 
+                  size="small" 
+                  @click="handleViewAttachments(getItemData(item))"
+                >
+                  <Icon icon="ep:paperclip" class="mr-5px" />
+                  查看附件 ({{ getAttachmentsCount(getItemData(item)) }})
+                </el-button>
+              </div>
             </div>
             <!-- 任务相关显示 -->
             <!-- <div v-if="(item.type === 'task_status_change' || item.type === 'task_create' || item.type === 'task_pending' || item.type === 'task_completed') && getItemData(item).taskName" class="record-task-info">
@@ -77,6 +104,12 @@
             <div v-if="item.type === 'event_report_internal' && getItemData(item).reporterName" class="record-event-report">
                 上报人: {{ getItemData(item).reporterName }}
             </div>
+            <div v-if="item.type === 'event_report_external' && (getItemData(item).reporterName || getItemData(item).reportOrgName)" class="record-event-report">
+                <span v-if="getItemData(item).reportOrgName">上报单位: {{ getItemData(item).reportOrgName }}</span>
+                <span v-if="getItemData(item).reporterName" :style="{ marginLeft: getItemData(item).reportOrgName ? '12px' : '0' }">
+                    上报人: {{ getItemData(item).reporterName }}
+                </span>
+            </div>
             <div v-if="getRecordOperator(getItemData(item))" class="record-footer">
               <span class="record-user">
                 <Icon icon="ep:user" class="mr-5px" />
@@ -90,6 +123,15 @@
           </el-card>
         </el-timeline-item>
       </el-timeline>
+      
+      <!-- 加载更多提示 -->
+      <div v-if="loadingMore" class="load-more-tip">
+        <el-icon class="is-loading"><Loading /></el-icon>
+        <span>加载中...</span>
+      </div>
+      <div v-else-if="!hasMore && timelineList.length > 0" class="load-more-tip">
+        <span>没有更多数据了</span>
+      </div>
     </div>
     </div>
 
@@ -115,28 +157,86 @@
         表单加载失败
       </div>
     </el-dialog>
+
+    <!-- 附件预览弹窗 -->
+    <el-dialog
+      v-model="attachmentDialogVisible"
+      title="附件预览"
+      width="900px"
+      :close-on-click-modal="false"
+    >
+      <div class="attachment-list">
+        <div 
+          v-for="(attachment, index) in attachmentList" 
+          :key="index" 
+          class="attachment-item"
+        >
+          <div class="attachment-header">
+            <Icon :icon="getAttachmentIcon(attachment)" class="attachment-icon" />
+            <span class="attachment-name">{{ getAttachmentName(attachment) }}</span>
+            <el-button 
+              type="primary" 
+              link 
+              size="small" 
+              @click="handlePreviewAttachment(attachment)"
+            >
+              预览
+            </el-button>
+            <el-button 
+              type="primary" 
+              link 
+              size="small" 
+              @click="handleDownloadAttachment(attachment)"
+            >
+              下载
+            </el-button>
+          </div>
+          <!-- 图片预览 -->
+          <div v-if="isImage(attachment)" class="attachment-preview">
+            <img 
+              :src="attachment" 
+              :alt="getAttachmentName(attachment)"
+              @error="handleImageError"
+              style="max-width: 100%; max-height: 500px; border-radius: 4px;"
+            />
+          </div>
+        </div>
+        <el-empty v-if="attachmentList.length === 0" description="暂无附件" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { ref, watch, onMounted, onUnmounted, onUpdated, nextTick } from 'vue'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import FormCreate from '@form-create/element-ui'
 import * as ResponseApi from '@/api/emergency/responses'
+import * as EventApi from '@/api/emergency/event'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
+import { getEventStatusLabel } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'ResponseTimelineCard' })
 
 interface Props {
-  responseId: number
+  responseId?: number
+  eventId?: number
+  orderBy?: 'asc' | 'desc' // 排序方式：asc-正序，desc-倒序，默认为desc
 }
 
 const props = defineProps<Props>()
 
 const loading = ref(false)
 const timelineList = ref<any[]>([])
+
+// 分页相关状态
+const currentPage = ref(1)
+const pageSize = ref(30) // 减少初始加载数量，使用虚拟滚动加载更多
+const hasMore = ref(true) // 是否还有更多数据
+const loadingMore = ref(false) // 是否正在加载更多
 
 // 表单详情弹窗相关状态
 const formDetailDialogVisible = ref(false)
@@ -150,6 +250,13 @@ const formDetailData = ref({
     formData: {}
   }
 })
+
+// 附件预览弹窗相关状态
+const attachmentDialogVisible = ref(false)
+const attachmentList = ref<string[]>([])
+
+// 需要过滤的时间轴数据type值数组
+const filteredTypes = ref<string[]>(['task_pending'])
 
 // 格式化日期时间
 const formatDateTime = (dateTime: string | number) => {
@@ -181,31 +288,58 @@ const getItemData = (item: any) => {
   return item?.data || item || {}
 }
 
-// 获取记录类型
-const getRecordType = (type: string): 'success' | 'info' | 'warning' | 'danger' | 'primary' => {
-  if (!type) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'primary'> = {
-    start: 'success',
-    complete: 'success',
-    suspend: 'warning',
-    resume: 'info',
-    upgrade: 'warning',
-    cancel: 'danger',
-    task: 'info',
-    task_complete: 'success',
-    task_completed: 'success',
-    task_start: 'info',
-    task_create: 'info',
-    task_pending: 'info',
-    task_status_change: 'primary',
-    response_start: 'success',
-    response_upgrade: 'warning',
-    response_cancel: 'danger',
-    event_created: 'primary',
-    event_assess: 'warning',
-    event_report_internal: 'info'
+// 判断是否是需要显示状态标签的状态变更
+// 1. 从待确认到预警阶段
+// 2. 从预警阶段到响应中
+// 返回变更后的状态名称，如果不需要显示则返回 null
+const getStatusChangeLabel = (item: any): string | null => {
+  const type = item?.type || item?.actionType
+  if (type !== 'event_status_change') {
+    return null
   }
-  return map[type] || 'info'
+  const data = getItemData(item)
+  // 从待确认到预警阶段
+  const isPendingToWarning = data?.fromStatus === 'pending' && data?.toStatus === 'warning'
+  // 从预警阶段到响应中
+  const isWarningToResponding = data?.fromStatus === 'warning' && data?.toStatus === 'responding'
+  
+  if (isPendingToWarning || isWarningToResponding) {
+    // 返回变更后的状态名称
+    return getEventStatusLabel(data?.toStatus)=='响应中'?'响应阶段':'预警阶段'
+  }
+  return null
+}
+
+// 格式化状态标签文字，使其能够换行显示
+// 对于4个字的状态（如"预警阶段"），每行2个字
+// 对于3个字的状态（如"响应中"），第一行2个字，第二行1个字
+const formatStatusLabelForTag = (label: string | null): string => {
+  if (!label) return ''
+  
+  // 如果已经是HTML格式（包含<br>），直接返回
+  if (label.includes('<br>')) {
+    return label
+  }
+  
+  const length = label.length
+  
+  if (length === 4) {
+    // 4个字：每行2个字
+    return `${label.substring(0, 2)}<br>${label.substring(2)}`
+  } else if (length === 3) {
+    // 3个字：第一行2个字，第二行1个字
+    return `${label.substring(0, 2)}<br>${label.substring(2)}`
+  } else if (length === 2) {
+    // 2个字：不换行
+    return label
+  } else {
+    // 其他长度：尝试每2个字一行
+    const parts: string[] = []
+    for (let i = 0; i < length; i += 2) {
+      parts.push(label.substring(i, i + 2))
+    }
+    return parts.join('<br>')
+  }
 }
 
 // 获取记录图标
@@ -230,64 +364,12 @@ const getRecordIcon = (type: string) => {
     response_upgrade: 'ep:arrow-up',
     response_cancel: 'ep:close',
     event_created: 'ep:document-add',
+    event_status_change: 'ep:refresh',
     event_assess: 'ep:document-checked',
-    event_report_internal: 'ep:bell'
+    event_report_internal: 'ep:message',
+    event_report_external: 'ep:message'
   }
   return map[type] || 'ep:document'
-}
-
-// 获取类型文本
-const getTypeText = (type: string) => {
-  if (!type) return '未知'
-  const map: Record<string, string> = {
-    start: '开始',
-    complete: '完成',
-    suspend: '暂停',
-    resume: '恢复',
-    upgrade: '升级',
-    cancel: '取消',
-    task: '任务',
-    task_complete: '任务完成',
-    task_completed: '任务完成',
-    task_start: '任务开始',
-    task_create: '任务创建',
-    task_pending: '任务待处理',
-    task_status_change: '任务状态变更',
-    response_start: '响应启动',
-    response_upgrade: '响应升级',
-    response_cancel: '响应取消',
-    event_created: '事件创建',
-    event_assess: '事件评估',
-    event_report_internal: '内部上报'
-  }
-  return map[type] || type
-}
-
-// 获取记录标签类型
-const getRecordTagType = (type: string): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!type) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    start: 'success',
-    complete: 'success',
-    suspend: 'warning',
-    resume: 'info',
-    upgrade: 'warning',
-    cancel: 'danger',
-    task: 'info',
-    task_complete: 'success',
-    task_completed: 'success',
-    task_start: 'info',
-    task_create: 'info',
-    task_pending: 'info',
-    task_status_change: 'info',
-    response_start: 'success',
-    response_upgrade: 'warning',
-    response_cancel: 'danger',
-    event_created: 'info',
-    event_assess: 'warning',
-    event_report_internal: 'info'
-  }
-  return map[type] || 'info'
 }
 
 // 解析comment，判断是否为填报表单数据
@@ -304,19 +386,71 @@ const parseFormComment = (comment: string | undefined | null): any => {
   return null
 }
 
+// 解析外部上报的content，判断是否包含表单数据
+const parseExternalReportContent = (content: string | undefined | null): any => {
+  if (!content) return null
+  try {
+    const parsed = JSON.parse(content)
+    if (parsed && parsed.type === 'EXTERNAL' && parsed.formId) {
+      return parsed
+    }
+  } catch (e) {
+    // 不是JSON或解析失败，返回null
+  }
+  return null
+}
+
+// 解析 reason 字段，如果是 JSON 格式，提取 comment
+const parseReasonJson = (reason: any): string | null => {
+  if (!reason) return null
+  // 如果已经是解析后的对象，直接返回 comment
+  if (typeof reason === 'object' && reason !== null) {
+    return reason.comment || null
+  }
+  // 如果是字符串，检查是否是 JSON 格式
+  if (typeof reason === 'string' && reason.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(reason)
+      if (parsed && typeof parsed === 'object' && parsed !== null) {
+        return parsed.comment || null
+      }
+    } catch (e) {
+      // 不是有效的 JSON，返回原值
+      return reason
+    }
+  }
+  // 如果 reason 是普通字符串，直接返回
+  if (typeof reason === 'string') {
+    return reason
+  }
+  return null
+}
+
 // 判断是否为填报表单提交
 const isFormSubmission = (data: any): boolean => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   return !!formComment?.formName
 }
 
-// 获取表单名称
+// 判断是否为外部上报表单
+const isExternalReportForm = (data: any): boolean => {
+  const externalContent = parseExternalReportContent(data?.content)
+  return !!externalContent?.formName
+}
+
+// 获取表单名称（填报表单）
 const getFormName = (data: any): string => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   return formComment?.formName || ''
 }
 
-// 打开查看表单详情弹窗
+// 获取外部上报表单名称
+const getExternalReportFormName = (data: any): string => {
+  const externalContent = parseExternalReportContent(data?.content)
+  return externalContent?.formName || ''
+}
+
+// 打开查看表单详情弹窗（填报表单）
 const handleViewFormDetail = async (data: any) => {
   const formComment = parseFormComment(data?.comment || data?.reason)
   if (!formComment?.formId) {
@@ -365,8 +499,58 @@ const handleViewFormDetail = async (data: any) => {
   }
 }
 
+// 打开查看外部上报表单详情弹窗
+const handleViewExternalReportFormDetail = async (data: any) => {
+  const externalContent = parseExternalReportContent(data?.content)
+  if (!externalContent?.formId) {
+    ElMessage.error('缺少表单信息')
+    return
+  }
+
+  formDetailDialogVisible.value = true
+  formDetailLoading.value = true
+
+  // 重置表单数据
+  formDetailData.value = {
+    formData: {},
+    rule: [],
+    option: {
+      submitBtn: false,
+      resetBtn: false,
+      formData: {}
+    }
+  }
+
+  try {
+    // 加载表单配置
+    const formConfig = await FormApi.getForm(externalContent.formId)
+    setConfAndFields2(formDetailData.value, formConfig.conf, formConfig.fields)
+    
+    // 设置表单为只读模式
+    formDetailData.value.rule.forEach((item: any) => {
+      if (item.props) {
+        item.props = { ...item.props, disabled: true }
+      } else {
+        item.props = { disabled: true }
+      }
+    })
+
+    // 填充表单数据
+    if (externalContent.formData) {
+      formDetailData.value.formData = externalContent.formData
+    }
+  } catch (error: any) {
+    console.error('加载表单失败:', error)
+    ElMessage.error(error?.msg || '加载表单失败，请稍后重试')
+    formDetailDialogVisible.value = false
+  } finally {
+    formDetailLoading.value = false
+  }
+}
+
 // 获取记录标题
 const getRecordTitle = (type: string, data: any) => {
+
   if (!type) return '操作记录'
 
   const fromStatus = data?.fromStatus
@@ -406,6 +590,15 @@ const getRecordTitle = (type: string, data: any) => {
     return taskName ? `任务状态变更: ${taskName}` : '任务状态变更'
   }
   
+  // 特殊处理外部上报
+  if (type === 'event_report_external') {
+    const externalContent = parseExternalReportContent(data?.content)
+    if (externalContent?.formName) {
+      return `外部上报: ${externalContent.formName}`
+    }
+    return '外部上报'
+  }
+  
   const map: Record<string, string> = {
     start: '响应启动',
     complete: '响应完成',
@@ -419,13 +612,19 @@ const getRecordTitle = (type: string, data: any) => {
     task_start: data?.taskName ? `任务开始: ${data.taskName}` : '任务开始',
     task_create: data?.taskName ? `创建任务: ${data.taskName}` : '创建任务',
     task_pending: data?.taskName ? `任务待处理: ${data.taskName}` : '任务待处理',
+    task_in_progress: data?.taskName ? `任务处理中: ${data.taskName}` : '任务处理中',
+    task_terminated: data?.taskName ? `终止任务: ${data.taskName}` : '终止任务',
     response_start: '应急响应启动',
     response_upgrade: '应急响应升级',
     response_cancel: '应急响应取消',
     event_created: data?.eventName ? `事件创建: ${data.eventName}` : '事件创建',
+    event_status_change: data?.fromStatus && data?.toStatus 
+      ? `事件状态变更: ${getEventStatusLabel(data.fromStatus)} → ${getEventStatusLabel(data.toStatus)}`
+      : '事件状态变更',
     event_assess: '事件评估',
     event_report_internal: '内部上报'
   }
+  console.log('type', type,map[type])
   return map[type] || '操作记录'
 }
 
@@ -437,24 +636,24 @@ const getRecordContent = (type: string, data: any) => {
   switch (type) {
     case 'start':
     case 'response_start':
-      return data.reason || data.comment || '应急响应已启动'
+      return data.comment || parseReasonJson(data.reason) || '应急响应已启动'
     case 'complete':
-      return data.result || data.comment || '响应已完成'
+      return data.result || data.comment || parseReasonJson(data.reason) || '响应已完成'
     case 'suspend':
-      return data.reason || data.comment || '响应已暂停'
+      return data.comment || parseReasonJson(data.reason) || '响应已暂停'
     case 'resume':
-      return data.reason || data.comment || '响应已恢复'
+      return data.comment || parseReasonJson(data.reason) || '响应已恢复'
     case 'upgrade':
     case 'response_upgrade':
-      return data.reason || data.comment || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
+      return data.comment || parseReasonJson(data.reason) || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
     case 'cancel':
     case 'response_cancel':
-      return data.reason || data.comment || '响应已取消'
+      return data.comment || parseReasonJson(data.reason) || '响应已取消'
     case 'task':
     case 'task_complete':
     case 'task_completed':
     case 'task_start':
-      return data.result || data.comment || data.content || data.description || '任务操作'
+      return data.result || data.comment || parseReasonJson(data.reason) || data.content || data.description || '任务操作'
     case 'task_create':
       return data.comment || data.description || `任务 "${data.taskName || ''}" 已创建`
     case 'task_pending':
@@ -465,14 +664,26 @@ const getRecordContent = (type: string, data: any) => {
       if (formComment?.formName) {
         return `已填写表单: ${formComment.formName}`
       }
+      // 优先使用 comment 字段，如果不存在，尝试从 reason JSON 中解析
+      const commentText = data.comment || parseReasonJson(data.reason)
+      if (commentText) {
+        return commentText
+      }
       if (data.fromStatus && data.toStatus) {
         const fromLabel = getTaskStatusLabel(data.fromStatus)
         const toLabel = getTaskStatusLabel(data.toStatus)
-        return data.reason || `任务状态从 "${fromLabel}" 变更为 "${toLabel}"`
+        return `任务状态从 "${fromLabel}" 变更为 "${toLabel}"`
       }
-      return data.reason || data.comment || '任务状态已变更'
+      return '任务状态已变更'
     case 'event_created':
       return data.eventName ? `事件已创建，编号: ${data.eventCode || '-'}` : '事件已创建'
+    case 'event_status_change':
+      if (data.fromStatus && data.toStatus) {
+        const fromLabel = getEventStatusLabel(data.fromStatus)
+        const toLabel = getEventStatusLabel(data.toStatus)
+        return data.reason || `事件状态从 "${fromLabel}" 变更为 "${toLabel}"`
+      }
+      return data.reason || '事件状态已变更'
     case 'event_assess':
       if (data.originalLevel && data.newLevel) {
         return data.reason || `事件等级从 "${data.originalLevel}级" 调整为 "${data.newLevel}级"`
@@ -482,6 +693,13 @@ const getRecordContent = (type: string, data: any) => {
       return data.reason || data.meetingRecord || '事件评估'
     case 'event_report_internal':
       return data.content || '内部上报'
+    case 'event_report_external':
+      // 判断是否为外部上报表单
+      const externalContent = parseExternalReportContent(data.content)
+      if (externalContent?.formName) {
+        return `已填写表单: ${externalContent.formName}`
+      }
+      return data.content || '外部上报'
     default:
       return data.comment || data.content || data.description || data.reason || ''
   }
@@ -492,6 +710,8 @@ const getRecordOperator = (data: any) => {
   if (!data) return ''
   return data.operator || data.operatorName || data.creator || data.creatorName || data.createdBy || '-'
 }
+
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 // 获取任务状态标签
 const getTaskStatusLabel = (status: string | undefined): string => {
@@ -508,78 +728,388 @@ const getTaskStatusLabel = (status: string | undefined): string => {
   return statusMap[status] || status
 }
 
-// 获取任务状态标签类型
-const getTaskStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    processing: 'warning',
-    in_progress: 'warning',
-    completed: 'success',
-    suspended: 'info',
-    cancelled: 'danger',
-    terminated: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 任务状态 Tag 类型（当前 UI 区块已注释，避免产生未使用警告先不保留实现）
 
 /** 加载时间轴数据 */
-const loadTimeline = async (pageNo = 1, pageSize = 100) => {
-  if (!props.responseId) {
+const loadTimeline = async (pageNo = 1, size = 30, append = false) => {
+  // 预警阶段：使用eventId调用事件时间轴接口
+  // 响应阶段：使用responseId调用响应时间轴接口（内部会包含预警+响应的数据）
+  if (!props.eventId && !props.responseId) {
     timelineList.value = []
     return
   }
   
-  loading.value = true
+  // 如果是追加模式，使用loadingMore；否则使用loading
+  if (append) {
+    loadingMore.value = true
+  } else {
+    loading.value = true
+  }
+  
   try {
-    const res: any = await ResponseApi.getResponseTimeline(props.responseId, {
-      pageNo,
-      pageSize
-    })
+    let res: any
     
-    // 兼容不同的数据结构
-    if (Array.isArray(res)) {
-      timelineList.value = res
-    } else if (res?.list) {
-      timelineList.value = res.list
-    } else if (res?.records) {
-      timelineList.value = res.records
-    } else if (res?.data) {
-      timelineList.value = Array.isArray(res.data) ? res.data : []
+    if (props.responseId) {
+      // 响应阶段：调用响应时间轴接口（后端会返回预警+响应的完整时间轴）
+      res = await ResponseApi.getResponseTimeline(props.responseId, {
+        pageNo,
+        pageSize: size,
+        orderBy: props.orderBy || 'desc'
+      })
+    } else if (props.eventId) {
+      // 预警阶段：调用事件时间轴接口
+      res = await EventApi.getEventTimeline(props.eventId, {
+        pageNo,
+        pageSize: size,
+        orderBy: props.orderBy || 'desc'
+      })
     } else {
       timelineList.value = []
+      return
     }
     
-    // 按时间倒序排列（最新的在前）
-    timelineList.value.sort((a, b) => {
-      const getTimestamp = (item: any) => {
-        const ts = item.timestamp || item.createTime || item.createdAt || 0
-        // 如果是数字，直接返回；如果是字符串，转换为时间戳
-        if (typeof ts === 'number') {
-          return ts
-        }
-        return new Date(ts).getTime()
-      }
-      const timeA = getTimestamp(a)
-      const timeB = getTimestamp(b)
-      return timeB - timeA
+    // 兼容不同的数据结构
+    let newData: any[] = []
+    if (Array.isArray(res)) {
+      newData = res
+    } else if (res?.list) {
+      newData = res.list
+    } else if (res?.records) {
+      newData = res.records
+    } else if (res?.data) {
+      newData = Array.isArray(res.data) ? res.data : []
+    }
+    
+    // 使用filteredTypes过滤数据
+    if (filteredTypes.value.length > 0) {
+      newData = newData.filter((item: any) => {
+        const itemType = item.type || item.actionType
+        // 如果type不在过滤列表中，则保留该项
+        return !filteredTypes.value.includes(itemType)
+      })
+    }
+    
+    // 判断是否还有更多数据
+    // 如果返回的数据量小于请求的pageSize，说明没有更多数据了
+    // 或者如果有total字段，可以通过total判断
+    if (res?.total !== undefined) {
+      const total = res.total
+      const loadedCount = append ? timelineList.value.length + newData.length : newData.length
+      hasMore.value = loadedCount < total
+    } else {
+      // 如果没有total字段，通过返回的数据量判断
+      hasMore.value = newData.length >= size
+    }
+    
+    if (append) {
+      // 追加模式：将新数据追加到现有列表
+      timelineList.value = [...timelineList.value, ...newData]
+    } else {
+      // 非追加模式：替换现有列表
+      timelineList.value = newData
+    }
+    
+    // 后端已经根据 orderBy 参数排序，不需要前端再次排序
+    
+    // 数据加载完成后，确保滚动监听已绑定（用于 drawer 等动态容器）
+    // 无论是首次加载还是追加加载，都需要重新绑定（因为滚动容器可能变化）
+    nextTick(() => {
+      setTimeout(() => {
+        rebindScrollListener()
+      }, 200)
     })
   } catch (error) {
     console.error('加载时间轴失败:', error)
-    timelineList.value = []
+    if (!append) {
+      timelineList.value = []
+    }
   } finally {
-    loading.value = false
+    if (append) {
+      loadingMore.value = false
+    } else {
+      loading.value = false
+    }
   }
 }
 
-// 监听 responseId 变化
-watch(() => props.responseId, (newId, oldId) => {
-  if (newId && newId !== oldId) {
-    loadTimeline()
-  } else if (!newId) {
+/** 加载更多数据 */
+const loadMore = async () => {
+  if (loadingMore.value || !hasMore.value) {
+    return
+  }
+  
+  currentPage.value += 1
+  await loadTimeline(currentPage.value, pageSize.value, true)
+}
+
+// 监听 responseId 和 eventId 变化
+watch([() => props.responseId, () => props.eventId], ([newResponseId, newEventId], [oldResponseId, oldEventId]) => {
+  if ((newResponseId && newResponseId !== oldResponseId) || (newEventId && newEventId !== oldEventId)) {
+    // 重置分页状态
+    currentPage.value = 1
+    hasMore.value = true
+    loadTimeline(1, pageSize.value, false)
+  } else if (!newResponseId && !newEventId) {
     timelineList.value = []
+    currentPage.value = 1
+    hasMore.value = true
   }
 }, { immediate: true })
+
+// 监听 timelineList 变化，确保在数据更新后重新绑定滚动监听
+watch(
+  () => timelineList.value.length,
+  () => {
+    // 数据变化后，延迟重新绑定滚动监听（用于 drawer 等动态容器）
+    // 数据变化可能导致滚动容器的高度变化，需要重新查找滚动容器
+    nextTick(() => {
+      setTimeout(() => {
+        rebindScrollListener()
+      }, 150)
+    })
+  }
+)
+
+// 滚动容器引用
+const scrollContainerRef = ref<HTMLElement | null>(null)
+
+// 实际滚动容器（可能是组件内部的，也可能是外部的如 drawer body）
+let actualScrollContainer: HTMLElement | null = null
+
+// 滚动监听是否已绑定
+let isScrollListenerBound = false
+
+// 查找实际的滚动容器
+const findActualScrollContainer = (): HTMLElement | null => {
+  const container = scrollContainerRef.value
+  if (!container) return null
+  
+  // 检查组件内部的滚动容器是否有滚动
+  if (container.scrollHeight > container.clientHeight) {
+    return container
+  }
+  
+  // 如果没有滚动，向上查找父元素，看是否有可滚动的容器（如 drawer body）
+  let parent = container.parentElement
+  while (parent) {
+    // 检查是否是 drawer body
+    if (parent.classList.contains('el-drawer__body')) {
+      if (parent.scrollHeight > parent.clientHeight) {
+        return parent
+      }
+    }
+    // 检查是否有 overflow-y: auto 或 scroll
+    const style = window.getComputedStyle(parent)
+    if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+      if (parent.scrollHeight > parent.clientHeight) {
+        return parent
+      }
+    }
+    parent = parent.parentElement
+  }
+  
+  // 如果找不到，返回组件内部的容器
+  return container
+}
+
+// 滚动监听（添加防抖）
+let scrollTimer: NodeJS.Timeout | null = null
+const handleScroll = () => {
+  // 清除之前的定时器
+  if (scrollTimer) {
+    clearTimeout(scrollTimer)
+  }
+  
+  // 防抖处理，100ms后执行
+  scrollTimer = setTimeout(() => {
+    // 重新查找滚动容器（可能动态变化）
+    const container = findActualScrollContainer()
+    if (!container || loadingMore.value || !hasMore.value) {
+      return
+    }
+    
+    // 计算滚动位置
+    const scrollTop = container.scrollTop
+    const scrollHeight = container.scrollHeight
+    const clientHeight = container.clientHeight
+    
+    // 如果容器高度为0或内容高度小于容器高度，说明不需要滚动，直接返回
+    if (clientHeight === 0 || scrollHeight <= clientHeight) {
+      return
+    }
+    
+    // 计算距离底部的距离
+    const distanceToBottom = scrollHeight - scrollTop - clientHeight
+    
+    // 当滚动到距离底部100px时，触发加载更多
+    // 使用 <= 100 而不是 < 100，确保在刚好到达100px时也能触发
+    // 同时添加容错，如果距离底部很近（比如 <= 150px）也触发，避免因为计算误差导致无法触发
+    if (distanceToBottom <= 150) {
+      loadMore()
+    }
+  }, 100)
+}
+
+// 绑定滚动监听
+const bindScrollListener = () => {
+  nextTick(() => {
+    // 先移除旧的监听
+    if (actualScrollContainer && isScrollListenerBound) {
+      actualScrollContainer.removeEventListener('scroll', handleScroll)
+      isScrollListenerBound = false
+    }
+    
+    // 查找实际的滚动容器
+    actualScrollContainer = findActualScrollContainer()
+    
+    if (actualScrollContainer) {
+      // 添加新的监听
+      actualScrollContainer.addEventListener('scroll', handleScroll)
+      isScrollListenerBound = true
+    }
+  })
+}
+
+// 强制重新绑定滚动监听（用于 drawer 等动态容器）
+const rebindScrollListener = () => {
+  isScrollListenerBound = false
+  actualScrollContainer = null
+  bindScrollListener()
+}
+
+// 组件挂载后添加滚动监听
+onMounted(() => {
+  // 延迟绑定，确保在 drawer 等动态容器中也能正确绑定
+  setTimeout(() => {
+    bindScrollListener()
+  }, 200)
+})
+
+// 组件更新后也尝试绑定滚动监听（用于 drawer 等动态容器）
+onUpdated(() => {
+  // 延迟绑定，避免频繁触发
+  setTimeout(() => {
+    if (!isScrollListenerBound) {
+      bindScrollListener()
+    }
+  }, 100)
+})
+
+// 组件卸载前移除滚动监听
+onUnmounted(() => {
+  if (scrollTimer) {
+    clearTimeout(scrollTimer)
+  }
+  if (actualScrollContainer && isScrollListenerBound) {
+    actualScrollContainer.removeEventListener('scroll', handleScroll)
+    isScrollListenerBound = false
+    actualScrollContainer = null
+  }
+})
+
+// 检查是否有附件
+const hasAttachments = (data: any): boolean => {
+  if (!data) return false
+  const attachments = data.attachments
+  return Array.isArray(attachments) && attachments.length > 0
+}
+
+// 获取附件数量
+const getAttachmentsCount = (data: any): number => {
+  if (!data) return 0
+  const attachments = data.attachments
+  return Array.isArray(attachments) ? attachments.length : 0
+}
+
+// 打开附件预览弹窗
+const handleViewAttachments = (data: any) => {
+  const attachments = data.attachments
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    attachmentList.value = attachments
+    attachmentDialogVisible.value = true
+  }
+}
+
+// 获取附件名称
+const getAttachmentName = (url: string): string => {
+  if (!url) return '未知文件'
+  try {
+    const urlObj = new URL(url)
+    const pathname = urlObj.pathname
+    const fileName = pathname.split('/').pop() || '未知文件'
+    // 解码 URL 编码的文件名
+    return decodeURIComponent(fileName)
+  } catch (e) {
+    // 如果不是有效的 URL，尝试从路径中提取文件名
+    const parts = url.split('/')
+    return parts[parts.length - 1] || '未知文件'
+  }
+}
+
+// 获取附件图标
+const getAttachmentIcon = (url: string): string => {
+  const name = getAttachmentName(url).toLowerCase()
+  if (name.match(/\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i)) {
+    return 'ep:picture'
+  } else if (name.match(/\.(doc|docx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(xls|xlsx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(ppt|pptx)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.pdf$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(txt|md)$/i)) {
+    return 'ep:document'
+  } else if (name.match(/\.(mp4|avi|mov|wmv|flv)$/i)) {
+    return 'ep:video-play'
+  } else {
+    return 'ep:document'
+  }
+}
+
+// 判断是否为图片
+const isImage = (url: string): boolean => {
+  const name = getAttachmentName(url).toLowerCase()
+  return !!name.match(/\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i)
+}
+
+// 判断是否为文档
+const isDocument = (url: string): boolean => {
+  const name = getAttachmentName(url).toLowerCase()
+  return !!name.match(/\.(doc|docx|xls|xlsx|ppt|pptx|pdf|txt|md)$/i)
+}
+
+// 预览附件
+const handlePreviewAttachment = (url: string) => {
+  if (isImage(url)) {
+    // 图片已经在弹窗中显示，不需要额外操作
+    return
+  } else if (isDocument(url)) {
+    // 文档类型，在新窗口打开预览
+    window.open(url, '_blank')
+  } else {
+    // 其他类型，直接下载
+    handleDownloadAttachment(url)
+  }
+}
+
+// 下载附件
+const handleDownloadAttachment = (url: string) => {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = getAttachmentName(url)
+  link.target = '_blank'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+// 图片加载错误处理
+const handleImageError = (event: Event) => {
+  const img = event.target as HTMLImageElement
+  img.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI2Y1ZjVmNSIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMTQiIGZpbGw9IiM5OTk5OTkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIj7lm77niYfliqDovb3lpLHotKU8L3RleHQ+PC9zdmc+'
+}
 
 // 暴露刷新方法
 defineExpose({
@@ -603,7 +1133,7 @@ defineExpose({
 
     .header-icon {
       font-size: 18px;
-      color: #409eff;
+      color: #293056;
     }
 
     .header-title {
@@ -622,7 +1152,17 @@ defineExpose({
   .card-content {
     flex: 1;
     overflow-y: auto;
-    padding-left: 10px;
+    padding-left: 12px;
+  }
+
+  .load-more-tip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #909399;
+    font-size: 14px;
+    gap: 8px;
   }
 
   .empty-timeline {
@@ -640,8 +1180,8 @@ defineExpose({
         padding-bottom: 20px;
 
         .el-timeline-item__timestamp {
-          color: #909399;
-          font-size: 12px;
+          color: var(--primary-color);
+          font-size: 14px;
           margin-bottom: 8px;
         }
 
@@ -663,6 +1203,24 @@ defineExpose({
       // min-width: 36px;
       font-weight: 500;
       transform: translateX(-40%);
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 500;
+      transform: translateX(-40%);
+      width: 37px;
+      min-height: 37px;
+      padding: 5px 5px !important;
+      text-align: center;
+      line-height: 1.2;
+      
+      span {
+        display: block;
+        line-height: 1.2;
+      }
     }
   }
 
@@ -704,6 +1262,12 @@ defineExpose({
         &:hover {
           color: #66b1ff;
         }
+      }
+
+      .attachment-section {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #f0f0f0;
       }
     }
 
@@ -763,5 +1327,51 @@ defineExpose({
     }
   }
 }
+
+.attachment-list {
+  max-height: 600px;
+  overflow-y: auto;
+
+  .attachment-item {
+    margin-bottom: 20px;
+    padding: 16px;
+    border: 1px solid #e4e7ed;
+    border-radius: 4px;
+    background: #fafafa;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    .attachment-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+
+      .attachment-icon {
+        font-size: 20px;
+        color: #409eff;
+      }
+
+      .attachment-name {
+        flex: 1;
+        color: #303133;
+        font-weight: 500;
+        word-break: break-all;
+      }
+    }
+
+    .attachment-preview {
+      margin-top: 12px;
+      text-align: center;
+      padding: 12px;
+      background: #fff;
+      border-radius: 4px;
+      border: 1px solid #e4e7ed;
+    }
+  }
+}
 </style>
+
 

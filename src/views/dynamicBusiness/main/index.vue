@@ -701,8 +701,16 @@ const handleNext = async () => {
     // 重新获取用户信息（会更新菜单）
     await userStore.setUserInfoAction()
     
-    // 等待一小段时间，确保数据更新完成
-    await new Promise(resolve => setTimeout(resolve, 300))
+    // 等待后端数据同步完成（确保新创建的菜单已经同步到后端）
+    await new Promise(resolve => setTimeout(resolve, 500))
+    
+    // 验证菜单数据是否包含新创建的菜单
+    const roleRouters = wsCache.get(CACHE_KEY.ROLE_ROUTERS)
+    if (!roleRouters || !Array.isArray(roleRouters)) {
+      console.warn('菜单数据未找到，等待后重试...')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      await userStore.setUserInfoAction()
+    }
     
     // 重新生成路由
     await permissionStore.generateRoutes()
@@ -716,9 +724,9 @@ const handleNext = async () => {
       router.addRoute(route as any)
     })
     
-    // 再次等待，确保路由注册完成
+    // 等待路由注册完成
     await nextTick()
-    await new Promise(resolve => setTimeout(resolve, 1000))
+    await new Promise(resolve => setTimeout(resolve, 300))
     
     // 构建完整的路径
     // 现在结构是：/dynamicBusiness/${dictValue}
@@ -726,20 +734,83 @@ const handleNext = async () => {
     const fullPath = `/dynamicBusiness/${menuPathWithoutQuery}`
     const queryParams = { query: dictValue }
     
+    // 验证路由是否已注册的函数
+    const checkRouteExists = (targetPath: string): boolean => {
+      const allRoutes = router.getRoutes()
+      // 检查路由是否存在（支持多种匹配方式）
+      const found = allRoutes.some(route => {
+        const routePath = typeof route.path === 'string' ? route.path : ''
+        // 精确匹配或包含匹配
+        return routePath === targetPath || 
+               routePath === fullPath ||
+               routePath.includes(menuPathWithoutQuery) ||
+               (route.children && route.children.some(child => {
+                 const childPath = typeof child.path === 'string' ? child.path : ''
+                 return childPath === menuPathWithoutQuery || childPath.includes(menuPathWithoutQuery)
+               }))
+      })
+      return found
+    }
+    
+    // 等待并重试路由验证（最多重试5次，每次等待500ms）
+    let routeExists = false
+    let retryCount = 0
+    const maxRetries = 5
+    
+    while (!routeExists && retryCount < maxRetries) {
+      routeExists = checkRouteExists(fullPath)
+      if (!routeExists) {
+        retryCount++
+        console.log(`路由未找到，等待后重试 (${retryCount}/${maxRetries})...`)
+        await new Promise(resolve => setTimeout(resolve, 500))
+        
+        // 如果路由不存在，重新生成路由
+        if (retryCount < maxRetries) {
+          await permissionStore.generateRoutes()
+          await nextTick()
+          const routes = permissionStore.getAddRouters
+          routes.forEach((route) => {
+            router.addRoute(route as any)
+          })
+          await nextTick()
+        }
+      }
+    }
+    
     // 调试：打印所有路由
-    console.log('所有已注册的路由:', router.getRoutes().map(r => ({ path: r.path, name: r.name })))
+    console.log('所有已注册的路由:', router.getRoutes().map(r => ({ 
+      path: r.path, 
+      name: r.name,
+      children: r.children?.map(c => ({ path: c.path, name: c.name }))
+    })))
     console.log('准备跳转到:', fullPath, '参数:', queryParams)
+    console.log('路由是否存在:', routeExists)
     
     // 跳转到新创建的菜单
     loadingInstance?.setText('正在跳转...')
+    
+    if (!routeExists) {
+      console.warn('路由未找到，刷新页面...')
+      message.warning('路由未找到，正在刷新页面...')
+      loadingInstance?.close()
+      setTimeout(() => {
+        location.reload()
+      }, 1000)
+      return
+    }
+    
+    // 再次等待，确保路由系统完全准备好
+    await new Promise(resolve => setTimeout(resolve, 500))
+    
     message.success('业务创建成功，正在跳转...')
     
-    // 先尝试跳转，如果失败则刷新页面
+    // 执行跳转
     try {
       await router.push({
         path: fullPath,
         query: queryParams
       })
+      console.log('跳转成功')
     } catch (err: any) {
       console.error('路由跳转失败:', err)
       // 检查路由是否已经注册

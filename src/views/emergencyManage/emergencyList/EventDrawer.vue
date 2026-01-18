@@ -33,25 +33,32 @@ ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label
         </el-select>
       </el-form-item> -->
 
-      <el-form-item label="发生时间" prop="occurredAt" required>
-        <el-date-picker
-v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
-          placeholder="请选择发生时间" style="width: 100%" />
-      </el-form-item>
-
-      <el-form-item label="发现时间" prop="discoveredAt">
-        <el-date-picker
-v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+      <el-form-item label="发现时间" prop="occurredAt" required>
+        <el-date-picker v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
           placeholder="请选择发现时间" style="width: 100%" />
       </el-form-item>
 
-      <el-form-item label="地址位置" prop="location.address">
+      <!-- <el-form-item label="发现时间" prop="discoveredAt">
+        <el-date-picker v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+          placeholder="请选择发现时间" style="width: 100%" />
+      </el-form-item> -->
+
+      <el-form-item label="地址位置" prop="location.address" required>
         <el-input v-model="formData.location.address" placeholder="请输入详细地址" />
       </el-form-item>
 
-      <el-form-item label="事件描述" prop="description">
+      <el-form-item label="事件描述" prop="description" required>
         <el-input v-model="formData.description" type="textarea" :rows="3" placeholder="请描述事件经过、当前状况等" />
       </el-form-item>
+
+<el-form-item label="联系人" prop="contactPerson">
+  <el-input v-model="formData.contactPerson" placeholder="请输入联系人" />
+</el-form-item>
+
+<el-form-item label="联系方式" prop="contactPhone">
+  <el-input v-model="formData.contactPhone" placeholder="请输入联系方式" />
+</el-form-item>
+
 
       <el-form-item label="影响概述" style="margin-bottom: 0">
         <div style="width: 100%">
@@ -100,7 +107,6 @@ v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:s
       <el-form-item label="指挥机构" prop="commandOrg">
         <el-input v-model="formData.commandOrg" placeholder="请输入指挥机构" />
       </el-form-item>
-
       <el-form-item label="附件信息" prop="attachments">
         <!-- 支持文件 / 照片 / 视频等多种类型的附件 -->
         <UploadFile
@@ -177,6 +183,8 @@ interface EventFormData {
   impactSummary: ImpactSummary
   reportedBy?: string
   commandOrg?: string
+  contactPerson?: string
+  contactPhone?: string
   // 附件信息：文件 / 照片 / 视频等，使用上传组件返回的对象数组，格式为 { name: string, url: string }[]
   attachments: AttachmentItem[]
 }
@@ -206,6 +214,8 @@ const formData = ref<EventFormData>({
   },
   reportedBy: '',
   commandOrg: '',
+  contactPerson: '',
+  contactPhone: '',
   location: { ...defaultLocation },
   attachments: []
 })
@@ -214,7 +224,8 @@ const formRules = reactive<FormRules>({
   // eventType: [{ required: true, message: '事件类型不能为空', trigger: 'change' }],
   eventLevel: [{ required: true, message: '事件级别不能为空', trigger: 'change' }],
   occurredAt: [{ required: true, message: '发生时间不能为空', trigger: 'change' }],
-  // description: [{ required: true, message: '事件描述不能为空', trigger: 'blur' }],
+  description: [{ required: true, message: '事件描述不能为空', trigger: 'blur' }],
+  'location.address': [{ required: true, message: '地址位置不能为空', trigger: 'blur' }],
   // 'location.longitude': [
   //   { required: true, message: '经度不能为空', trigger: 'blur' }
   // ],
@@ -336,6 +347,8 @@ const open = async (type: 'create' | 'update', id?: number) => {
           impactSummary,
           reportedBy: detail.reportedBy,
           commandOrg: detail.commandOrg,
+          contactPerson: detail.contactPerson || '',
+          contactPhone: detail.contactPhone || '',
           location: {
             longitude: detail.location?.longitude ?? detail.longitude,
             latitude: detail.location?.latitude ?? detail.latitude,
@@ -391,25 +404,34 @@ const submitForm = async () => {
 
   formLoading.value = true
   try {
+    // 如果发现时间为空，默认使用发生时间
+    const discoveredAt = formData.value.discoveredAt || formData.value.occurredAt
+    
     const rawPayload: any = {
       eventCode: formData.value.eventCode,
       eventType: formData.value.eventType,
       eventSubType: formData.value.eventSubType,
       eventLevel: formData.value.eventLevel,
       occurredAt: formData.value.occurredAt,
-      discoveredAt: formData.value.discoveredAt,
+      discoveredAt: discoveredAt,
       description: formData.value.description,
       impactSummary: formData.value.impactSummary,
       reportedBy: formData.value.reportedBy,
       commandOrg: formData.value.commandOrg,
+      contactPerson: formData.value.contactPerson,
+      contactPhone: formData.value.contactPhone,
       location: {
         ...formData.value.location
       },
       attachments: formData.value.attachments
     }
 
-    // 提交前去掉所有空参数
+    // 提交前去掉所有空参数（但保留 discoveredAt，因为后端要求必填）
     const payload = cleanObject(rawPayload)
+    // 确保 discoveredAt 始终存在（即使为空字符串，也要使用 occurredAt 作为默认值）
+    if (!payload.discoveredAt) {
+      payload.discoveredAt = discoveredAt
+    }
 
     if (formType.value === 'update' && formData.value.id) {
       // 没有专门的更新接口，这里按"追加事件报告"处理
@@ -449,6 +471,8 @@ const resetForm = () => {
     },
     reportedBy: '',
     commandOrg: '',
+    contactPerson: '',
+    contactPhone: '',
     location: { ...defaultLocation },
     attachments: []
   }
@@ -460,6 +484,10 @@ const resetForm = () => {
 .eventForm-drawer {
   .el-drawer__header {
     margin-bottom: 10px !important; /* 默认是 20px 或更大 */
+    padding-bottom: 0 !important;
+  }
+  .el-drawer__body {
+    padding-top: 0 !important;
   }
 }
 </style>

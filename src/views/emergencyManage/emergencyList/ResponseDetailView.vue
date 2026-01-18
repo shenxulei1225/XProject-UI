@@ -6,10 +6,10 @@
         返回
       </el-button>
       <div class="header-title">
-        <span class="title-text">响应详情</span>
-        <el-tag v-if="responseInfo?.responseNo" type="info" size="large" class="response-tag">
+        <span class="title-text">事件详情</span>
+        <!-- <el-tag v-if="responseInfo?.responseNo" type="info" size="large" class="response-tag">
           {{ responseInfo.responseNo }}
-        </el-tag>
+        </el-tag> -->
       </div>
     </div>
 
@@ -21,8 +21,11 @@
           <div class="event-title">
             <div class="event-title-left">
               {{ eventDetail?.eventCode }}{{ eventDetail?.eventType ? `-${getEventTypeNameFn(eventDetail?.eventType)}` : '' }}
-              <el-tag v-if="eventDetail?.status" :type="getEventStatusTagType(eventDetail?.status)">
-                {{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}-{{ getEventStatusLabel(eventDetail?.status) }}
+              <el-tag v-if="eventDetail?.status&&eventDetail?.status!='warning'" :type="getEventStatusTagType(eventDetail?.status)">
+                {{ getEventStatusLabel(eventDetail?.status) }}
+              </el-tag>
+              <el-tag v-else :type="getEventStatusTagType(eventDetail?.status)">
+                预警中
               </el-tag>
             </div>
             <div class="event-title-right" v-if="getLocationText(eventDetail) !== '-'">
@@ -35,29 +38,62 @@
             <div class="info-item">
               <span class="info-label">事件级别:{{ getEventLevelLabelFn(eventDetail?.eventLevel) }}</span>
             </div>
-            <div class="info-item">
-              <span class="info-label">响应状态:{{ getResponseStatusLabel(responseInfo?.status) }}</span>
+            <div class="info-item" v-if="currentPlanName">
+              <span class="info-label">当前预案:{{ currentPlanName }}</span>
             </div>
-            <div class="info-item">
-              <span class="info-label">响应级别:{{ responseInfo?.responseLevel ? responseInfo.responseLevel + '级' : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">发生时间:{{ eventDetail?.occurredAt ? formatDate(new Date(eventDetail.occurredAt)) : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">发现时间:{{ eventDetail?.discoveredAt ? formatDate(new Date(eventDetail.discoveredAt)) : '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">上报单位:{{ eventDetail?.reportedBy || '-' }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">指挥机构:{{ eventDetail?.commandOrg || '-' }}</span>
+            <div class="info-item" v-if="responseInfo?.responseLevel">
+              <span class="info-label">响应级别:{{ responseInfo.responseLevel }}级</span>
             </div>
             <div class="info-item" v-if="eventDetail?.description">
               <span class="info-label">事件描述:{{ eventDetail.description }}</span>
             </div>
+            <!-- <div class="info-item">
+              <span class="info-label">响应状态:{{ getResponseStatusLabel(responseInfo?.status) }}</span>
+            </div> -->
+            <!-- <div class="info-item">
+              <span class="info-label">发生时间:{{ eventDetail?.occurredAt ? formatDate(new Date(eventDetail.occurredAt)) : '-' }}</span>
+            </div> -->
+            <div class="info-item">
+              <span class="info-label">发现时间:{{ eventDetail?.discoveredAt ? formatDate(new Date(eventDetail.discoveredAt)) : '-' }}</span>
+            </div>
+            <!-- <div class="info-item">
+              <span class="info-label">上报单位:{{ eventDetail?.reportedBy || '-' }}</span>
+            </div> -->
+            <div class="info-item">
+              <span class="info-label">指挥人:{{ eventDetail?.commandOrg || '-' }}</span>
+            </div>
             <div class="info-item" v-if="eventDetail?.impactSummary">
               <span class="info-label">影响概述:{{ eventDetail.impactSummary }}</span>
+            </div>
+            <div class="info-item" v-if="normalizedAttachments.length&&false" style="width: 100%">
+              <span class="info-label">附件:</span>
+              <div class="event-attachments">
+                <div v-if="imageAttachments.length" class="event-attachments__images">
+                  <el-image
+                    v-for="(img, idx) in imageAttachments"
+                    :key="img.url"
+                    :src="img.url"
+                    :preview-src-list="imagePreviewUrls"
+                    :initial-index="idx"
+                    fit="cover"
+                    preview-teleported
+                    class="event-attachments__image"
+                  />
+                </div>
+                <div v-if="fileAttachments.length" class="event-attachments__files">
+                  <el-link
+                    v-for="file in fileAttachments"
+                    :key="file.url"
+                    :href="file.url"
+                    target="_blank"
+                    type="primary"
+                    :underline="false"
+                    class="event-attachments__file"
+                  >
+                    {{ file.name || file.url }}
+                  </el-link>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -72,11 +108,18 @@
             :response-id="responseInfo?.id"
             :response-status="responseInfo?.status"
             :response-info="responseInfo"
+            :event-status="eventDetail?.status"
             @success="handleTaskSuccess"
           />
         </div>
         <div class="content-bottom-right">
-          <ResponseTimelineCard v-if="responseInfo?.id" ref="timelineCardRef" :response-id="responseInfo.id" />
+          <ResponseTimelineCard 
+            v-if="responseInfo?.id || eventDetail?.status === 'warning'" 
+            ref="timelineCardRef" 
+            :response-id="responseInfo?.id" 
+            :event-id="eventDetail?.id"
+            order-by="desc"
+          />
         </div>
       </div>
     </div>
@@ -84,11 +127,14 @@
 </template>
 
 <script lang="ts" setup>
+import { nextTick } from 'vue'
 import { ArrowLeft, Location } from '@element-plus/icons-vue'
 import { formatDate } from '@/utils/formatTime'
 import { getDictLabel, DICT_TYPE } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 import * as EventApi from '@/api/emergency/event'
 import * as ResponseApi from '@/api/emergency/responses'
+import * as PlanApi from '@/api/emergency/plan'
 import TaskOperationsCard from './components/TaskOperationsCard.vue'
 import ResponseTimelineCard from './components/ResponseTimelineCard.vue'
 
@@ -136,7 +182,63 @@ const emit = defineEmits<{
 const loading = ref(false)
 const eventDetail = ref<any>(null)
 const responseInfo = ref<any>(null)
+const currentPlanName = ref<string>('')
 const timelineCardRef = ref<InstanceType<typeof ResponseTimelineCard> | null>(null)
+
+interface AttachmentItem {
+  name: string
+  url: string
+}
+
+const isImageUrl = (url: string) => {
+  const clean = (url || '').split('?')[0].toLowerCase()
+  return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].some((ext) => clean.endsWith(ext))
+}
+
+const normalizedAttachments = computed<AttachmentItem[]>(() => {
+  const raw = eventDetail.value?.attachments
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray((raw as any).photos)) {
+    return (raw as any).photos
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => ({ name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((it: any) => it && (it.url || it.name))
+      .map((it: any) => (typeof it === 'string'
+        ? { name: (it as string).split('/').pop() || it, url: it as string }
+        : { name: it.name || '', url: it.url || '' }))
+      .filter((it: AttachmentItem) => !!it.url)
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((url) => ({ name: url.split('/').pop() || url, url }))
+  }
+  return []
+})
+
+const imageAttachments = computed(() => normalizedAttachments.value.filter((it) => isImageUrl(it.url)))
+const fileAttachments = computed(() => normalizedAttachments.value.filter((it) => !isImageUrl(it.url)))
+const imagePreviewUrls = computed(() => imageAttachments.value.map((it) => it.url))
+
+/** 加载当前响应关联的预案名称 */
+const loadPlanName = async (planId?: number) => {
+  if (!planId) {
+    currentPlanName.value = ''
+    return
+  }
+  try {
+    const result: any = await PlanApi.getPlanById({ id: planId })
+    currentPlanName.value = result?.planName || ''
+  } catch (error) {
+    console.error('获取预案名称失败:', error)
+    currentPlanName.value = ''
+  }
+}
 
 // 获取事件类型名称（如果没有传入prop，则使用默认方法）
 const getEventTypeNameFn = (id: string | number | undefined): string => {
@@ -152,45 +254,11 @@ const getEventLevelLabelFn = (level: string | undefined): string => {
   if (props.getEventLevelLabel) {
     return props.getEventLevelLabel(level)
   }
-  if (!level) return '-'
-  return getDictLabel(DICT_TYPE.EVENT_LEVELS, level) || level || '-'
+  if (!level) return '暂未定级'
+  return getDictLabel(DICT_TYPE.EVENT_LEVELS, level) || level || '暂未定级'
 }
 
-/** 获取事件状态标签 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  // 根据状态值映射标签类型
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
-
-/** 获取响应状态标签 */
-const getResponseStatusLabel = (status: string | undefined): string => {
-  if (!status) return '-'
-  const statusMap: Record<string, string> = {
-    executing: '执行中',
-    completed: '已完成',
-    cancelled: '已取消',
-    suspended: '已暂停'
-  }
-  return statusMap[status] || status
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 获取地址位置文本 */
 const getLocationText = (event: any): string => {
@@ -250,6 +318,7 @@ const loadResponseByEventId = async (eventId: number) => {
     const data: any = await ResponseApi.getResponseByEventId(eventId)
     responseInfo.value = data?.data || data || null
     console.log('responseInfo', responseInfo.value)
+    await loadPlanName(responseInfo.value?.planId)
   } catch (error) {
     console.error('通过事件ID获取响应失败:', error)
     // 如果响应不存在（404或其他错误），设置为null
@@ -267,6 +336,7 @@ const loadResponseDetail = async (responseId: number) => {
   try {
     const data: any = await ResponseApi.getResponseById(responseId)
     responseInfo.value = data?.data || data || null
+    await loadPlanName(responseInfo.value?.planId)
   } catch (error) {
     console.error('获取响应详情失败:', error)
     // 如果获取失败，尝试通过事件ID获取响应
@@ -284,12 +354,17 @@ const handleBack = () => {
 }
 
 /** 任务操作成功 */
-const handleTaskSuccess = () => {
+const handleTaskSuccess = async () => {
+  // 重新加载事件详情以获取最新事件状态（包括状态更新）
+  if (props.event?.id) {
+    await loadEventDetail()
+  }
   // 重新加载响应详情以获取最新任务状态
   if (responseInfo.value?.id) {
-    loadResponseDetail(responseInfo.value.id)
+    await loadResponseDetail(responseInfo.value.id)
   }
-  // 刷新时间轴
+  // 刷新时间轴 - 使用 nextTick 确保 DOM 更新完成后再刷新
+  await nextTick()
   if (timelineCardRef.value) {
     timelineCardRef.value.loadTimeline()
   }
@@ -396,7 +471,7 @@ watch(
 
           .location-icon {
             font-size: 16px;
-            color: #409eff;
+            color: #293056;
           }
 
           .location-text {
@@ -404,7 +479,7 @@ watch(
             max-width: 300px;
             overflow: hidden;
             text-overflow: ellipsis;
-            color: #409eff;
+            color: #293056;
             // 下划线
             text-decoration: underline;
             cursor: pointer;
@@ -433,6 +508,39 @@ watch(
             word-break: break-word;
           }
         }
+      }
+
+      .event-attachments {
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .event-attachments__images {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .event-attachments__image {
+        width: 72px;
+        height: 72px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid #ebeef5;
+      }
+
+      .event-attachments__files {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .event-attachments__file {
+        display: block;
+        max-width: 100%;
+        word-break: break-all;
       }
     }
 

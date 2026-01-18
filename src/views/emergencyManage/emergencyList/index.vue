@@ -49,6 +49,15 @@
           确认事件
         </el-button>
         <el-button
+          v-if="row.status === 'warning'"
+          link
+          type="warning"
+          size="small"
+          @click="openResponseDetail(row)"
+        >
+          预警指挥
+        </el-button>
+        <el-button
           v-if="canStartResponse(row)"
           link
           type="success"
@@ -64,7 +73,7 @@
           size="small"
           @click="openResponseDetail(row)"
         >
-          响应详情
+          {{ row.status !== 'closed' && row.status !== 'cancelled' ? '应急指挥' : '应急记录' }}
         </el-button>
         <el-button
           link
@@ -79,6 +88,7 @@
           type="primary"
           size="small"
           @click="openDetailDrawer(row, 'supplement')"
+          v-if="row.status !== 'closed' && row.status !== 'cancelled'"
         >
           补充
         </el-button>
@@ -88,6 +98,7 @@
           size="small"
           :disabled="!canJudge(row)"
           @click="openDetailDrawer(row, 'judge')"
+          v-if="row.status !== 'closed' && row.status !== 'cancelled'"
         >
           研判
         </el-button>
@@ -113,9 +124,10 @@
     :get-event-type-name="getEventTypeName"
     :get-event-level-label="getEventLevelLabel"
     @success="handleDrawerSuccess"
+    @open-response-detail="handleOpenResponseDetailFromDrawer"
   />
 
-  <!-- 响应详情视图 -->
+  <!-- 应急指挥视图 -->
   <ResponseDetailView
     v-if="responseDetailVisible"
     :event="currentResponseEvent"
@@ -138,6 +150,7 @@ import EventDrawer from './EventDrawer.vue'
 import EventProcessDrawer from './EventProcessDrawer.vue'
 import ResponseDetailView from './ResponseDetailView.vue'
 import { DICT_TYPE, getStrDictOptions, getDictLabel } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'EmergencyManage' })
 
@@ -194,6 +207,17 @@ const eventTypeOptions = computed(() => {
     value: item.id
   }))
 })
+
+// 状态选项（用于表头筛选）
+const statusOptions = [
+  { label: '待确认', value: 'pending' },
+  { label: '预警阶段', value: 'warning' },
+  { label: '响应中', value: 'responding' },
+  { label: '处理中', value: 'processing' },
+  { label: '监控中', value: 'monitoring' },
+  { label: '响应终止', value: 'closed' },
+  { label: '事件取消', value: 'cancelled' }
+]
 
 /** 扁平化树形数据 */
 const flattenTreeData = (tree: Array<{ id: number | string; name: string; children?: any[] }>): Array<{ id: number | string; name: string }> => {
@@ -260,7 +284,10 @@ const columns = computed<ProColumn[]>(() => [
     prop: 'status',
     label: '当前状态',
     width: 120,
-    align: 'center'
+    align: 'center',
+    filterable: true,
+    filterType: 'radio',
+    filterOptions: statusOptions
   },
   {
     prop: 'occurredAt',
@@ -316,17 +343,10 @@ const buildQueryParams = () => {
 const getList = async () => {
   loading.value = true
   try {
+    console.log('查询参数', buildQueryParams())
     const data = await EventApi.getEventPage(buildQueryParams())
-    if (Array.isArray(data)) {
-      list.value = data as EmergencyItem[]
-      total.value = data.length
-    } else if ((data as any)?.list) {
-      list.value = (data as any).list || []
-      total.value = (data as any).total || 0
-    } else {
-      list.value = (data as any)?.records || []
-      total.value = (data as any)?.total || 0
-    }
+    list.value = (data as any).list || []
+    total.value = (data as any).total || 0
   } finally {
     loading.value = false
   }
@@ -361,29 +381,7 @@ const getEventLevelLabel = (eventLevel: string | undefined) => {
   return getDictLabel(DICT_TYPE.EVENT_LEVELS, eventLevel) || eventLevel || '-'
 }
 
-/** 获取事件状态标签 - 使用字典 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  // 根据状态值映射标签类型
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 是否可以确认事件（只有待响应状态才能确认） */
 const canConfirm = (row: EmergencyItem) => {
@@ -407,17 +405,34 @@ const handlePageSizeChange = (pageSize: number) => {
 /** 表头筛选操作 */
 const handleFilter = (filterParams: Record<string, any>) => {
   queryParams.pageNo = 1
-  console.log(filterParams)
+  console.log('筛选参数:', filterParams)
+  
+  // 先清理所有可筛选列的旧值
+  columns.value.forEach((col) => {
+    if (col.filterable && col.prop) {
+      // 如果 filterParams 中没有该字段，说明该筛选被清空了，需要删除 queryParams 中的对应字段
+      if (!(col.prop in filterParams)) {
+        delete (queryParams as any)[col.prop]
+      }
+    }
+  })
+  
   // 处理筛选参数，支持数组类型（多选场景）
   Object.keys(filterParams).forEach((key) => {
     const value = filterParams[key]
     if (Array.isArray(value) && value.length > 0) {
-      // 多选时，可以根据业务需求处理，这里示例使用数组
+      // 多选时，使用数组
+      ;(queryParams as any)[key] = value
+    } else if (value !== undefined && value !== null && value !== '') {
+      // 单选或其他类型，有值则设置
       ;(queryParams as any)[key] = value
     } else {
-      ;(queryParams as any)[key] = value
+      // 空值则删除
+      delete (queryParams as any)[key]
     }
   })
+  
+  console.log('最终查询参数:', buildQueryParams())
   getList()
 }
 
@@ -457,11 +472,11 @@ const canJudge = (row: EmergencyItem) => {
   return row.status && row.status !== 'pending'
 }
 
-/** 判断是否已有响应（用于显示响应详情按钮） */
+/** 判断是否已有响应（用于显示应急指挥按钮） */
 const hasResponse = (row: EmergencyItem) => {
   const status = row.status
-  // 只在响应中状态时显示响应详情按钮
-  return status === 'responding'
+  // 只在响应中状态时显示应急指挥按钮
+  return status === 'responding' || status === 'processing' || status === 'monitoring' || status === 'closed' 
 }
 
 /** 判断是否可以启动响应（事件已确认且未启动响应） */
@@ -499,11 +514,11 @@ const handleDrawerSuccess = () => {
   autoOpenStartResponse.value = false
 }
 
-/** 响应详情视图相关 */
+/** 应急指挥视图相关 */
 const responseDetailVisible = ref(false)
 const currentResponseEvent = ref<EmergencyItem | null>(null)
 
-/** 打开响应详情视图 */
+/** 打开应急指挥视图 */
 const openResponseDetail = async (row: EmergencyItem) => {
   currentResponseEvent.value = row
   responseDetailVisible.value = true
@@ -515,9 +530,15 @@ const handleBackToList = () => {
   currentResponseEvent.value = null
 }
 
-/** 响应详情操作成功后的处理 */
+/** 应急指挥操作成功后的处理 */
 const handleResponseDetailSuccess = () => {
   getList()
+}
+
+/** 从抽屉中打开响应详情视图 */
+const handleOpenResponseDetailFromDrawer = (event: EmergencyItem) => {
+  currentResponseEvent.value = event
+  responseDetailVisible.value = true
 }
 
 /** 初始化 **/

@@ -134,6 +134,16 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
       const index = route?.component
         ? modulesRoutesKeys.findIndex((ev) => ev.includes(route.component))
         : modulesRoutesKeys.findIndex((ev) => ev.includes(route.path))
+      if (index === -1) {
+        console.error('路由组件未找到 (顶级非目录路由):', {
+          name: route.name,
+          path: route.path,
+          component: route.component,
+          availableKeys: modulesRoutesKeys.filter((key) => 
+            route.component ? key.includes(route.component.split('/').pop() || '') : key.includes(route.path)
+          ).slice(0, 5) // 只显示前5个匹配的键
+        })
+      }
       childrenData.component = modules[modulesRoutesKeys[index]]
       data.children = [childrenData]
     } else {
@@ -157,6 +167,16 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
         const index = route?.component
           ? modulesRoutesKeys.findIndex((ev) => ev.includes(route.component))
           : modulesRoutesKeys.findIndex((ev) => ev.includes(route.path))
+        if (index === -1) {
+          console.error('路由组件未找到:', {
+            name: route.name,
+            path: route.path,
+            component: route.component,
+            availableKeys: modulesRoutesKeys.filter((key) => 
+              route.component ? key.includes(route.component.split('/').pop() || '') : key.includes(route.path)
+            ).slice(0, 5) // 只显示前5个匹配的键
+          })
+        }
         data.component = modules[modulesRoutesKeys[index]]
       }
       if (route.children) {

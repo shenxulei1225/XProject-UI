@@ -19,14 +19,17 @@
       </el-form-item>
 
       <el-form-item label="分类" prop="category" required>
-        <el-select v-model="formData.category" placeholder="请选择分类" style="width: 100%">
-          <el-option
-            v-for="item in categoryOptions"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
-          />
-        </el-select>
+        <div style="display: flex; gap: 8px; width: 100%">
+          <el-select v-model="formData.category" placeholder="请选择分类" style="flex: 1">
+            <el-option
+              v-for="item in categoryOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <el-button type="primary" @click="handleOpenCategoryManage">管理分类</el-button>
+        </div>
       </el-form-item>
 
       <el-form-item label="标题" prop="titleTemplate" required>
@@ -129,6 +132,13 @@
       </div>
     </template>
   </el-drawer>
+
+  <!-- 指令分类对应的字典数据管理弹窗 -->
+  <DictDataManager
+    ref="dictManagerRef"
+    :dictType="DICT_TYPE.COMMAND_CATEGORY"
+    dictName="指令分类"
+  />
 </template>
 
 <script lang="ts" setup>
@@ -137,6 +147,7 @@ import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import * as CommandApi from '@/api/emergency/command'
 import * as FormApi from '@/api/bpm/form'
 import { setConfAndFields2 } from '@/utils/formCreate'
+import DictDataManager from '@/components/DictDataManager.vue'
 
 defineOptions({ name: 'CommandDrawer' })
 
@@ -206,6 +217,13 @@ const planCategoryTreeOptions = computed(() => {
   // return filterLeafNodesOnly(injectedPlanCategoryTreeOptions.value || [])
   return injectedPlanCategoryTreeOptions.value || []
 })
+
+
+// 指令分类管理  使用的字典数据 引用打开字典数据页面
+const dictManagerRef = ref()
+const handleOpenCategoryManage = () => {
+  dictManagerRef.value?.open()
+}
 
 const formRef = ref()
 

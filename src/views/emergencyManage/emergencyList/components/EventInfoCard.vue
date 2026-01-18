@@ -67,6 +67,7 @@
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import { getDictLabel, DICT_TYPE } from '@/utils/dict'
+import { getEventStatusLabel, getEventStatusTagType } from '@/utils/emergency/eventStatus'
 
 defineOptions({ name: 'EventInfoCard' })
 
@@ -79,28 +80,7 @@ interface Props {
 
 const props = defineProps<Props>()
 
-/** 获取事件状态标签 */
-const getEventStatusLabel = (status: string | undefined): string => {
-  if (!status) {
-    return getDictLabel(DICT_TYPE.EVENT_STATUS, 'pending') || '待响应'
-  }
-  return getDictLabel(DICT_TYPE.EVENT_STATUS, status) || status
-}
-
-/** 获取事件状态标签类型 */
-const getEventStatusTagType = (status: string | undefined): 'success' | 'info' | 'warning' | 'danger' => {
-  if (!status) return 'info'
-  const map: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
-    pending: 'info',
-    warning: 'warning',
-    responding: 'warning',
-    processing: 'info',
-    monitoring: 'success',
-    closed: 'success',
-    cancelled: 'danger'
-  }
-  return map[status] || 'info'
-}
+// 事件状态展示口径已抽到：@/utils/emergency/eventStatus
 
 /** 获取响应状态标签 */
 const getResponseStatusLabel = (status: string | undefined): string => {

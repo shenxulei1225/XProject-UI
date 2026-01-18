@@ -14,7 +14,25 @@
         <!-- 分类 - 单独一行 -->
         <div v-if="props.showCategoryTree" class="entity-category">
           <span class="category-label">分类：</span>
-          <span class="category-value">{{ entityData.categoryName || '-' }}</span>
+          <span class="category-value">
+            <template v-if="categoryToModelPath" style="color: #606266;">
+              <template v-if="categoryToModelPath.includes(' > ')">
+                <span>{{ categoryToModelPath.split(' > ')[0] }}</span>
+                <span style="margin: 0 4px;">></span>
+                <el-tag type="primary" size="small" style="margin-left: 0;">
+                  <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                  {{ categoryToModelPath.split(' > ')[1] }}
+                </el-tag>
+              </template>
+              <template v-else>
+                <el-tag type="primary" size="small">
+                  <i class="iconfont" style="color: var(--el-color-primary);font-size: 12px;margin-right: 4px;">&#xe615;</i>
+                  {{ categoryToModelPath }}
+                </el-tag>
+              </template>
+            </template>
+            <span v-else style="color: #909399;">{{ entityData.categoryName || '-' }}</span>
+          </span>
         </div>
         
         <!-- 字段信息 - 两列布局 -->
@@ -28,7 +46,7 @@
                     {{ entityData.status === 1 ? '启用' : '禁用' }}
                   </el-tag>
                   <template v-else-if="item.field && getFieldValue(item.field.id) !== null && getFieldValue(item.field.id) !== undefined">
-                    {{ formatFieldValue(item.field, getFieldValue(item.field.id)) }}
+                    {{ formatFieldValue(item.modelField || item.field, getFieldValue(item.field.id)) }}
                     <span v-if="getFieldUnit(item.field)" class="unit-text">{{ getFieldUnit(item.field) }}</span>
                   </template>
                   <span v-else>-</span>
@@ -44,12 +62,13 @@
           <el-tabs v-model="activeRelatedTab"  @tab-change="handleTabChange">
             <el-tab-pane
               v-for="businessType in relatedBusinessTypes"
-              :key="businessType.targetBusinessTypeCode"
-              :label="`${businessType.targetBusinessTypeName}(${businessType.targetBusinessTypeCode})`"
-              :name="businessType.targetBusinessTypeCode"
+              :key="businessType.businessTypeCode"
+              :label="`关联的${businessType.businessTypeName}`"
+              :name="businessType.businessTypeName"
             >
-              <div v-loading="businessType.loading" class="related-entities-list">
-                <template v-if="businessType.entities && businessType.entities.length > 0">
+            
+
+              <div v-loading="businessType.loading" class="related-entities-list">                <template v-if="businessType.entities && businessType.entities.length > 0">
                   <div
                     v-for="relatedEntity in businessType.entities"
                     :key="relatedEntity.id"
@@ -67,22 +86,22 @@
                         <span class="row-value">{{ relatedEntity.categoryName }}</span>
                       </div>
                       
-                      <!-- 显示实体字段 -->
+                      <!-- 显示实体字段 - 两列布局 -->
                       <template v-if="relatedEntity.modelFields && relatedEntity.modelFields.length > 0">
-                        <div
-                          v-for="field in relatedEntity.modelFields"
-                          :key="field.field.id"
-                          class="related-entity-row"
-                        >
-                          <span class="row-label">{{ field.field.name }}：</span>
-                          <span class="row-value">
-                            <template v-if="getRelatedEntityFieldValue(relatedEntity, field.field.id) !== null && getRelatedEntityFieldValue(relatedEntity, field.field.id) !== undefined">
-                              {{ formatRelatedEntityFieldValue(field.field, getRelatedEntityFieldValue(relatedEntity, field.field.id)) }}
-                              <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-                            </template>
-                            <span v-else>-</span>
-                          </span>
-                        </div>
+                        <el-row :gutter="16">
+                          <el-col :span="12" v-for="field in relatedEntity.modelFields" :key="field.field.id" class="related-entity-field-item">
+                            <div class="related-entity-row">
+                              <span class="row-label">{{ field.field.name }}：</span>
+                              <span class="row-value">
+                                <template v-if="getRelatedEntityFieldValue(relatedEntity, field.field.id) !== null && getRelatedEntityFieldValue(relatedEntity, field.field.id) !== undefined">
+                                  {{ formatRelatedEntityFieldValue(field, getRelatedEntityFieldValue(relatedEntity, field.field.id)) }}
+                                  <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
+                                </template>
+                                <span v-else>-</span>
+                              </span>
+                            </div>
+                          </el-col>
+                        </el-row>
                       </template>
                     </div>
                   </div>
@@ -107,11 +126,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, triggerRef } from 'vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
 import { BusinessTypeRelationApi } from '@/api/system/businessType'
+import * as CategoryApi from '@/api/categories'
 
 defineOptions({ name: 'BusinessEntityDetailDrawer' })
 
@@ -127,9 +147,18 @@ interface ModelField {
   required?: boolean
   defaultValue?: any
   validationRules?: string
+  targetBusinessType?: string
+  targetModelCode?: string
+  displayFieldCode?: string
+  targetNameFieldCode?: string
 }
 
 const message = useMessage()
+
+// 实体名字缓存（用于关联字段显示）
+const entityNameCache = ref<Record<string, string>>({})
+// 正在加载的实体ID集合（避免重复加载）
+const loadingEntityIds = new Set<string>()
 
 const props = withDefaults(
   defineProps<{
@@ -146,6 +175,8 @@ const loading = ref(false)
 const entityData = ref<any>(null)
 const modelFields = ref<ModelField[]>([])
 const activeRelatedTab = ref('')
+const categoryToModelPath = ref<string>('')
+const categoryToModelPaths = ref<string[]>([])
 
 // 计算自定义字段列表（不包括状态）
 const customFields = computed(() => {
@@ -158,7 +189,8 @@ const customFields = computed(() => {
     fields.push({
       key: `field_${modelField.field.id}`,
       label: modelField.field.name,
-      field: modelField.field
+      field: modelField.field,
+      modelField: modelField // 保存完整的modelField对象，用于获取关联字段配置
     })
   })
   
@@ -229,17 +261,111 @@ const getEnumOptions = (field: any) => {
   return []
 }
 
+// 加载关联实体的名字到缓存
+const loadEntityNames = async (entityIds: (string | number)[], targetBusinessType: string, targetModelCode?: string, displayFieldCode?: string) => {
+  if (!entityIds || entityIds.length === 0 || !targetBusinessType) {
+    return
+  }
+
+  // 过滤掉已经缓存过的实体ID和正在加载的实体ID
+  const uncachedIds = entityIds.filter(id => {
+    const cacheKey = `${targetBusinessType}_${id}`
+    return !entityNameCache.value[cacheKey] && !loadingEntityIds.has(cacheKey)
+  })
+
+  if (uncachedIds.length === 0) {
+    return
+  }
+
+  // 标记这些实体ID为正在加载
+  uncachedIds.forEach(id => {
+    const cacheKey = `${targetBusinessType}_${id}`
+    loadingEntityIds.add(cacheKey)
+  })
+
+  try {
+    // 构建查询参数
+    const params: any = {
+      businessTypeCode: targetBusinessType,
+      status: 1 // 只获取启用状态的实体
+    }
+
+    // 批量获取实体列表
+    const res = await BusinessEntityApi.getBusinessEntityList(params)
+    const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+
+    // 将实体名字存入缓存
+    entities.forEach((entity: any) => {
+      const cacheKey = `${targetBusinessType}_${entity.id}`
+      let displayName = entity.name // 默认使用 name 字段
+
+      // 如果指定了展示字段，尝试从 customFields 中获取
+      if (displayFieldCode && entity.customFields) {
+        try {
+          const customFields = typeof entity.customFields === 'string' 
+            ? JSON.parse(entity.customFields) 
+            : entity.customFields
+          // 尝试通过字段编码查找值
+          const displayValue = Object.values(customFields).find((v: any) => v !== null && v !== undefined)
+          if (displayValue) {
+            displayName = String(displayValue)
+          }
+        } catch (error) {
+          console.error('解析 customFields 失败:', error)
+        }
+      }
+
+      entityNameCache.value[cacheKey] = displayName
+      // 从正在加载集合中移除
+      loadingEntityIds.delete(cacheKey)
+    })
+    
+    // 触发响应式更新（在循环外部调用一次即可）
+    triggerRef(entityNameCache)
+    
+    // 对于未找到的实体ID，也需要从正在加载集合中移除（避免永久标记为加载中）
+    const foundIds = new Set(entities.map((e: any) => String(e.id)))
+    uncachedIds.forEach(id => {
+      const cacheKey = `${targetBusinessType}_${id}`
+      if (!foundIds.has(String(id))) {
+        // 如果实体不在返回列表中，从正在加载集合中移除，但不设置缓存
+        loadingEntityIds.delete(cacheKey)
+      }
+    })
+  } catch (error) {
+    console.error('加载关联实体名字失败:', error)
+    // 发生错误时，也要从正在加载集合中移除
+    uncachedIds.forEach(id => {
+      const cacheKey = `${targetBusinessType}_${id}`
+      loadingEntityIds.delete(cacheKey)
+    })
+  }
+}
+
 // 格式化字段值
-const formatFieldValue = (field: any, value: any) => {
+const formatFieldValue = (fieldOrModelField: any, value: any) => {
   if (value === null || value === undefined) return '-'
   
+  // 处理field对象（可能是field对象或modelField对象）
+  const field = fieldOrModelField?.field || fieldOrModelField
+  const modelField = fieldOrModelField?.field ? fieldOrModelField : null
+  
+  // 如果是关联字段（ENTITY_REF），显示实体名字
+  if (field?.type === 'ENTITY_REF' && modelField?.targetBusinessType && value) {
+    const targetBusinessType = modelField.targetBusinessType
+    const cacheKey = `${targetBusinessType}_${value}`
+    const entityName = entityNameCache.value[cacheKey]
+    // 如果缓存中有名字，返回名字；否则返回ID（应该在数据加载时批量加载）
+    return entityName || String(value)
+  }
+  
   // 布尔类型
-  if (field.type === 'BOOLEAN') {
+  if (field?.type === 'BOOLEAN') {
     return value ? '是' : '否'
   }
   
   // 枚举类型
-  if (field.type === 'ENUM') {
+  if (field?.type === 'ENUM') {
     const enumOptions = getEnumOptions(field)
     const option = enumOptions.find((opt: any) => opt.value === value)
     return option ? option.label : value
@@ -267,6 +393,58 @@ const formatFieldValue = (field: any, value: any) => {
   }
   
   return String(value)
+}
+
+// 批量加载字段中的关联实体名字
+const loadEntityNamesForFields = async (fields: ModelField[], customFields: any) => {
+  if (!fields || !customFields) return
+  
+  try {
+    const customFieldsObj = typeof customFields === 'string' 
+      ? JSON.parse(customFields) 
+      : customFields
+    
+    // 收集所有关联字段的值
+    const entityRefValueMap = new Map<string, {
+      entityIds: Set<string | number>
+      targetBusinessType: string
+      targetModelCode?: string
+      displayFieldCode?: string
+    }>()
+    
+    fields.forEach((modelField) => {
+      if (modelField.field?.type === 'ENTITY_REF' && modelField.targetBusinessType) {
+        const value = customFieldsObj[modelField.field.id]
+        if (value !== null && value !== undefined) {
+          const key = `${modelField.targetBusinessType}_${modelField.targetModelCode || ''}_${modelField.displayFieldCode || modelField.targetNameFieldCode || ''}`
+          if (!entityRefValueMap.has(key)) {
+            entityRefValueMap.set(key, {
+              entityIds: new Set(),
+              targetBusinessType: modelField.targetBusinessType,
+              targetModelCode: modelField.targetModelCode,
+              displayFieldCode: modelField.displayFieldCode || modelField.targetNameFieldCode
+            })
+          }
+          entityRefValueMap.get(key)!.entityIds.add(value)
+        }
+      }
+    })
+    
+    // 批量加载实体名字
+    const loadPromises = Array.from(entityRefValueMap.entries()).map(([_, config]) => {
+      const entityIds = Array.from(config.entityIds)
+      return loadEntityNames(
+        entityIds,
+        config.targetBusinessType,
+        config.targetModelCode,
+        config.displayFieldCode
+      )
+    })
+    
+    await Promise.all(loadPromises)
+  } catch (error) {
+    console.error('批量加载关联实体名字失败:', error)
+  }
 }
 
 // 加载关联实体的详细信息
@@ -317,36 +495,107 @@ const currentBusinessTypeCode = ref<string>('')
 
 // 加载指定业务类型的关联实体
 const loadEntitiesForBusinessType = async (businessType: any) => {
+  console.log('loadEntitiesForBusinessType', businessType)
+  console.log('是不是源',businessType.isSource)
   if (!currentEntityId.value || businessType.loading || businessType.entities !== undefined) {
     return
   }
   
   businessType.loading = true
   try {
-    // 获取该业务类型的关联实体
-    const relatedResult = await BusinessEntityApi.getRelatedEntities(currentEntityId.value, {
-      businessTypeCode: currentBusinessTypeCode.value
+    // 根据isSource决定使用哪个API
+    let relatedResult
+    if(businessType.isSource){
+      // 如果当前业务是源业务，使用 list-by-source API 获取实体关联关系
+      relatedResult = await BusinessEntityApi.getEntityRelationsBySource(
+        currentEntityId.value,
+        currentBusinessTypeCode.value
+      )
+    }else{
+      // 如果当前业务不是源业务，使用 list-by-target API 获取业务类型关联关系
+      const businessTypeRelations = await BusinessTypeRelationApi.getRelationsByTargetCode(
+        currentBusinessTypeCode.value
+      )
+      
+      // 如果没有业务类型关联关系，直接返回
+      if (!businessTypeRelations || businessTypeRelations.length === 0) {
+        businessType.entities = null
+        return
+      }
+      
+      // 过滤出与当前业务类型相关的业务类型关联关系
+      const relevantBusinessTypeRelation = businessTypeRelations.find(
+        (relation: any) => relation.sourceBusinessTypeCode === businessType.sourceBusinessTypeCode
+      )
+      
+      if (!relevantBusinessTypeRelation) {
+        businessType.entities = null
+        return
+      }
+      
+      // 使用 getEntityRelationsByTarget 获取实体关联关系
+      relatedResult = await BusinessEntityApi.getEntityRelationsByTarget(
+        currentEntityId.value,
+        currentBusinessTypeCode.value
+      )
+    }
+    console.log('该业务类型的关联实体relatedResult', relatedResult)
+    
+    // 处理返回数据，兼容不同的返回格式
+    let relations = (Array.isArray(relatedResult) && relatedResult) || relatedResult
+    
+    if (!Array.isArray(relations) || relations.length === 0) {
+      businessType.entities = null
+      return
+    }
+    console.log('relations', relations)
+    
+    // 根据isSource决定使用哪个业务类型编码和实体ID
+    const targetBusinessTypeCode = businessType.isSource 
+      ? businessType.targetBusinessTypeCode 
+      : businessType.sourceBusinessTypeCode
+    
+      console.log('targetBusinessTypeCode', targetBusinessTypeCode)
+    // 过滤出与目标业务类型相关的关联关系
+    const filteredRelations = relations.filter((relation: any) => {
+      if (businessType.isSource) {
+        // 如果当前业务是源业务，只保留目标业务类型匹配的关联关系
+        return relation.targetBusinessTypeCode === targetBusinessTypeCode
+      } else {
+        // 如果当前业务不是源业务，只保留源业务类型匹配的关联关系
+        return relation.sourceBusinessTypeCode === targetBusinessTypeCode
+      }
     })
+    console.log('filteredRelations', filteredRelations)
     
-    let entities = (Array.isArray(relatedResult) && relatedResult) ||
-      relatedResult?.list ||
-      relatedResult?.records ||
-      relatedResult?.data ||
-      []
-    
-    // 过滤出当前目标业务类型的实体
-    entities = entities.filter((entity: any) => 
-      entity.businessTypeCode === businessType.targetBusinessTypeCode
-    )
-    
-    // 加载每个实体的详细信息
-    const detailPromises = entities.map((entity: any) => loadRelatedEntityDetail(entity))
+    if (filteredRelations.length === 0) {
+      businessType.entities = null
+      return
+    }
+    console.log('filteredRelations', filteredRelations)
+    // 从关联关系中提取实体ID并加载详细信息
+    const detailPromises = filteredRelations.map((relation: any) => {
+      // 根据isSource决定使用哪个实体ID
+      const entityId = businessType.isSource ? relation.targetEntityId : relation.sourceEntityId
+      return loadRelatedEntityDetail({ businessTypeCode: targetBusinessTypeCode, id: entityId })
+    })
     const entityDetails = await Promise.all(detailPromises)
+    console.log('获得的实体entityDetails', entityDetails)
+    // 批量加载关联实体的名字（针对关联实体中的关联字段）
+    for (const entityDetail of entityDetails) {
+      if (entityDetail.modelFields && entityDetail.customFields) {
+        await loadEntityNamesForFields(entityDetail.modelFields, entityDetail.customFields)
+      }
+    }
     
     // 更新业务类型的实体列表
     businessType.entities = entityDetails.length > 0 ? entityDetails : null
+    console.log('更新后的业务类型的实体列表businessType.entities', businessType.entities)
   } catch (error) {
-    console.error(`加载业务类型 ${businessType.targetBusinessTypeCode} 的关联实体失败`, error)
+    const businessTypeCode = businessType.isSource 
+      ? businessType.targetBusinessTypeCode 
+      : businessType.sourceBusinessTypeCode
+    console.error(`加载业务类型 ${businessTypeCode} 的关联实体失败`, error)
     businessType.entities = null
   } finally {
     businessType.loading = false
@@ -356,9 +605,9 @@ const loadEntitiesForBusinessType = async (businessType: any) => {
 // Tab切换处理
 const handleTabChange = (tabName: string) => {
   const businessType = relatedBusinessTypes.value.find(
-    (bt: any) => bt.targetBusinessTypeCode === tabName
+    (bt: any) => bt.businessTypeCode === tabName || bt.businessTypeName === tabName
   )
-  if (businessType && !businessType.entities) {
+  if (businessType && businessType.entities === undefined) {
     loadEntitiesForBusinessType(businessType)
   }
 }
@@ -372,21 +621,32 @@ const loadRelatedEntities = async (entityId: number, businessTypeCode: string) =
   
   try {
     // 1. 获取当前业务类型关联的其他业务类型
-    const relations = await BusinessTypeRelationApi.getRelationsBySourceCode(businessTypeCode)
+    // const relations = await BusinessTypeRelationApi.getRelationsBySourceCode(businessTypeCode)
+    // if (!relations || relations.length === 0) {
+    //   return
+    // }
+    const relations = await BusinessTypeRelationApi.getAllRelations()
     if (!relations || relations.length === 0) {
       return
     }
     
+    console.log('relations', relations)
     // 2. 初始化业务类型列表，添加loading和entities属性
-    relatedBusinessTypes.value = relations.map((relation: any) => ({
-      ...relation,
-      loading: false,
-      entities: undefined // undefined表示还未加载，null表示已加载但无数据
-    }))
+    relatedBusinessTypes.value = relations.map((relation: any) => {
+      const isSource = relation.sourceBusinessTypeCode === businessTypeCode
+      return {
+        ...relation,
+        loading: false,
+        entities: undefined, // undefined表示还未加载，null表示已加载但无数据
+        isSource: isSource,
+        businessTypeCode: isSource ? relation.targetBusinessTypeCode : relation.sourceBusinessTypeCode,
+        businessTypeName: isSource ? relation.targetBusinessTypeName : relation.sourceBusinessTypeName
+      }
+    })
     
     // 3. 设置默认激活的tab
     if (relatedBusinessTypes.value.length > 0) {
-      activeRelatedTab.value = relatedBusinessTypes.value[0].targetBusinessTypeCode
+      activeRelatedTab.value = relatedBusinessTypes.value[0].businessTypeName
       // 加载第一个tab的关联实体
       loadEntitiesForBusinessType(relatedBusinessTypes.value[0])
     }
@@ -406,16 +666,29 @@ const getRelatedEntityFieldValue = (entity: any, fieldId: number) => {
 }
 
 // 格式化关联实体字段值
-const formatRelatedEntityFieldValue = (field: any, value: any) => {
+const formatRelatedEntityFieldValue = (fieldOrModelField: any, value: any) => {
   if (value === null || value === undefined) return '-'
   
+  // 处理field对象（可能是field对象或modelField对象）
+  const field = fieldOrModelField?.field || fieldOrModelField
+  const modelField = fieldOrModelField?.field ? fieldOrModelField : null
+  
+  // 如果是关联字段（ENTITY_REF），显示实体名字
+  if (field?.type === 'ENTITY_REF' && modelField?.targetBusinessType && value) {
+    const targetBusinessType = modelField.targetBusinessType
+    const cacheKey = `${targetBusinessType}_${value}`
+    const entityName = entityNameCache.value[cacheKey]
+    // 如果缓存中有名字，返回名字；否则返回ID（应该在数据加载时批量加载）
+    return entityName || String(value)
+  }
+  
   // 布尔类型
-  if (field.type === 'BOOLEAN') {
+  if (field?.type === 'BOOLEAN') {
     return value ? '是' : '否'
   }
   
   // 枚举类型
-  if (field.type === 'ENUM') {
+  if (field?.type === 'ENUM') {
     const enumOptions = getEnumOptions(field)
     const option = enumOptions.find((opt: any) => opt.value === value)
     return option ? option.label : value
@@ -466,11 +739,64 @@ const open = async (entity: any) => {
     
     // 加载模型信息
     let modelName = ''
+    categoryToModelPath.value = ''
+    categoryToModelPaths.value = []
     if (data.modelId) {
       try {
         const modelRes = await BusinessModelApi.getBusinessModel(data.modelId)
         const model = (Array.isArray(modelRes) && modelRes) || modelRes?.data || modelRes || {}
         modelName = model.name || ''
+        
+        // 获取模型的分类ID列表
+        const categoryIds = model.categoryIds || (model.categoryId ? [model.categoryId] : [])
+        
+        // 如果模型绑定了分类，获取所有分类到模型的路径
+        if (categoryIds.length > 0 && modelName && data.businessTypeCode) {
+          try {
+            const pathPromises = categoryIds.map(async (categoryId: number | string) => {
+              try {
+                const pathRes = await CategoryApi.getCategoryPath(Number(categoryId), data.businessTypeCode)
+                // 处理API返回格式：返回的是分类路径节点数组，最后一个节点的treePath就是完整路径
+                let categoryPath = ''
+                if (Array.isArray(pathRes) && pathRes.length > 0) {
+                  // 取最后一个节点的treePath属性
+                  const lastNode = pathRes[pathRes.length - 1]
+                  categoryPath = lastNode?.treePath || ''
+                  // 将路径分隔符从 "/" 替换为 " > "，以匹配classIndex.vue的显示格式
+                  // if (categoryPath) {
+                  //   categoryPath = categoryPath.replace(/\//g, ' > ')
+                  // }
+                } else if (typeof pathRes === 'string') {
+                  categoryPath = pathRes
+                } else if (pathRes && typeof pathRes === 'object') {
+                  // 兼容其他可能的返回格式
+                  categoryPath = pathRes.data?.treePath || pathRes.treePath || pathRes.path || pathRes.data || ''
+                  if (typeof categoryPath === 'string' && categoryPath.includes('/')) {
+                    categoryPath = categoryPath.replace(/\//g, ' > ')
+                  }
+                }
+                
+                if (categoryPath && typeof categoryPath === 'string' && categoryPath.trim()) {
+                  return `${categoryPath} > ${modelName}`
+                }
+                return modelName
+              } catch (error) {
+                console.error(`获取分类路径失败 (categoryId: ${categoryId}):`, error)
+                return modelName
+              }
+            })
+            const paths = await Promise.all(pathPromises)
+            categoryToModelPaths.value = paths.filter(path => path)
+            categoryToModelPath.value = categoryToModelPaths.value[0] || ''
+          } catch (error) {
+            console.error('获取分类路径失败:', error)
+            categoryToModelPaths.value = modelName ? [modelName] : []
+            categoryToModelPath.value = modelName
+          }
+        } else {
+          categoryToModelPaths.value = modelName ? [modelName] : []
+          categoryToModelPath.value = modelName
+        }
         
         // 加载字段配置
         const fieldsRes = await BusinessModelApi.getModelFields(data.modelId)
@@ -480,6 +806,9 @@ const open = async (entity: any) => {
           fieldsRes?.data ||
           []
         modelFields.value = fields
+        
+        // 批量加载关联实体的名字
+        await loadEntityNamesForFields(fields, data.customFields)
       } catch (error) {
         console.error('加载模型信息失败', error)
       }
@@ -537,6 +866,7 @@ defineExpose({ open })
   margin-bottom: 20px;
   padding-bottom: 16px;
   border-bottom: 1px solid #ebeef5;
+  display: flex;
 }
 
 .category-label {
@@ -548,6 +878,7 @@ defineExpose({ open })
 .category-value {
   font-size: 14px;
   color: #303133;
+  display: flex;
 }
 
 /* 字段区域 */
@@ -628,6 +959,10 @@ defineExpose({ open })
   align-items: flex-start;
   line-height: 1.5;
   font-size: 14px;
+}
+
+.related-entity-field-item {
+  margin-bottom: 12px;
 }
 
 .row-label {

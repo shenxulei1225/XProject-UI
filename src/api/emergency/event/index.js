@@ -8,6 +8,10 @@ export const createEvent = (data) => {
 export const appendEventReportById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/reports`, data })
 }
+// 追加外部事件上报
+export const appendExternalEventReportById = (id, data) => {
+  return request.post({ url: `/emergency/events/${id}/external-reports`, data })
+}
 // 确认事件
 export const confirmEventById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/confirm`, data })
@@ -20,8 +24,8 @@ export const assessEventById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/assess`, data })
 }
 // 事件分页列表
-export const getEventPage = (data) => {
-  return request.get({ url: '/emergency/events/page', data })
+export const getEventPage = (params) => {
+  return request.get({ url: '/emergency/events/page', params })
 }
 // 事件详情
 export const getEventById = (params) => {
@@ -34,6 +38,10 @@ export const getEventTimeline = (id, params) => {
 // 关闭事件
 export const closeEventById = (id, data) => {
   return request.post({ url: `/emergency/events/${id}/close`, data })
+}
+// 更新事件状态
+export const updateEventStatus = (id, data) => {
+  return request.post({ url: `/emergency/events/${id}/status`, data })
 }
 // 获取事件状态变更历史
 export const getEventStatusHistory = (id, params) => {
