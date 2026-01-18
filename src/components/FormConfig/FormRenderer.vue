@@ -1,5 +1,6 @@
 <template>
-    <el-dialog v-model="dialogVisible" :title="formConfig.title" :width="formConfig.width || '600px'"
+    <el-dialog
+v-model="dialogVisible" :title="formConfig.title" :width="formConfig.width || '600px'"
         @close="handleClose">
         <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px">
             <el-row :gutter="20">
@@ -7,13 +8,16 @@
                     <el-col :span="field.span">
                         <el-form-item :label="field.label" :prop="field.fieldName" :rules="getFieldRules(field)">
                             <!-- 输入框 -->
-                            <el-input v-if="field.type === 'input'" v-model="formData[field.fieldName]"
+                            <el-input
+v-if="field.type === 'input'" v-model="formData[field.fieldName]"
                                 :placeholder="field.placeholder || `请输入${field.label}`" />
 
                             <!-- 下拉选择 -->
-                            <el-select v-else-if="field.type === 'select'" v-model="formData[field.fieldName]"
+                            <el-select
+v-else-if="field.type === 'select'" v-model="formData[field.fieldName]"
                                 :placeholder="field.placeholder || `请选择${field.label}`" style="width: 100%">
-                                <el-option v-for="option in field.options" :key="option.value" :label="option.label"
+                                <el-option
+v-for="option in field.options" :key="option.value" :label="option.label"
                                     :value="option.value" />
                             </el-select>
 
@@ -25,7 +29,8 @@
                             </el-radio-group>
 
                             <!-- 多选框 -->
-                            <el-checkbox-group v-else-if="field.type === 'checkbox'"
+                            <el-checkbox-group
+v-else-if="field.type === 'checkbox'"
                                 v-model="formData[field.fieldName]">
                                 <el-checkbox v-for="option in field.options" :key="option.value" :label="option.value">
                                     {{ option.label }}
@@ -33,11 +38,13 @@
                             </el-checkbox-group>
 
                             <!-- 文本域 -->
-                            <el-input v-else-if="field.type === 'textarea'" v-model="formData[field.fieldName]"
+                            <el-input
+v-else-if="field.type === 'textarea'" v-model="formData[field.fieldName]"
                                 type="textarea" :rows="3" :placeholder="field.placeholder || `请输入${field.label}`" />
 
                             <!-- 日期选择器 -->
-                            <el-date-picker v-else-if="field.type === 'datepicker'" v-model="formData[field.fieldName]"
+                            <el-date-picker
+v-else-if="field.type === 'datepicker'" v-model="formData[field.fieldName]"
                                 type="date" :placeholder="field.placeholder || `请选择${field.label}`"
                                 style="width: 100%" />
                         </el-form-item>

@@ -13,14 +13,16 @@
             <template v-if="item.type == 'select'">
               <div class="form-label">{{ item.label }}:</div>
               <el-select v-model="formData[item.prop]" :placeholder="item.placeholder" class="form-select">
-                <el-option v-for="option in item.options" :key="option.value" :label="option.label"
+                <el-option
+v-for="option in item.options" :key="option.value" :label="option.label"
                   :value="option.value" />
               </el-select>
             </template>
             <!-- 时间选择 -->
             <template v-if="item.type == 'dateTime'">
               <div class="form-label">{{ item.label }}:</div>
-              <el-date-picker v-model="formData[item.prop]" type="datetime" placeholder="选择日期时间"
+              <el-date-picker
+v-model="formData[item.prop]" type="datetime" placeholder="选择日期时间"
                 class="form-select" />
             </template>
             <!-- 单选 -->

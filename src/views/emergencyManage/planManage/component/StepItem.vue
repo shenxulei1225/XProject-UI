@@ -1,6 +1,7 @@
 <template>
     <!-- 步骤项组件模板 -->
-    <draggable v-if="isEditMode && processedData && processedData.length > 0" v-model="localData" :animation="200"
+    <draggable
+v-if="isEditMode && processedData && processedData.length > 0" v-model="localData" :animation="200"
         :disabled="!isEditMode" :force-fallback="false" handle=".node-content-wrapper" item-key="id"
         ghost-class="draggable-ghost" chosen-class="draggable-chosen" drag-class="draggable-drag" @end="handleDragEnd"
         class="step-list-draggable">
@@ -9,7 +10,8 @@
                 <!-- 这个是大盒子，包括了循环的节点 -->
 
                 <!-- 大步骤连接线 -->
-                <div class="specialLine"
+                <div
+class="specialLine"
                     v-if="(item?.children?.length && localData && localData[index + 1]) || (item.level == 2 && index == (localData?.length || 0) - 1 && isEditMode)">
                 </div>
                 
@@ -34,7 +36,8 @@
                     <div class="hasHorizontalLine" v-if="item.level != 2 && !localData?.[index - 1]">
                     </div>
                     <!-- 垂直连接线，当下一个节点存在时显示 -->
-                    <div class="hasVerticalLine"
+                    <div
+class="hasVerticalLine"
                         :class="{ 'is-last': item.children?.length > 0 && !localData?.[index + 1] }"
                         v-if="(item.children?.length > 0 && !localData?.[index + 1]) || (!item.children?.length && localData?.[index + 1])">
                     </div>
@@ -54,11 +57,13 @@
 
                     <transition name="slide-fade">
                         <div class="commandBox" v-if="isExpand && isNodeExpanded(item.id)&& item.commands && item.commands.length > 0">
-                            <div class="step-field-text"
+                            <div
+class="step-field-text"
                                 v-if="isExpand && item.commands && item.commands.length > 0">指令：</div>
         
                                 <!-- 标签显示 -->
-                                <el-tag type="primary" color="#e6f1fc" v-for="(command, index) in item.commands" :key="command?.id || index"
+                                <el-tag
+type="primary" color="#e6f1fc" v-for="(command, index) in item.commands" :key="command?.id || index"
                                     class="node-command-tag" size="small">
                                     {{ (command && typeof command === 'object' && command.name) ? command.name : '加载中...' }}
                                 </el-tag>
@@ -119,10 +124,11 @@
                 <!-- 递归渲染子节点 -->
                 <transition name="slide-down">
                     <div v-if="item.children?.length && isNodeExpanded(item.id)" class="children-container">
-                        <StepItem :isExpand="isExpand" :data="item.children" :marginLeft="marginLeft"
+                        <StepItem
+:isExpand="isExpand" :data="item.children" :marginLeft="marginLeft"
                             :isEditMode="isEditMode" :planId="planId" :planLevel="planLevel"
                             :planCategoryId="planCategoryId" :rootTreeData="rootTreeData" :isFirstLevel="false"
-                            @edit-step="onEditStep" @fillIn="fillIn" @delete-step="onDeleteStep" @add-step="onAddStep"
+                            @edit-step="onEditStep" @fill-in="fillIn" @delete-step="onDeleteStep" @add-step="onAddStep"
                             @form-select="onFormSelect" @add-root-step="onAddRootStep" />
                     </div>
                 </transition>
@@ -130,7 +136,8 @@
         </template>
     </draggable>
     <!-- 第一层节点后的新增节点 -->
-    <div v-if="isEditMode && isFirstLevel && (isExpand || data.some(item => item?.level == 2))"
+    <div
+v-if="isEditMode && isFirstLevel && (isExpand || data.some(item => item?.level == 2))"
         class="step-item add-node-item" :style="{ marginLeft: `${marginLeft}px` }">
         <div class="node-content-wrapper" @click="handleAddRootNode">
             <div class="node-title" style="margin-bottom: 0;">

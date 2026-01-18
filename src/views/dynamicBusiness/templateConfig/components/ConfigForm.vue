@@ -1,0 +1,661 @@
+<template>
+  <div class="config-form">
+    <!-- 基础信息 -->
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-width="120px"
+      label-position="left"
+    >
+      <el-divider content-position="left">
+        <span class="section-title">基础信息</span>
+      </el-divider>
+
+      <el-form-item label="页面名称" prop="pageName">
+        <el-input
+          v-model="formData.pageName"
+          placeholder="请输入页面名称（1-50个字符）"
+          maxlength="50"
+          show-word-limit
+          clearable
+        />
+        <div class="form-item-tip">
+          页面的显示名称，将显示在菜单和页面标题中
+        </div>
+      </el-form-item>
+
+      <el-form-item label="数据业务类型" prop="businessType">
+        <el-select
+          v-model="formData.businessType"
+          placeholder="请选择业务类型"
+          clearable
+          filterable
+          style="width: 100%"
+        >
+          <el-option
+            v-for="type in businessTypes"
+            :key="type.value"
+            :label="type.label"
+            :value="type.value"
+          />
+        </el-select>
+        <div class="form-item-tip">
+          右侧表格显示的数据类型（设备、区域、人员等）
+        </div>
+      </el-form-item>
+
+      <!-- Tab配置 -->
+      <el-divider content-position="left">
+        <span class="section-title">Tab配置</span>
+      </el-divider>
+
+      <el-form-item label="Tab列表" prop="tabs">
+        <div ref="tabListRef" class="tab-list">
+          <div
+            v-for="(tab, index) in formData.tabs"
+            :key="tab.id"
+            class="tab-item"
+            :data-id="tab.id"
+          >
+            <div class="tab-item-content">
+              <div class="tab-item-header">
+                <div class="tab-item-left">
+                  <el-icon class="drag-handle">
+                    <Rank />
+                  </el-icon>
+                  <span class="tab-item-title">Tab {{ index + 1 }}: {{ tab.name }}</span>
+                </div>
+                <div class="tab-item-actions">
+                  <el-button
+                    type="primary"
+                    link
+                    size="small"
+                    @click="handleEditTab(index)"
+                  >
+                    编辑
+                  </el-button>
+                  <el-button
+                    type="danger"
+                    link
+                    size="small"
+                    @click="handleDeleteTab(index)"
+                  >
+                    删除
+                  </el-button>
+                </div>
+              </div>
+              <div class="tab-item-info">
+                <el-tag size="small" type="info">
+                  模式: {{ tab.pattern }}
+                </el-tag>
+                <el-tag v-if="tab.leftTreeBusinessType" size="small" type="success">
+                  业务类型: {{ tab.leftTreeBusinessType }}
+                </el-tag>
+                <el-tag size="small" type="primary">
+                  显示顺序: {{ tab.displayOrder + 1 }}
+                </el-tag>
+                <el-tag v-if="index === 0" size="small" type="warning">
+                  默认Tab
+                </el-tag>
+              </div>
+            </div>
+          </div>
+
+          <el-button
+            type="primary"
+            :icon="Plus"
+            style="width: 100%"
+            @click="handleAddTab"
+          >
+            添加Tab
+          </el-button>
+        </div>
+      </el-form-item>
+
+      <!-- 字段配置 -->
+      <el-divider content-position="left">
+        <span class="section-title">字段配置</span>
+      </el-divider>
+
+      <el-form-item label="显示字段" prop="fields">
+        <div class="field-list">
+          <el-checkbox-group v-model="formData.fields">
+            <el-checkbox
+              v-for="field in availableFields"
+              :key="field.value"
+              :label="field.value"
+              :value="field.value"
+            >
+              {{ field.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </div>
+      </el-form-item>
+    </el-form>
+
+    <!-- Tab编辑对话框 -->
+    <el-dialog
+      v-model="tabDialogVisible"
+      :title="editingTabIndex === -1 ? '添加Tab' : '编辑Tab'"
+      width="600px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="tabFormRef"
+        :model="editingTab"
+        :rules="tabRules"
+        label-width="120px"
+      >
+        <el-form-item label="Tab名称" prop="name">
+          <el-input
+            v-model="editingTab.name"
+            placeholder="请输入Tab名称（1-20个字符）"
+            maxlength="20"
+            show-word-limit
+          />
+        </el-form-item>
+
+        <el-form-item label="架构模式" prop="pattern">
+          <el-select
+            v-model="editingTab.pattern"
+            placeholder="请选择架构模式"
+            style="width: 100%"
+          >
+            <el-option label="模式A - 纯分类树" value="A" />
+            <el-option label="模式B - 分类+模型混合树" value="B" />
+            <el-option label="模式C - 分类即实体" value="C" />
+            <el-option label="模式D - 自定义模式" value="D" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="左侧树业务类型" prop="leftTreeBusinessType">
+          <el-select
+            v-model="editingTab.leftTreeBusinessType"
+            placeholder="请选择业务类型（可选）"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="type in businessTypes"
+              :key="type.value"
+              :label="type.label"
+              :value="type.value"
+            />
+          </el-select>
+          <div class="form-item-tip">
+            左侧树显示的分类类型。如果不选择，将使用页面的数据业务类型
+          </div>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="tabDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSaveTab">确定</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { Plus, Rank } from '@element-plus/icons-vue'
+import type { FormInstance, FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import Sortable from 'sortablejs'
+import type { TabConfig } from '@/api/system/pageTemplate'
+
+/**
+ * 配置表单数据
+ */
+export interface ConfigFormData {
+  /** 页面名称 */
+  pageName: string
+  /** 业务类型 */
+  businessType: string
+  /** Tab配置列表 */
+  tabs: TabConfig[]
+  /** 字段列表 */
+  fields: string[]
+}
+
+/**
+ * 组件属性
+ */
+interface Props {
+  /** 表单数据 */
+  modelValue: ConfigFormData
+  /** 验证错误 */
+  errors?: Record<string, string>
+}
+
+/**
+ * 组件事件
+ */
+interface Emits {
+  /** 更新表单数据 */
+  (e: 'update:modelValue', value: ConfigFormData): void
+}
+
+const props = defineProps<Props>()
+const emit = defineEmits<Emits>()
+
+// 表单引用
+const formRef = ref<FormInstance>()
+const tabFormRef = ref<FormInstance>()
+
+// Tab列表DOM引用
+const tabListRef = ref<HTMLElement>()
+
+// Sortable实例
+let sortableInstance: Sortable | null = null
+
+// 表单数据
+const formData = reactive<ConfigFormData>({
+  pageName: '',
+  businessType: '',
+  tabs: [],
+  fields: []
+})
+
+// 业务类型选项
+const businessTypes = [
+  { label: '设备', value: 'equipment' },
+  { label: '区域', value: 'region' },
+  { label: '人员', value: 'personnel' }
+]
+
+// 可用字段选项
+const availableFields = [
+  { label: '名称', value: 'name' },
+  { label: '编号', value: 'code' },
+  { label: '型号', value: 'model' },
+  { label: '状态', value: 'status' },
+  { label: '位置', value: 'location' },
+  { label: '描述', value: 'description' },
+  { label: '创建时间', value: 'createTime' },
+  { label: '更新时间', value: 'updateTime' }
+]
+
+// 表单验证规则
+const rules: FormRules = {
+  pageName: [
+    { required: true, message: '请输入页面名称', trigger: 'blur' },
+    { min: 1, max: 50, message: '页面名称长度为1-50个字符', trigger: 'blur' }
+  ],
+  businessType: [
+    { required: true, message: '请选择业务类型', trigger: 'change' }
+  ],
+  tabs: [
+    {
+      validator: (rule, value, callback) => {
+        if (!value || value.length === 0) {
+          callback(new Error('至少配置1个Tab'))
+        } else {
+          // 检查Tab名称唯一性
+          const names = value.map((tab: TabConfig) => tab.name)
+          const duplicates = names.filter((name: string, index: number) => names.indexOf(name) !== index)
+          if (duplicates.length > 0) {
+            callback(new Error(`Tab名称重复: ${duplicates.join(', ')}`))
+          } else {
+            callback()
+          }
+        }
+      },
+      trigger: 'change'
+    }
+  ],
+  fields: [
+    {
+      validator: (rule, value, callback) => {
+        if (!value || value.length === 0) {
+          callback(new Error('至少选择1个显示字段'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'change'
+    }
+  ]
+}
+
+// Tab对话框显示状态
+const tabDialogVisible = ref(false)
+
+// 正在编辑的Tab索引（-1表示新增）
+const editingTabIndex = ref(-1)
+
+// 正在编辑的Tab数据
+const editingTab = reactive<TabConfig>({
+  id: '',
+  name: '',
+  pattern: 'A',
+  leftTreeBusinessType: '',
+  displayOrder: 0
+})
+
+// Tab表单验证规则
+const tabRules: FormRules = {
+  name: [
+    { required: true, message: '请输入Tab名称', trigger: 'blur' },
+    { min: 1, max: 20, message: 'Tab名称长度为1-20个字符', trigger: 'blur' }
+  ],
+  pattern: [
+    { required: true, message: '请选择架构模式', trigger: 'change' }
+  ]
+}
+
+// 监听 modelValue 变化
+watch(
+  () => props.modelValue,
+  (val) => {
+    Object.assign(formData, val)
+  },
+  { immediate: true, deep: true }
+)
+
+// 监听 formData 变化
+watch(
+  formData,
+  (val) => {
+    emit('update:modelValue', { ...val })
+  },
+  { deep: true }
+)
+
+// 监听 tabs 变化，重新初始化拖拽
+watch(
+  () => formData.tabs.length,
+  () => {
+    if (formData.tabs.length > 0) {
+      initSortable()
+    }
+  }
+)
+
+// 组件挂载后初始化拖拽
+onMounted(() => {
+  if (formData.tabs.length > 0) {
+    initSortable()
+  }
+})
+
+// 组件卸载时销毁Sortable实例
+onUnmounted(() => {
+  if (sortableInstance) {
+    sortableInstance.destroy()
+    sortableInstance = null
+  }
+})
+
+/**
+ * 处理添加Tab
+ */
+const handleAddTab = () => {
+  editingTabIndex.value = -1
+  Object.assign(editingTab, {
+    id: `tab-${Date.now()}`,
+    name: '',
+    pattern: 'A',
+    leftTreeBusinessType: '',
+    displayOrder: formData.tabs.length
+  })
+  tabDialogVisible.value = true
+}
+
+/**
+ * 处理编辑Tab
+ */
+const handleEditTab = (index: number) => {
+  // 边界检查
+  if (!formData.tabs || formData.tabs.length === 0) {
+    ElMessage.warning('没有可编辑的Tab')
+    return
+  }
+
+  if (index < 0 || index >= formData.tabs.length) {
+    ElMessage.error('Tab索引无效')
+    return
+  }
+
+  editingTabIndex.value = index
+  Object.assign(editingTab, formData.tabs[index])
+  tabDialogVisible.value = true
+}
+
+/**
+ * 处理删除Tab
+ */
+const handleDeleteTab = (index: number) => {
+  // 边界检查
+  if (!formData.tabs || formData.tabs.length === 0) {
+    ElMessage.warning('没有可删除的Tab')
+    return
+  }
+
+  if (index < 0 || index >= formData.tabs.length) {
+    ElMessage.error('Tab索引无效')
+    return
+  }
+
+  // 检查是否是最后一个Tab
+  if (formData.tabs.length === 1) {
+    ElMessage.warning('至少需要保留一个Tab')
+    return
+  }
+
+  // 删除Tab
+  formData.tabs.splice(index, 1)
+  
+  // 更新显示顺序
+  updateDisplayOrder()
+
+  ElMessage.success('Tab删除成功')
+}
+
+/**
+ * 更新Tab的显示顺序
+ */
+const updateDisplayOrder = () => {
+  formData.tabs.forEach((tab, i) => {
+    tab.displayOrder = i
+  })
+}
+
+/**
+ * 初始化拖拽排序
+ */
+const initSortable = async () => {
+  await nextTick()
+  
+  if (!tabListRef.value) return
+
+  // 如果已存在实例，先销毁
+  if (sortableInstance) {
+    sortableInstance.destroy()
+    sortableInstance = null
+  }
+
+  sortableInstance = Sortable.create(tabListRef.value, {
+    animation: 150,
+    handle: '.drag-handle',
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    dragClass: 'sortable-drag',
+    onEnd: (evt) => {
+      const { oldIndex, newIndex } = evt
+      
+      if (oldIndex === undefined || newIndex === undefined) return
+      if (oldIndex === newIndex) return
+
+      // 移动Tab
+      const movedTab = formData.tabs.splice(oldIndex, 1)[0]
+      formData.tabs.splice(newIndex, 0, movedTab)
+
+      // 更新显示顺序
+      updateDisplayOrder()
+
+      ElMessage.success('Tab顺序已更新')
+    }
+  })
+}
+
+/**
+ * 处理保存Tab
+ */
+const handleSaveTab = async () => {
+  if (!tabFormRef.value) return
+
+  try {
+    await tabFormRef.value.validate()
+
+    if (editingTabIndex.value === -1) {
+      // 新增Tab
+      formData.tabs.push({ ...editingTab })
+    } else {
+      // 编辑Tab
+      Object.assign(formData.tabs[editingTabIndex.value], editingTab)
+    }
+
+    tabDialogVisible.value = false
+    ElMessage.success(editingTabIndex.value === -1 ? 'Tab添加成功' : 'Tab编辑成功')
+  } catch (error) {
+    console.error('Tab表单验证失败:', error)
+  }
+}
+
+/**
+ * 验证表单
+ */
+const validate = async (): Promise<boolean> => {
+  if (!formRef.value) return false
+
+  try {
+    await formRef.value.validate()
+    return true
+  } catch (error) {
+    return false
+  }
+}
+
+/**
+ * 重置表单
+ */
+const resetFields = () => {
+  formRef.value?.resetFields()
+}
+
+// 暴露方法给父组件
+defineExpose({
+  validate,
+  resetFields
+})
+</script>
+
+<style scoped lang="scss">
+.config-form {
+  padding: 16px;
+  background: #fff;
+  border-radius: 4px;
+
+  .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #303133;
+  }
+
+  .tab-list {
+    width: 100%;
+
+    .tab-item {
+      margin-bottom: 12px;
+      padding: 12px;
+      background: #f5f7fa;
+      border-radius: 4px;
+      border: 1px solid #e4e7ed;
+
+      &:hover {
+        border-color: #409eff;
+      }
+
+      .tab-item-content {
+        .tab-item-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 8px;
+
+          .tab-item-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+
+            .drag-handle {
+              cursor: move;
+              color: #909399;
+              font-size: 16px;
+              
+              &:hover {
+                color: #409eff;
+              }
+            }
+
+            .tab-item-title {
+              font-size: 14px;
+              font-weight: 500;
+              color: #303133;
+            }
+          }
+
+          .tab-item-actions {
+            display: flex;
+            gap: 8px;
+          }
+        }
+
+        .tab-item-info {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+      }
+    }
+
+    // Sortable拖拽样式
+    .sortable-ghost {
+      opacity: 0.5;
+      background: #f0f0f0;
+    }
+
+    .sortable-chosen {
+      cursor: move;
+    }
+
+    .sortable-drag {
+      opacity: 0.8;
+    }
+  }
+
+  .field-list {
+    width: 100%;
+
+    :deep(.el-checkbox-group) {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    :deep(.el-checkbox) {
+      margin-right: 0;
+    }
+  }
+
+  .form-item-tip {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #909399;
+  }
+}
+</style>
+

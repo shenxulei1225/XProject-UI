@@ -12,7 +12,8 @@
                             </div>
                         </template>
 
-                        <el-form ref="fieldFormRef" :model="currentField" label-width="70px" :rules="fieldRules"
+                        <el-form
+ref="fieldFormRef" :model="currentField" label-width="70px" :rules="fieldRules"
                             size="small">
                             <div class="compact-form">
                                 <el-form-item label="字段名称" prop="label">
@@ -24,26 +25,34 @@
                                 </el-form-item>
 
                                 <el-form-item label="组件类型" prop="type">
-                                    <el-select v-model="currentField.type" placeholder="选择组件" size="small"
+                                    <el-select
+v-model="currentField.type" placeholder="选择组件" size="small"
                                         style="width: 100%" @change="handleTypeChange">
-                                        <el-option v-for="item in componentTypes" :key="item.value" :label="item.label"
+                                        <el-option
+v-for="item in componentTypes" :key="item.value" :label="item.label"
                                             :value="item.value" />
                                     </el-select>
                                 </el-form-item>
 
-                                <el-form-item v-if="['select', 'radio', 'checkbox'].includes(currentField.type)"
+                                <el-form-item
+v-if="['select', 'radio', 'checkbox'].includes(currentField.type)"
                                     label="选项配置" prop="options">
                                     <div class="options-config compact-options">
-                                        <div v-for="(option, index) in currentField.options" :key="index"
+                                        <div
+v-for="(option, index) in currentField.options" :key="index"
                                             class="option-item compact-option">
-                                            <el-input v-model="option.label" placeholder="标签" size="small"
+                                            <el-input
+v-model="option.label" placeholder="标签" size="small"
                                                 style="width: 40%; margin-right: 5%" />
-                                            <el-input v-model="option.value" placeholder="值" size="small"
+                                            <el-input
+v-model="option.value" placeholder="值" size="small"
                                                 style="width: 40%" />
-                                            <el-button type="danger" :icon="Close" circle size="small"
+                                            <el-button
+type="danger" :icon="Close" circle size="small"
                                                 @click="removeOption(index)" class="compact-btn" />
                                         </div>
-                                        <el-button type="primary" :icon="Plus" size="small" @click="addOption"
+                                        <el-button
+type="primary" :icon="Plus" size="small" @click="addOption"
                                             style="width: 100%; margin-top: 8px;">
                                             添加选项
                                         </el-button>
@@ -55,7 +64,8 @@
                                         <!-- <el-slider v-model="currentField.span" :min="1" :max="24" :step="1" size="small"
                                             style="flex: 1; margin-right: 10px;" />
                                         <span class="span-value">{{ currentField.span }}</span> -->
-                                        <el-input-number v-model="currentField.span" :min="1" :max="24" :step="1"
+                                        <el-input-number
+v-model="currentField.span" :min="1" :max="24" :step="1"
                                             size="small" />
                                         <div class="span-value">{{ currentField.span }}/24</div>
                                     </div>
@@ -67,7 +77,8 @@
                                 </el-form-item>
 
                                 <el-form-item label="默认值" style="flex: 2;">
-                                    <el-input v-model="currentField.defaultValue"
+                                    <el-input
+v-model="currentField.defaultValue"
                                         :placeholder="getDefaultValuePlaceholder(currentField.type)" size="small" />
                                 </el-form-item>
                                 <!-- </div> -->
@@ -94,7 +105,8 @@
                         </template>
 
                         <div class="field-list">
-                            <div v-for="(field, index) in formConfig.fields" :key="field.id" class="field-item"
+                            <div
+v-for="(field, index) in formConfig.fields" :key="field.id" class="field-item"
                                 :class="{ 'field-item-active': activeFieldId === field.id }"
                                 @click="setActiveField(field.id)">
                                 <div class="field-info">
@@ -106,11 +118,13 @@
                                         <el-tag v-if="field.required" size="small" type="danger">必填</el-tag>
                                     </div>
                                     <div class="field-actions">
-                                        <el-icon v-if="index > 0" size="small" class="actionsIcon"
+                                        <el-icon
+v-if="index > 0" size="small" class="actionsIcon"
                                             @click.stop="moveFieldUp(index)">
                                             <ArrowUp />
                                         </el-icon>
-                                        <el-icon v-if="index < formConfig.fields.length - 1" size="small"
+                                        <el-icon
+v-if="index < formConfig.fields.length - 1" size="small"
                                             class="actionsIcon" @click.stop="moveFieldDown(index)">
                                             <ArrowDown />
                                         </el-icon>
@@ -175,7 +189,8 @@
                                     <el-button type="primary" :icon="Download" size="small" @click="saveConfig">
                                         保存配置
                                     </el-button>
-                                    <el-button type="danger" :icon="Delete" size="small" @click="clearConfig"
+                                    <el-button
+type="danger" :icon="Delete" size="small" @click="clearConfig"
                                         v-if="formConfig.fields.length > 0">
                                         清空
                                     </el-button>
@@ -194,51 +209,61 @@
                                     <el-row :gutter="16">
                                         <template v-for="field in formConfig.fields" :key="field.id">
                                             <el-col :span="field.span">
-                                                <el-form-item :label="field.label" :prop="field.fieldName" :rules="field.required ? [
+                                                <el-form-item
+:label="field.label" :prop="field.fieldName" :rules="field.required ? [
             { required: true, message: `${field.label}不能为空`, trigger: 'blur' }
         ] : []">
                                                     <!-- 输入框 -->
-                                                    <el-input v-if="field.type === 'input'"
+                                                    <el-input
+v-if="field.type === 'input'"
                                                         v-model="previewFormData[field.fieldName]"
                                                         :placeholder="field.placeholder || `请输入${field.label}`"
                                                         size="small" />
 
                                                     <!-- 下拉选择 -->
-                                                    <el-select v-else-if="field.type === 'select'"
+                                                    <el-select
+v-else-if="field.type === 'select'"
                                                         v-model="previewFormData[field.fieldName]"
                                                         :placeholder="field.placeholder || `请选择${field.label}`"
                                                         size="small" style="width: 100%">
-                                                        <el-option v-for="option in field.options" :key="option.value"
+                                                        <el-option
+v-for="option in field.options" :key="option.value"
                                                             :label="option.label" :value="option.value" size="small" />
                                                     </el-select>
 
                                                     <!-- 单选框 -->
-                                                    <el-radio-group v-else-if="field.type === 'radio'"
+                                                    <el-radio-group
+v-else-if="field.type === 'radio'"
                                                         v-model="previewFormData[field.fieldName]">
-                                                        <el-radio v-for="option in field.options" :key="option.value"
+                                                        <el-radio
+v-for="option in field.options" :key="option.value"
                                                             :label="option.value" size="small">
                                                             {{ option.label }}
                                                         </el-radio>
                                                     </el-radio-group>
 
                                                     <!-- 多选框 -->
-                                                    <el-checkbox-group v-else-if="field.type === 'checkbox'"
+                                                    <el-checkbox-group
+v-else-if="field.type === 'checkbox'"
                                                         v-model="previewFormData[field.fieldName]">
-                                                        <el-checkbox v-for="option in field.options" :key="option.value"
+                                                        <el-checkbox
+v-for="option in field.options" :key="option.value"
                                                             :label="option.value" size="small">
                                                             {{ option.label }}
                                                         </el-checkbox>
                                                     </el-checkbox-group>
 
                                                     <!-- 文本域 -->
-                                                    <el-input v-else-if="field.type === 'textarea'"
+                                                    <el-input
+v-else-if="field.type === 'textarea'"
                                                         v-model="previewFormData[field.fieldName]" type="textarea"
                                                         :rows="2"
                                                         :placeholder="field.placeholder || `请输入${field.label}`"
                                                         size="small" />
 
                                                     <!-- 日期选择器 -->
-                                                    <el-date-picker v-else-if="field.type === 'datepicker'"
+                                                    <el-date-picker
+v-else-if="field.type === 'datepicker'"
                                                         v-model="previewFormData[field.fieldName]" type="date"
                                                         :placeholder="field.placeholder || `请选择${field.label}`"
                                                         size="small" style="width: 100%" />
@@ -269,7 +294,8 @@
                         <template #header>
                             <div class="card-header">
                                 <span style="font-size: 14px;">配置数据 ({{ formConfig.fields.length }}个字段)</span>
-                                <el-button type="text" :icon="CopyDocument" size="small" @click="copyConfig"
+                                <el-button
+type="text" :icon="CopyDocument" size="small" @click="copyConfig"
                                     title="复制配置" />
                             </div>
                         </template>

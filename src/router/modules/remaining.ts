@@ -788,6 +788,102 @@ const remainingRouter: AppRouteRecordRaw[] = [
         component: () => import('@/views/iot/ota/firmware/detail/index.vue')
       }
     ]
+  },
+  // ========== 动态业务管理 ==========
+  {
+    path: '/dynamicBusiness',
+    component: Layout,
+    name: 'DynamicBusiness',
+    meta: {
+      title: '动态业务管理',
+      icon: 'ep:setting',
+      alwaysShow: true
+    },
+    children: [
+      {
+        path: 'portal',
+        name: 'BusinessPortal',
+        component: () => import('@/views/dynamicBusiness/portal/index.vue'),
+        meta: {
+          title: '业务管理',
+          icon: 'ep:menu',
+          keepAlive: true
+        }
+      },
+      {
+        path: 'templateConfig',
+        name: 'TemplateConfig',
+        meta: {
+          title: '页面模板配置',
+          icon: 'ep:document'
+        },
+        component: () => import('@/views/dynamicBusiness/templateConfig/index.vue')
+      },
+      {
+        path: ':code',
+        name: 'DynamicBusinessDetail',
+        meta: {
+          title: '业务管理',
+          icon: 'ep:menu',
+          hidden: true
+        },
+        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+      },
+      {
+        path: ':code/pages',
+        name: 'BusinessPagesManagement',
+        meta: {
+          title: '页面配置管理',
+          icon: 'ep:document',
+          hidden: true
+        },
+        component: () => import('@/views/dynamicBusiness/pages/index.vue')
+      }
+    ]
+  },
+  // ========== 测试路由：classIndexV2 组件预览 ==========
+  {
+    path: '/test',
+    component: Layout,
+    name: 'TestRoutes',
+    meta: {
+      hidden: true
+    },
+    children: [
+      {
+        path: 'classIndexV2/equipment',
+        name: 'TestClassIndexV2Equipment',
+        meta: {
+          title: '测试-设备管理V2',
+          noCache: true,
+          hidden: true,
+          query: { query: 'equipment' }
+        },
+        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+      },
+      {
+        path: 'classIndexV2/region',
+        name: 'TestClassIndexV2Region',
+        meta: {
+          title: '测试-区域管理V2',
+          noCache: true,
+          hidden: true,
+          query: { query: 'region' }
+        },
+        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+      },
+      {
+        path: 'classIndexV2/personnel',
+        name: 'TestClassIndexV2Personnel',
+        meta: {
+          title: '测试-人员管理V2',
+          noCache: true,
+          hidden: true,
+          query: { query: 'personnel' }
+        },
+        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+      }
+    ]
   }
 ]
 

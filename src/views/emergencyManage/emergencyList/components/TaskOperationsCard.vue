@@ -5,7 +5,8 @@
         <Icon icon="ep:list" class="header-icon" />
         <span class="header-title">任务操作</span>
         <span class="badge-text">待处理
-          <span style="color: #fff;background-color: #f56c6c;
+          <span
+style="color: #fff;background-color: #f56c6c;
           width: 20px;
           height: 20px;
           border-radius: 50%;

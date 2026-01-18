@@ -1,0 +1,228 @@
+<template>
+  <Dialog v-model="visible" title="创建业务" width="500px" @close="handleClose">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-width="100px"
+    >
+      <el-form-item label="业务名称" prop="name">
+        <el-input
+          v-model="formData.name"
+          placeholder="请输入业务名称"
+          @input="handleNameInput"
+        />
+      </el-form-item>
+
+      <el-form-item label="业务类型代码" prop="code">
+        <el-input
+          v-model="formData.code"
+          placeholder="自动生成，可修改"
+        />
+        <div class="form-tip">
+          根据业务名称自动生成，可手动修改
+        </div>
+      </el-form-item>
+
+      <el-form-item label="业务图标" prop="icon">
+        <el-input
+          v-model="formData.icon"
+          placeholder="可选，如：📦"
+        />
+      </el-form-item>
+
+      <el-form-item label="业务描述" prop="description">
+        <el-input
+          v-model="formData.description"
+          type="textarea"
+          :rows="3"
+          placeholder="请输入业务描述"
+        />
+      </el-form-item>
+    </el-form>
+
+    <template #footer>
+      <el-button @click="visible = false">取 消</el-button>
+      <el-button type="primary" @click="handleSubmit" :loading="loading">
+        创建并添加页面
+      </el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, watch, computed } from 'vue'
+import { ElForm, ElMessage } from 'element-plus'
+import { Dialog } from '@/components/Dialog'
+import { pinyin } from 'pinyin-pro'
+import type { BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
+import { checkBusinessCodeExists, checkBusinessNameExists } from '@/api/system/businessPortal'
+
+const props = defineProps<{
+  visible: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:visible', visible: boolean): void
+  (e: 'success', data: any): void
+  (e: 'cancel'): void
+}>()
+
+const visible = computed({
+  get: () => props.visible,
+  set: (val) => emit('update:visible', val)
+})
+
+const formRef = ref<InstanceType<typeof ElForm>>()
+const loading = ref(false)
+
+const formData = reactive<BusinessPortalCreateReqVO>({
+  name: '',
+  code: '',
+  icon: '',
+  description: ''
+})
+
+// 异步验证：业务名称唯一性
+const validateNameUnique = async (rule: any, value: string, callback: any) => {
+  if (!value) {
+    callback()
+    return
+  }
+  
+  try {
+    const exists = await checkBusinessNameExists(value)
+    if (exists) {
+      callback(new Error('业务名称已存在'))
+    } else {
+      callback()
+    }
+  } catch (error) {
+    callback(new Error('校验失败，请重试'))
+  }
+}
+
+// 异步验证：业务类型代码唯一性
+const validateCodeUnique = async (rule: any, value: string, callback: any) => {
+  if (!value) {
+    callback()
+    return
+  }
+  
+  try {
+    const exists = await checkBusinessCodeExists(value)
+    if (exists) {
+      callback(new Error('业务类型代码已存在'))
+    } else {
+      callback()
+    }
+  } catch (error) {
+    callback(new Error('校验失败，请重试'))
+  }
+}
+
+const rules = {
+  name: [
+    { required: true, message: '请输入业务名称', trigger: 'blur' },
+    { min: 2, max: 50, message: '业务名称长度为2-50个字符', trigger: 'blur' },
+    { validator: validateNameUnique, trigger: 'blur' }
+  ],
+  code: [
+    { required: true, message: '请输入业务类型代码', trigger: 'blur' },
+    { 
+      pattern: /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/, 
+      message: '业务类型代码只能包含小写字母、数字和下划线，不能以下划线开头或结尾，不能有连续下划线', 
+      trigger: 'blur' 
+    },
+    { min: 2, max: 30, message: '业务类型代码长度为2-30个字符', trigger: 'blur' },
+    { validator: validateCodeUnique, trigger: 'blur' }
+  ]
+}
+
+/**
+ * 根据业务名称生成业务类型代码
+ * @param name 业务名称
+ * @returns 业务类型代码
+ * 
+ * @example
+ * generateCode('设备管理') // 'she_bei_guan_li'
+ * generateCode('Equipment') // 'equipment'
+ * generateCode('人员Personnel') // 'ren_yuan_personnel'
+ */
+function generateCode(name: string): string {
+  if (!name) return ''
+  
+  // 使用 pinyin-pro 转换中文为拼音
+  let code = pinyin(name, {
+    toneType: 'none',      // 不带音调
+    type: 'array',         // 返回数组
+    nonZh: 'consecutive'   // 非中文字符连续输出
+  }).join('_').toLowerCase()
+  
+  // 移除特殊字符，只保留字母、数字和下划线
+  code = code.replace(/[^a-z0-9_]/g, '')
+  
+  // 移除连续的下划线
+  code = code.replace(/_+/g, '_')
+  
+  // 移除开头和结尾的下划线
+  code = code.replace(/^_+|_+$/g, '')
+  
+  // 确保以字母开头
+  if (!/^[a-z]/.test(code)) {
+    code = 'b_' + code
+  }
+  
+  // 限制长度
+  if (code.length > 30) {
+    code = code.substring(0, 30)
+  }
+  
+  return code
+}
+
+const handleNameInput = () => {
+  if (!formData.code || formData.code === generateCode(formData.name)) {
+    formData.code = generateCode(formData.name)
+  }
+}
+
+const handleSubmit = async () => {
+  if (!formRef.value) return
+  
+  await formRef.value.validate((valid) => {
+    if (valid) {
+      loading.value = true
+      emit('success', { ...formData })
+      // 注意：实际的创建逻辑在父组件中处理
+    }
+  })
+}
+
+const handleClose = () => {
+  formRef.value?.resetFields()
+  formData.name = ''
+  formData.code = ''
+  formData.icon = ''
+  formData.description = ''
+  emit('cancel')
+}
+
+watch(() => props.visible, (val) => {
+  if (val) {
+    formData.name = ''
+    formData.code = ''
+    formData.icon = ''
+    formData.description = ''
+  }
+})
+</script>
+
+<style scoped lang="scss">
+.form-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+}
+</style>
+

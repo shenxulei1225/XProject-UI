@@ -1,45 +1,96 @@
 <template>
-  <div class="create-business-container">
-    <div class="create-business-content">
-      <!-- 标题 -->
-      <div class="title">创建新业务</div>
+  <div class="business-management-container">
+    <!-- Tab 切换 -->
+    <el-tabs v-model="activeTab" class="business-tabs">
+      <el-tab-pane label="创建新业务" name="create">
+        <div class="create-business-content">
+          <!-- 标题 -->
+          <div class="title">创建新业务</div>
 
-      <!-- 业务名称 -->
-      <div class="form-item">
-        <label class="label">业务名称:</label>
-        <el-input
-          v-model="formData.businessName"
-          placeholder="例如：区域管理"
-          class="business-name-input"
-        />
-      </div>
+          <!-- 业务名称 -->
+          <div class="form-item">
+            <label class="label">业务名称:</label>
+            <el-input
+              v-model="formData.businessName"
+              placeholder="例如：区域管理"
+              class="business-name-input"
+            />
+          </div>
 
-      <!-- 管理对象是否需要分类 -->
-      <div v-if="currentStep === 1" class="form-item">
-        <div class="question-label">管理对象是否需要分类?</div>
-        
-        <div class="radio-options">
-          <!-- 需要选项 -->
+          <!-- 选择管理方式 -->
+          <div class="form-item">
+            <div class="question-label">选择管理方式</div>
+            
+            <div class="radio-options">
+              <!-- 列表管理选项 -->
+              <div 
+                class="radio-option-item" 
+                :class="{ active: formData.manageType === 'list' }"
+                @click="formData.manageType = 'list'"
+              >
+                <el-radio
+                  v-model="formData.manageType"
+                  label="list"
+                  class="radio-btn"
+                  @change="handleManageTypeChange"
+                  @click.stop
+                >
+                  <span class="radio-text">列表管理</span>
+                </el-radio>
+                <div class="example-text">
+                  简单列表，无分类，适合日志、事件等简单数据
+                </div>
+                <!-- 预留位置用于代码块或图片 -->
+                <div class="code-image-slot">
+                  <slot name="yes-content">
+                    <!-- 简单列表预览 -->
+                    <div class="flat-list-preview">
+                      <div class="preview-item flat-item">
+                        <i class="ep:document"></i>
+                        <span>数据项一</span>
+                      </div>
+                      <div class="preview-item flat-item">
+                        <i class="ep:document"></i>
+                        <span>数据项二</span>
+                      </div>
+                      <div class="preview-item flat-item">
+                        <i class="ep:document"></i>
+                        <span>数据项三</span>
+                      </div>
+                      <div class="preview-item flat-item">
+                        <i class="ep:document"></i>
+                        <span>数据项四</span>
+                      </div>
+                      <div class="preview-item flat-item">
+                        <i class="ep:document"></i>
+                        <span>数据项五</span>
+                      </div>
+                    </div>
+              </slot>
+            </div>
+          </div>
+
+          <!-- 分类管理选项 -->
           <div 
             class="radio-option-item" 
-            :class="{ active: formData.needClassification === 'yes' }"
-            @click="formData.needClassification = 'yes'"
+            :class="{ active: formData.manageType === 'category' }"
+            @click="formData.manageType = 'category'"
           >
             <el-radio
-              v-model="formData.needClassification"
-              label="yes"
+              v-model="formData.manageType"
+              label="category"
               class="radio-btn"
-              @change="handleRadioChange"
+              @change="handleManageTypeChange"
               @click.stop
             >
-              <span class="radio-text">需要 (推荐)</span>
+              <span class="radio-text">分类管理（推荐）</span>
             </el-radio>
             <div class="example-text">
-              示例:数据需要分类，例如：设备按"消防设备 > 灭火器"进行分类管理
+              左侧分类树 + 右侧数据，极速分类（分类 ↔ 模型），适合设备管理等场景
             </div>
             <!-- 预留位置用于代码块或图片 -->
             <div class="code-image-slot">
-              <slot name="yes-content">
+              <slot name="category-content">
                 <!-- 带分类的树形结构示例 - 左右布局 -->
                 <div class="classification-preview">
                   <!-- 左侧分类树 -->
@@ -116,233 +167,115 @@
               </slot>
             </div>
           </div>
-
-          <!-- 不需要选项 -->
-          <div 
-            class="radio-option-item" 
-            :class="{ active: formData.needClassification === 'no' }"
-            @click="formData.needClassification = 'no'"
-          >
-            <el-radio
-              v-model="formData.needClassification"
-              label="no"
-              class="radio-btn"
-              @change="handleRadioChange"
-              @click.stop
-            >
-              <span class="radio-text">不需要</span>
-            </el-radio>
-            <div class="example-text">
-              示例:简单的列表,无需分类
-            </div>
-            <!-- 预留位置用于代码块或图片 -->
-            <div class="code-image-slot">
-              <slot name="no-content">
-                <!-- 不带分类的扁平列表示例 -->
-                <div class="flat-list-preview">
-                  <div class="preview-item flat-item">
-                    <i class="ep:document"></i>
-                    <span>设备一</span>
-                  </div>
-                  <div class="preview-item flat-item">
-                    <i class="ep:document"></i>
-                    <span>设备二</span>
-                  </div>
-                  <div class="preview-item flat-item">
-                    <i class="ep:document"></i>
-                    <span>设备三</span>
-                  </div>
-                  <div class="preview-item flat-item">
-                    <i class="ep:document"></i>
-                    <span>设备四</span>
-                  </div>
-                  <div class="preview-item flat-item">
-                    <i class="ep:document"></i>
-                    <span>设备五</span>
-                  </div>
-                </div>
-              </slot>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 分类类型选择（仅在选择了需要分类时显示） -->
-      <div v-if="currentStep === 2 && formData.needClassification === 'yes'" class="form-item">
-        <div class="question-label">请选择分类类型</div>
-        
-        <div class="radio-options">
-          <!-- 纯分类选项 -->
-          <div 
-            class="radio-option-item" 
-            :class="{ active: formData.classificationType === 'pure' }"
-            @click="formData.classificationType = 'pure'"
-          >
-            <el-radio
-              v-model="formData.classificationType"
-              label="pure"
-              class="radio-btn"
-              @change="handleClassificationTypeChange"
-              @click.stop
-            >
-              <span class="radio-text">纯分类</span>
-            </el-radio>
-            <div class="example-text">
-              示例:设备管理，左侧分类右侧设备数据
-            </div>
-            <!-- 预览效果 -->
-            <div class="code-image-slot">
-              <div class="classification-preview">
-                <!-- 左侧分类树 -->
-                <div class="category-tree">
-                  <div class="preview-item category">
-                    <i class="ep:folder-opened"></i>
-                    <span>消防设备</span>
-                  </div>
-                  <div class="preview-item subcategory active">
-                    <i class="ep:arrow-right"></i>
-                    <i class="ep:folder"></i>
-                    <span>灭火器</span>
-                  </div>
-                  <div class="preview-item subcategory">
-                    <i class="ep:arrow-right"></i>
-                    <i class="ep:folder"></i>
-                    <span>消防栓</span>
-                  </div>
-                </div>
-                <!-- 右侧筛选列表 - 表格形式 -->
-                <div class="filtered-list">
-                  <div class="list-header">
-                    <span class="filter-label">灭火器</span>
-                    <span class="item-count">(3项)</span>
-                  </div>
-                  <table class="preview-table">
-                    <thead>
-                      <tr>
-                        <th>设备名称</th>
-                        <th>状态</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>
-                          <i class="ep:document"></i>
-                          <span>干粉灭火器-A01</span>
-                        </td>
-                        <td>
-                          <span class="status-badge normal">正常</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>
-                          <i class="ep:document"></i>
-                          <span>泡沫灭火器-B02</span>
-                        </td>
-                        <td>
-                          <span class="status-badge normal">正常</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 数据本身就是分类选项 -->
-          <div 
-            class="radio-option-item" 
-            :class="{ active: formData.classificationType === 'data' }"
-            @click="formData.classificationType = 'data'"
-          >
-            <el-radio
-              v-model="formData.classificationType"
-              label="data"
-              class="radio-btn"
-              @change="handleClassificationTypeChange"
-              @click.stop
-            >
-              <span class="radio-text">数据本身就是分类</span>
-            </el-radio>
-            <div class="example-text">
-              示例:区域管理，分类本身需要记录一些数据
-            </div>
-            <!-- 预览效果 -->
-            <div class="code-image-slot">
-              <div class="classification-preview">
-                <!-- 左侧分类树（数据本身就是分类） -->
-                <div class="category-tree">
-                  <div class="preview-item category active">
-                    <i class="ep:folder-opened"></i>
-                    <span>华东区</span>
-                    <!-- <span class="data-badge">有数据</span> -->
-                  </div>
-                  <div class="preview-item subcategory">
-                    <i class="ep:arrow-right"></i>
-                    <i class="ep:folder"></i>
-                    <span>上海市</span>
-                    <!-- <span class="data-badge">有数据</span> -->
-                  </div>
-                  <div class="preview-item subcategory">
-                    <i class="ep:arrow-right"></i>
-                    <i class="ep:folder"></i>
-                    <span>江苏省</span>
-                    <!-- <span class="data-badge">有数据</span> -->
-                  </div>
-                  <div class="preview-item category">
-                    <i class="ep:folder-opened"></i>
-                    <span>华南区</span>
-                    <!-- <span class="data-badge">有数据</span> -->
-                  </div>
-                </div>
-                <!-- 右侧详情展示 -->
-                <div class="filtered-list">
-                  <div class="list-header">
-                    <span class="filter-label">华东区</span>
-                    <span class="item-count">详情</span>
-                  </div>
-                  <div class="detail-preview" style="padding: 6px;">
-                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
-                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">区域代码:</span>
-                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">HD001</span>
-                    </div>
-                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
-                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">负责人:</span>
-                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">张三</span>
-                    </div>
-                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
-                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">联系电话:</span>
-                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">138****8888</span>
-                    </div>
-                    <div class="detail-item" style="padding: 4px 0; font-size: 9px;">
-                      <span class="detail-label" style="color: #c0c4cc; font-size: 9px;">区域面积:</span>
-                      <span class="detail-value" style="color: #909399; font-size: 9px; font-weight: normal;">5000 km²</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
       <!-- 底部按钮 -->
       <div class="footer-buttons">
-        <el-button v-if="currentStep > 1" @click="prevStep">上一步</el-button>
         <el-button 
           type="primary" 
           :loading="submitLoading" 
-          @click="next"
+          @click="handleCreate"
         >
-          {{ currentStep === 1 ? '下一步' : '确定' }}
+          创建
         </el-button>
       </div>
-    </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 页面管理 Tab -->
+      <el-tab-pane label="页面管理" name="manage">
+        <div class="page-management-content">
+          <div class="title">数据管理页面列表</div>
+          <div class="page-list-description">
+            管理已创建的数据管理页面，可以修改页面的架构模式（Pattern）
+          </div>
+          
+          <!-- 页面列表表格 -->
+          <el-table
+            v-loading="pageListLoading"
+            :data="pageConfigList"
+            border
+            stripe
+            class="page-list-table"
+          >
+            <el-table-column prop="menuName" label="页面名称" min-width="150" />
+            <el-table-column prop="menuPath" label="菜单路径" min-width="200" />
+            <el-table-column label="当前模式" width="120" align="center">
+              <template #default="{ row }">
+                <el-tag :type="getPatternTagType(row.pattern)">
+                  {{ getPatternLabel(row.pattern) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" align="center">
+              <template #default="{ row }">
+                <el-button
+                  type="primary"
+                  link
+                  @click="handleEditPattern(row)"
+                >
+                  修改模式
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <!-- 空状态 -->
+          <el-empty
+            v-if="!pageListLoading && pageConfigList.length === 0"
+            description="暂无数据管理页面"
+          />
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+
+    <!-- Pattern 修改对话框 -->
+    <el-dialog
+      v-model="patternDialogVisible"
+      title="修改页面模式"
+      width="500px"
+      :close-on-click-modal="false"
+    >
+      <div class="pattern-dialog-content">
+        <div class="current-info">
+          <span class="info-label">当前页面：</span>
+          <span class="info-value">{{ editingPage?.menuName }}</span>
+        </div>
+        <div class="pattern-select">
+          <span class="select-label">选择模式：</span>
+          <el-radio-group v-model="selectedPattern" class="pattern-radio-group">
+            <el-radio label="A" class="pattern-radio">
+              <span class="pattern-name">模式A - 标准分类管理</span>
+              <span class="pattern-desc">手动一个个分类</span>
+            </el-radio>
+            <el-radio label="B" class="pattern-radio">
+              <span class="pattern-name">模式B - 极速分类管理</span>
+              <span class="pattern-desc">通过模型批量分类</span>
+            </el-radio>
+            <el-radio label="C" class="pattern-radio">
+              <span class="pattern-name">模式C - 分类即实体</span>
+              <span class="pattern-desc">分类本身就是数据</span>
+            </el-radio>
+            <el-radio label="D" class="pattern-radio">
+              <span class="pattern-name">模式D - 业务关联</span>
+              <span class="pattern-desc">关联其他业务数据</span>
+            </el-radio>
+          </el-radio-group>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="patternDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="patternSaving" @click="handleSavePattern">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, nextTick } from 'vue'
+import { reactive, ref, nextTick, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from '@/hooks/web/useMessage'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
@@ -351,6 +284,10 @@ import { useUserStoreWithOut } from '@/store/modules/user'
 import * as MenuApi from '@/api/system/menu'
 import * as DynamicTableApi from '@/api/system/dynamicTable'
 import { TemplateModelApi, type BusinessTypeCreateReqVO } from '@/api/template'
+import { PageConfigApi, PAGE_TYPE_DATA_MANAGEMENT } from '@/api/system/pageConfig'
+import type { PageConfigRespVO, DataManagementConfig } from '@/api/system/pageConfig'
+import type { ArchitecturePattern } from '@/types/pattern-config'
+import { getPatternDefaults, updatePagePatternConfig } from '@/config/pattern-config-map'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
 import { ElLoading } from 'element-plus'
 
@@ -360,81 +297,144 @@ const router = useRouter()
 const permissionStore = usePermissionStoreWithOut()
 const userStore = useUserStoreWithOut()
 
-// 当前步骤：1-选择是否需要分类，2-选择分类类型
-const currentStep = ref(1)
-
 // 表单数据
 const formData = reactive({
   businessName: '',
-  needClassification: '' as 'yes' | 'no' | '',
-  classificationType: '' as 'pure' | 'data' | '' // pure: 纯分类, data: 数据本身就是分类
+  manageType: '' as 'list' | 'category' | '' // list: 列表管理, category: 分类管理
 })
 
 // 提交加载状态
 const submitLoading = ref(false)
 
-// 单选按钮变化事件
-const handleRadioChange = () => {
-  // 如果选择了不需要分类，重置分类类型
-  if (formData.needClassification === 'no') {
-    formData.classificationType = ''
+// 管理方式变化事件
+const handleManageTypeChange = () => {
+  // 可以在这里处理管理方式变化逻辑
+  console.log('管理方式变化:', formData.manageType)
+}
+
+// ==================== Tab 切换 ====================
+const activeTab = ref('create')
+
+// ==================== 页面管理相关状态 ====================
+interface PageConfigItem {
+  id: number
+  menuId: number
+  menuName: string
+  menuPath: string
+  pattern: ArchitecturePattern
+  pageType: string
+}
+
+const pageListLoading = ref(false)
+const pageConfigList = ref<PageConfigItem[]>([])
+const patternDialogVisible = ref(false)
+const editingPage = ref<PageConfigItem | null>(null)
+const selectedPattern = ref<ArchitecturePattern>('B')
+const patternSaving = ref(false)
+
+// 获取 Pattern 标签类型
+const getPatternTagType = (pattern: ArchitecturePattern): string => {
+  const typeMap: Record<ArchitecturePattern, string> = {
+    A: 'info',
+    B: 'success',
+    C: 'warning',
+    D: 'danger'
   }
+  return typeMap[pattern] || 'info'
 }
 
-// 分类类型变化事件
-const handleClassificationTypeChange = () => {
-  // 可以在这里处理变化逻辑
-}
-
-// 上一步
-const prevStep = () => {
-  if (currentStep.value > 1) {
-    currentStep.value--
+// 获取 Pattern 标签文本
+const getPatternLabel = (pattern: ArchitecturePattern): string => {
+  const labelMap: Record<ArchitecturePattern, string> = {
+    A: '模式A - 标准分类',
+    B: '模式B - 极速分类',
+    C: '模式C - 分类即实体',
+    D: '模式D - 业务关联'
   }
+  return labelMap[pattern] || `模式${pattern}`
 }
 
-// 下一步/确定
-const next = async () => {
-  // 第一步验证
-  if (currentStep.value === 1) {
-    if (!formData.businessName.trim()) {
-      message.warning('请输入业务名称')
-      return
-    }
-    if (!formData.needClassification) {
-      message.warning('请选择管理对象是否需要分类')
-      return
-    }
+// 加载页面配置列表
+const loadPageConfigList = async () => {
+  pageListLoading.value = true
+  try {
+    // 优化：并行加载页面配置和菜单列表，而不是串行等待
+    const [configs, menuList] = await Promise.all([
+      PageConfigApi.getPageConfigListByPageType(PAGE_TYPE_DATA_MANAGEMENT),
+      MenuApi.getMenuList({})
+    ])
     
-    // 如果选择了需要分类，进入第二步
-    if (formData.needClassification === 'yes') {
-      currentStep.value = 2
-      return
-    }
-    // 如果选择了不需要分类，直接提交
-    await handleNext()
+    const menus = Array.isArray(menuList) ? menuList : menuList?.list || []
+    const menuMap = new Map(menus.map((m: any) => [m.id, m]))
+    
+    // 组装页面配置列表
+    pageConfigList.value = configs.map((config: PageConfigRespVO) => {
+      const menu = menuMap.get(config.menuId)
+      const dmConfig = config.config as DataManagementConfig
+      return {
+        id: config.id,
+        menuId: config.menuId,
+        menuName: menu?.name || `菜单ID: ${config.menuId}`,
+        menuPath: menu?.path || '-',
+        pattern: dmConfig?.pattern || 'B',
+        pageType: config.pageType
+      }
+    })
+  } catch (error) {
+    console.error('加载页面配置列表失败:', error)
+    message.error('加载页面配置列表失败')
+  } finally {
+    pageListLoading.value = false
+  }
+}
+
+// 编辑 Pattern
+const handleEditPattern = (row: PageConfigItem) => {
+  editingPage.value = row
+  selectedPattern.value = row.pattern
+  patternDialogVisible.value = true
+}
+
+// 保存 Pattern
+const handleSavePattern = async () => {
+  if (!editingPage.value) return
+  
+  patternSaving.value = true
+  try {
+    await updatePagePatternConfig(editingPage.value.menuId, selectedPattern.value)
+    message.success('模式修改成功')
+    patternDialogVisible.value = false
+    // 刷新列表
+    await loadPageConfigList()
+  } catch (error: any) {
+    console.error('保存 Pattern 失败:', error)
+    message.error(error?.msg || error?.message || '保存失败')
+  } finally {
+    patternSaving.value = false
+  }
+}
+
+// 监听 Tab 切换，切换到页面管理时加载数据
+watch(activeTab, (newTab) => {
+  if (newTab === 'manage') {
+    loadPageConfigList()
+  }
+})
+
+// 创建按钮
+const handleCreate = async () => {
+  // 表单验证
+  if (!formData.businessName.trim()) {
+    message.warning('请输入业务名称')
     return
   }
-  
-  // 第二步验证（仅在需要分类时）
-  if (currentStep.value === 2) {
-    if (formData.needClassification === 'yes' && !formData.classificationType) {
-      message.warning('请选择分类类型')
-      return
-    }
-    // 提交
-    await handleNext()
+  if (!formData.manageType) {
+    message.warning('请选择管理方式')
+    return
   }
-}
 
-// 取消按钮
-// const handleCancel = () => {
-//   // 重置表单
-//   formData.businessName = ''
-//   formData.needClassification = ''
-//   // 触发取消事件
-//   emit('cancel')
-// }
+  await handleNext()
+}
 
 // 中文转拼音简码（简单实现）
 const chineseToCode = (chinese: string): string => {
@@ -456,22 +456,14 @@ const chineseToCode = (chinese: string): string => {
   for (const [key, value] of Object.entries(map)) {
     if (chinese.includes(key)) return value
   }
-  // 默认使用时间戳
-  return 'biz_' + Date.now()
+  // 默认使用拼音首字母 + 时间戳后4位
+  const timestamp = Date.now().toString().slice(-4)
+  // 简单处理：取中文的拼音首字母（这里简化为使用时间戳）
+  return 'custom_' + timestamp
 }
 
 // 确定按钮 - 创建业务
 const handleNext = async () => {
-  // 表单验证
-  if (!formData.businessName.trim()) {
-    message.warning('请输入业务名称')
-    return
-  }
-  if (!formData.needClassification) {
-    message.warning('请选择管理对象是否需要分类')
-    return
-  }
-
   submitLoading.value = true
   let loadingInstance: ReturnType<typeof ElLoading.service> | null = null
   try {
@@ -508,12 +500,7 @@ const handleNext = async () => {
     const dictValue = chineseToCode(formData.businessName)
 
     // 准备备注信息
-    let remark = ''
-    if (formData.needClassification === 'yes') {
-      remark = formData.classificationType === 'pure' ? '需要分类-纯分类' : '需要分类-数据本身就是分类'
-    } else {
-      remark = '不需要分类'
-    }
+    const remark = formData.manageType === 'list' ? '列表管理' : '分类管理（极速分类）'
     
     // 创建业务类型
     const businessTypeData: BusinessTypeCreateReqVO = {
@@ -535,36 +522,35 @@ const handleNext = async () => {
     }
 
     // 2. 创建菜单
-    // 业务目录创建在根目录下（和首页并列）
-    let businessDirId = 0 // 业务目录ID
+    // 使用统一的 /dynamicBusiness 目录作为父菜单（与其他动态业务页面保持一致）
+    let dynamicBusinessDirId = 0 // 动态业务目录ID
     let menuPathWithoutQuery = ''
     
-    // 2.1 创建业务目录（在根目录下）
-    // 目录路径必须以 "/" 开头，符合 Vue Router 的要求
-    const businessDirPath = `/${dictValue}` // 业务目录路径，例如：/region, /equipment 等
+    // 2.1 查找或创建 /dynamicBusiness 目录
     try {
-      loadingInstance?.setText('正在创建业务目录...')
-      // 检查目录是否已存在
+      loadingInstance?.setText('正在查找动态业务目录...')
       let menuList = await MenuApi.getMenuList({})
       let menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-      let existingDir = menus.find((menu: any) => 
-        menu.path === businessDirPath && 
+      // 查找 /dynamicBusiness 目录（parentId: 0, path: /dynamicBusiness）
+      let dynamicBusinessDir = menus.find((menu: any) => 
+        menu.path === '/dynamicBusiness' && 
         menu.type === SystemMenuTypeEnum.DIR &&
-        menu.parentId === 0 // 根目录下的目录
+        menu.parentId === 0
       )
       
-      if (existingDir) {
-        businessDirId = existingDir.id
+      if (dynamicBusinessDir) {
+        dynamicBusinessDirId = dynamicBusinessDir.id
       } else {
-        // 创建业务目录（parentId = 0 表示根目录）
+        // 如果不存在，创建 /dynamicBusiness 目录
+        loadingInstance?.setText('正在创建动态业务目录...')
         await MenuApi.createMenu({
-          name: formData.businessName.trim(),
+          name: '动态业务',
           permission: '',
           type: SystemMenuTypeEnum.DIR,
-          sort: Number(maxSort) || 0,
-          parentId: 0, // 根目录
-          path: businessDirPath, // 路径以 "/" 开头
-          icon: 'ep:folder-opened',
+          sort: 8,
+          parentId: 0,
+          path: '/dynamicBusiness',
+          icon: 'ep:cellphone',
           component: '',
           componentName: '',
           status: CommonStatusEnum.ENABLE,
@@ -573,81 +559,120 @@ const handleNext = async () => {
           alwaysShow: true
         } as unknown as MenuApi.MenuVO)
         
-        // 重新查询菜单列表以获取新创建的目录ID
+        // 重新查询获取新创建的目录ID
         menuList = await MenuApi.getMenuList({})
         menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-        const newDir = menus.find((menu: any) => 
-          menu.path === businessDirPath && 
+        dynamicBusinessDir = menus.find((menu: any) => 
+          menu.path === '/dynamicBusiness' && 
           menu.type === SystemMenuTypeEnum.DIR &&
-          menu.parentId === 0 // 根目录下的目录
+          menu.parentId === 0
         )
-        if (newDir) {
-          businessDirId = newDir.id
+        if (dynamicBusinessDir) {
+          dynamicBusinessDirId = dynamicBusinessDir.id
         }
       }
     } catch (error: any) {
-      console.error('创建业务目录失败:', error)
-      message.error(error?.msg || error?.message || '创建业务目录失败，请重试')
+      console.error('查找/创建动态业务目录失败:', error)
+      message.error(error?.msg || error?.message || '查找/创建动态业务目录失败，请重试')
       return
     }
     
-    // 2.2 创建业务菜单（在业务目录下）
-    // 子菜单的 path 应该是相对路径（不带 /），且不包含 query 参数（query 会在路由生成时解析到 meta.query）
-    // 但这里需要完整路径，因为业务目录路径已经包含 "/"
-    menuPathWithoutQuery = `${businessDirPath}/index`
-    // const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${showCategoryTree}`
-    const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${formData.needClassification === 'yes' ? '1' : '0'}`
+    // 2.2 创建业务菜单（在 /dynamicBusiness 目录下）
+    // 子菜单的 path 格式：${dictValue}?query=${dictValue}&showCategoryTree=...
+    // 例如：equipment?query=equipment&showCategoryTree=1
+    // 父路径是 /dynamicBusiness，子路径是 equipment，最终路由是 /dynamicBusiness/equipment
+    menuPathWithoutQuery = dictValue
+    const showCategoryTree = formData.manageType === 'category' ? '1' : '0'
+    const menuPath = `${menuPathWithoutQuery}?query=${dictValue}&showCategoryTree=${showCategoryTree}`
     
-    // 根据分类类型确定 component
-    let componentName = ''
-    if (formData.needClassification === 'yes') {
-      // 需要分类
-      if (formData.classificationType === 'pure') {
-        // 纯分类
-        componentName = 'classIndex'
-      } else if (formData.classificationType === 'data') {
-        // 分类本身就是数据
-        componentName = 'easyIndex'
-      }
-    } else {
-      // 无需分类
-      componentName = 'classIndex'
-    }
+    // 统一使用 classIndex 组件
+    const componentName = 'classIndex'
     
     // 创建业务菜单，如果失败则停止执行
+    let newMenuId: number | null = null
     try {
       loadingInstance?.setText('正在创建业务菜单...')
       await MenuApi.createMenu({
         alwaysShow: true,
         // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
         component: `dynamicBusiness/business/${componentName}`,
-        componentName: `dynamicBusiness${dictValue}`,
+        componentName: `DynamicBusiness${dictValue.charAt(0).toUpperCase() + dictValue.slice(1)}`,
         icon: "ep:chat-line-round",
         keepAlive: true,
         name: formData.businessName.trim(),
-        parentId: businessDirId, // 使用业务目录ID作为父ID
-        path: menuPath, // path 可以包含 query，路由生成时会自动解析
+        parentId: dynamicBusinessDirId, // 使用 /dynamicBusiness 目录ID作为父ID
+        path: menuPath, // path 格式：dynamicBusiness${dictValue}?query=...，路由生成时会自动解析
         permission: "",
         sort: 1, // 目录下的第一个菜单，排序为1
         status: CommonStatusEnum.ENABLE,
         type: SystemMenuTypeEnum.MENU,
         visible: true
       } as unknown as MenuApi.MenuVO)
-      loadingInstance?.setText('正在创建业务配置...')
+      
+      // 获取新创建的菜单ID
+      const menuList = await MenuApi.getMenuList({})
+      const menus = Array.isArray(menuList) ? menuList : menuList?.list || []
+      const newMenu = menus.find((menu: any) => {
+        // 匹配路径时，需要去掉 query 参数部分进行比较
+        const menuPathWithoutQuery = menu.path?.split('?')[0] || ''
+        const targetPathWithoutQuery = menuPath.split('?')[0]
+        return menuPathWithoutQuery === targetPathWithoutQuery && 
+               menu.type === SystemMenuTypeEnum.MENU &&
+               menu.parentId === dynamicBusinessDirId
+      })
+      if (newMenu) {
+        newMenuId = newMenu.id
+      }
+      
+      loadingInstance?.setText('正在创建页面配置...')
     } catch (error: any) {
       console.error('菜单创建失败:', error)
       message.error(error?.msg || error?.message || '菜单创建失败，请重试')
       return
     }
 
+    // 2.3 创建页面配置（仅数据管理页面需要）
+    if (newMenuId) {
+      try {
+        // 确定 pattern 配置
+        // 列表管理 -> 模式A（无分类）
+        // 分类管理 -> 模式B（极速分类）
+        const pattern: ArchitecturePattern = formData.manageType === 'list' ? 'A' : 'B'
+        
+        // 获取模式默认配置
+        const patternDefaults = getPatternDefaults(pattern)
+        
+        // 创建页面配置
+        const configData: any = {
+          pattern: patternDefaults.pattern,
+          leftTreeType: patternDefaults.leftTreeType,
+          rightContentType: patternDefaults.rightContentType,
+          dragBehavior: patternDefaults.dragBehavior,
+          addChildBehavior: patternDefaults.addChildBehavior,
+          showModelManage: patternDefaults.showModelManage,
+          showDeviceTypeSelect: patternDefaults.showDeviceTypeSelect,
+          categoryDrawerEntityMode: patternDefaults.categoryDrawerEntityMode
+        }
+        
+        await PageConfigApi.savePageConfig({
+          menuId: newMenuId,
+          pageType: PAGE_TYPE_DATA_MANAGEMENT,
+          config: configData
+        })
+        console.log(`[PageConfig] 页面配置创建成功: menuId=${newMenuId}, pattern=${pattern}`)
+      } catch (error: any) {
+        console.warn('创建页面配置失败:', error)
+        // 不阻止后续流程，页面配置创建失败不影响业务创建
+      }
+    }
+
     // 3. 创建业务类型配置
     try {
-      // 生成专用表名，格式：biz_{code}_{timestamp}
-      // const tableName = `biz_${dictValue}_${Date.now()}`
+      // 生成专用表名，格式：biz_{code}
       const tableName = `biz_${dictValue}`
       
-      // 判断是否需要显示分类树：需要分类时显示，无需分类时不显示
-      const showCategoryTree = formData.needClassification === 'yes'
+      // 判断是否需要显示分类树
+      const showCategoryTreeValue = formData.manageType === 'category' ? 1 : 0
       
       await DynamicTableApi.createBusinessTypeConfig({
         businessTypeCode: dictValue,
@@ -656,7 +681,7 @@ const handleNext = async () => {
         dedicatedTableName: tableName,
         description: formData.businessName.trim() + ' - 动态业务',
         status: 1,
-        showCategoryTree: showCategoryTree ? 1 : 0 // 添加配置项：1-显示分类树，0-不显示
+        showCategoryTree: showCategoryTreeValue // 1-显示分类树，0-不显示
       })
       loadingInstance?.setText('正在刷新菜单...')
     } catch (error: any) {
@@ -696,10 +721,9 @@ const handleNext = async () => {
     await new Promise(resolve => setTimeout(resolve, 1000))
     
     // 构建完整的路径
-    // 现在结构是：/${dictValue}/index（业务目录在根目录下，和首页并列）
-    // menuPathWithoutQuery 已经是 /${dictValue}/index（包含 "/"）
-    // 所以直接使用 menuPathWithoutQuery 即可
-    const fullPath = menuPathWithoutQuery
+    // 现在结构是：/dynamicBusiness/${dictValue}
+    // 父路径是 /dynamicBusiness，子路径是 ${dictValue}（如 equipment），拼接后是 /dynamicBusiness/equipment
+    const fullPath = `/dynamicBusiness/${menuPathWithoutQuery}`
     const queryParams = { query: dictValue }
     
     // 调试：打印所有路由
@@ -722,7 +746,7 @@ const handleNext = async () => {
       const allRoutes = router.getRoutes()
       const targetRoute = allRoutes.find(r => {
         const routePath = typeof r.path === 'string' ? r.path : ''
-        return routePath.includes(menuPathWithoutQuery) || routePath === fullPath
+        return routePath === fullPath || routePath.includes(fullPath)
       })
       
       console.log('查找路由结果:', targetRoute ? '找到' : '未找到')
@@ -766,13 +790,6 @@ const emit = defineEmits<{
 </script>
 
 <style lang="scss" scoped>
-.create-business-container {
-  width: 100%;
-  min-height: 100vh;
-  padding: 20px;
-  background-color: #fff;
-}
-
 .create-business-content {
   max-width: 1200px;
   // margin: 0 auto;
@@ -1138,6 +1155,139 @@ const emit = defineEmits<{
     margin-top: 20px;
     padding-top: 20px;
     border-top: 1px solid #e0e0e0;
+  }
+
+  // 功能模板选择样式
+  .template-options {
+    flex-wrap: wrap;
+    
+    .template-item {
+      flex: 0 0 calc(50% - 15px);
+      min-height: 100px;
+      position: relative;
+      
+      .template-badge {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        padding: 2px 8px;
+        background-color: #f0f0f0;
+        color: #909399;
+        border-radius: 4px;
+        font-size: 11px;
+        
+        &.recommended {
+          background-color: #ecf5ff;
+          color: #409eff;
+        }
+      }
+    }
+  }
+}
+
+// 业务管理容器样式
+.business-management-container {
+  width: 100%;
+  min-height: 100vh;
+  padding: 20px;
+  background-color: #fff;
+
+  .business-tabs {
+    max-width: 1200px;
+  }
+}
+
+// 页面管理内容样式
+.page-management-content {
+  padding: 20px 0;
+
+  .title {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    color: #333;
+  }
+
+  .page-list-description {
+    font-size: 14px;
+    color: #909399;
+    margin-bottom: 20px;
+  }
+
+  .page-list-table {
+    width: 100%;
+  }
+}
+
+// Pattern 对话框样式
+.pattern-dialog-content {
+  .current-info {
+    margin-bottom: 20px;
+    padding: 12px;
+    background-color: #f5f7fa;
+    border-radius: 4px;
+
+    .info-label {
+      color: #909399;
+      margin-right: 8px;
+    }
+
+    .info-value {
+      color: #303133;
+      font-weight: 500;
+    }
+  }
+
+  .pattern-select {
+    .select-label {
+      display: block;
+      margin-bottom: 12px;
+      color: #606266;
+      font-weight: 500;
+    }
+
+    .pattern-radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+
+      .pattern-radio {
+        display: flex;
+        align-items: flex-start;
+        padding: 12px;
+        border: 1px solid #e4e7ed;
+        border-radius: 4px;
+        margin-right: 0;
+        transition: all 0.2s;
+
+        &:hover {
+          border-color: #409eff;
+        }
+
+        &.is-checked {
+          border-color: #409eff;
+          background-color: #ecf5ff;
+        }
+
+        :deep(.el-radio__label) {
+          display: flex;
+          flex-direction: column;
+          padding-left: 8px;
+        }
+
+        .pattern-name {
+          font-size: 14px;
+          color: #303133;
+          font-weight: 500;
+        }
+
+        .pattern-desc {
+          font-size: 12px;
+          color: #909399;
+          margin-top: 4px;
+        }
+      }
+    }
   }
 }
 </style>

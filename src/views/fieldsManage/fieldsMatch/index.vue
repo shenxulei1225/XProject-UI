@@ -341,8 +341,8 @@
       :initial-category-id="preselectedCategoryId"
       :field-list="fieldList"
       @success="handleModelSaveSuccess"
-      @fieldCreated="handleFieldCreated"
-      @createField="handleCreateField"
+      @field-created="handleFieldCreated"
+      @create-field="handleCreateField"
     />
 
     <!-- 字段创建/编辑对话框 -->

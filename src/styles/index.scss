@@ -42,8 +42,16 @@
   border-radius: var(--border-radius-base) !important;
 }
 
+/* ProTable 容器高度 - 确保页面不会整体滚动 */
 .proTableContentHeight {
-  height: calc(100vh - var(--logo-height) - 25px);
+  /* 计算固定高度：100vh - 顶部导航 - 标签页 - 内边距 */
+  height: calc(100vh - var(--top-tool-height, 50px) - var(--tags-view-height, 35px) - var(--app-content-padding, 10px) * 2);
+  overflow: hidden; /* 防止容器本身滚动 */
+  display: flex;
+  flex-direction: column;
+  
+  /* 调试：添加边框查看实际高度 */
+  /* border: 2px solid red; */
 }
 
 /* 表单章节标题样式 - 带左侧蓝色竖条和渐变背景 */

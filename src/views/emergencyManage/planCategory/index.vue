@@ -1,5 +1,5 @@
 <template>
-  <div style="height: calc(100vh - 130px)">
+  <div class="proTableContentHeight">
     <ProTable
       :data="list"
       :columns="columns"

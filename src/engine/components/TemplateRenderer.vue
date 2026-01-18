@@ -1,0 +1,154 @@
+<!--
+  模板渲染器组件
+  
+  根据 PageConfig 动态渲染页面组件
+  
+  职责：
+  - 根据 pageType 选择对应的页面组件
+  - 显示加载状态（骨架屏）
+  - 显示错误状态
+  - 实现组件懒加载
+  
+  @see .kiro/specs/动态业务管理/页面模板引擎/design.md
+-->
+
+<script setup lang="ts">
+import { computed, defineAsyncComponent } from 'vue'
+import { ElSkeleton, ElResult, ElButton } from 'element-plus'
+import ErrorBoundary from './ErrorBoundary.vue'
+import type { ParsedPageConfig } from '../types'
+
+/**
+ * 组件属性
+ */
+interface Props {
+  /** 解析后的页面配置 */
+  config: ParsedPageConfig | null
+  /** 加载状态 */
+  loading?: boolean
+  /** 错误信息 */
+  error?: Error | null
+}
+
+/**
+ * 组件事件
+ */
+interface Emits {
+  /** 刷新事件 */
+  (e: 'refresh'): void
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  loading: false,
+  error: null
+})
+
+const emit = defineEmits<Emits>()
+
+/**
+ * 根据 pageType 选择对应的页面组件
+ * 使用 defineAsyncComponent 实现组件懒加载
+ */
+const PageComponent = computed(() => {
+  if (!props.config) return null
+
+  const { pageType } = props.config
+
+  // 根据 pageType 动态加载对应的页面组件
+  switch (pageType) {
+    case 'multi-tab-data-management':
+      return defineAsyncComponent({
+        loader: () => import('../pages/MultiTabDataManagementPage.vue'),
+        loadingComponent: ElSkeleton,
+        errorComponent: ElResult,
+        delay: 200,
+        timeout: 10000
+      })
+
+    case 'single-pattern-page':
+      return defineAsyncComponent({
+        loader: () => import('../pages/SinglePatternPage.vue'),
+        loadingComponent: ElSkeleton,
+        errorComponent: ElResult,
+        delay: 200,
+        timeout: 10000
+      })
+
+    case 'mixed-pattern-dashboard':
+      return defineAsyncComponent({
+        loader: () => import('../pages/MixedPatternDashboard.vue'),
+        loadingComponent: ElSkeleton,
+        errorComponent: ElResult,
+        delay: 200,
+        timeout: 10000
+      })
+
+    default:
+      return null
+  }
+})
+
+/**
+ * 处理刷新按钮点击
+ */
+const handleRefresh = () => {
+  emit('refresh')
+}
+
+/**
+ * 处理渲染错误
+ */
+const handleRenderError = (error: Error) => {
+  console.error('[TemplateRenderer] 组件渲染失败:', error)
+  // 错误已由 ErrorBoundary 处理，这里只记录日志
+}
+</script>
+
+<template>
+  <ErrorBoundary @retry="handleRefresh" @error="handleRenderError">
+    <div class="template-renderer">
+      <!-- 加载中状态：显示骨架屏 -->
+      <el-skeleton v-if="loading" :rows="10" animated />
+
+      <!-- 错误状态：显示错误提示 -->
+      <el-result
+        v-else-if="error"
+        icon="error"
+        title="页面加载失败"
+        :sub-title="error.message"
+      >
+        <template #extra>
+          <el-button type="primary" @click="handleRefresh">重试</el-button>
+          <el-button @click="() => $router.push('/')">返回首页</el-button>
+        </template>
+      </el-result>
+
+      <!-- 渲染页面组件 -->
+      <component
+        v-else-if="PageComponent"
+        :is="PageComponent"
+        :config="config"
+      />
+
+      <!-- 不支持的页面类型 -->
+      <el-result
+        v-else
+        icon="warning"
+        title="不支持的页面类型"
+        :sub-title="`pageType: ${config?.pageType || '未知'}`"
+      >
+        <template #extra>
+          <el-button @click="handleRefresh">刷新页面</el-button>
+          <el-button @click="() => $router.push('/')">返回首页</el-button>
+        </template>
+      </el-result>
+    </div>
+  </ErrorBoundary>
+</template>
+
+<style scoped>
+.template-renderer {
+  width: 100%;
+  height: 100%;
+}
+</style>

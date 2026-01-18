@@ -68,6 +68,7 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
     // console.log('route:', route)
     // 1. 生成 meta 菜单元数据
     const meta = {
+      id: route.id, // 添加菜单ID，用于加载页面配置
       title: route.name,
       icon: route.icon,
       hidden: !route.visible,
@@ -159,7 +160,32 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
         data.component = modules[modulesRoutesKeys[index]]
       }
       if (route.children) {
-        data.children = generateRoute(route.children)
+        // 生成子路由时，需要确保子路由的 path 是相对路径
+        // 如果子路由的 path 已经包含父路径的一部分，需要移除
+        const childrenRoutes = generateRoute(route.children)
+        // 修复子路由路径：如果子路由 path 包含父路径，则移除父路径部分
+        const parentPathWithoutQuery = route.path.split('?')[0]
+        const parentPathKey = parentPathWithoutQuery.replace(/^\/+/, '') // 移除开头的 /
+        data.children = childrenRoutes.map(child => {
+          if (child.path && parentPathKey) {
+            // 检查子路由 path 是否包含父路径（考虑有/和没有/的情况）
+            let relativePath = child.path
+            // 如果子路径以父路径开头（带/或不带/），移除父路径部分
+            if (child.path.startsWith(parentPathWithoutQuery)) {
+              relativePath = child.path.replace(parentPathWithoutQuery, '').replace(/^\/+/, '')
+            } else if (child.path.startsWith(parentPathKey)) {
+              relativePath = child.path.replace(parentPathKey, '').replace(/^\/+/, '')
+            }
+            // 如果移除后为空，保持原路径
+            if (relativePath && relativePath !== child.path) {
+              return {
+                ...child,
+                path: relativePath
+              }
+            }
+          }
+          return child
+        })
       }
     }
     res.push(data as AppRouteRecordRaw)

@@ -30,11 +30,30 @@
 </div>
 </template>
 
-<script setup>
-import { ref } from 'vue'
+<script setup lang="ts">
+import { ref, watch } from 'vue'
 import ProTable from '@/components/ProTable/index.vue'
 
 const loading = ref(false)
+const filterText = ref('')
+const treeRef = ref()
+
+// 树节点点击处理
+const handleNodeClick = (data: any) => {
+  console.log('节点点击:', data)
+  // 可以根据节点数据过滤表格
+}
+
+// 树节点过滤方法
+const filterNode = (value: string, data: any) => {
+  if (!value) return true
+  return data.label?.includes(value)
+}
+
+// 监听过滤文本变化
+watch(filterText, (val) => {
+  treeRef.value?.filter(val)
+})
 
 const treeData = [
   {

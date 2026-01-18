@@ -55,19 +55,31 @@ export const useUserStore = defineStore('admin-user', {
       }
       let userInfo = wsCache.get(CACHE_KEY.USER)
       if (!userInfo) {
+        // 没有缓存时才请求接口
         userInfo = await getInfo()
-      } else {
-        // 特殊：在有缓存的情况下，进行加载。但是即使加载失败，也不影响后续的操作，保证可以进入系统
-        try {
-          userInfo = await getInfo()
-        } catch (error) {}
-      }
       this.permissions = new Set(userInfo.permissions || []) // 兜底为 [] https://t.zsxq.com/xCJew
       this.roles = userInfo.roles
       this.user = userInfo.user
       this.isSetUser = true
       wsCache.set(CACHE_KEY.USER, userInfo)
       wsCache.set(CACHE_KEY.ROLE_ROUTERS, userInfo.menus)
+      } else {
+        // 有缓存时直接使用，不请求接口，提升页面打开速度
+        this.permissions = new Set(userInfo.permissions || [])
+        this.roles = userInfo.roles
+        this.user = userInfo.user
+        this.isSetUser = true
+        // 后台静默更新用户信息，不阻塞页面加载
+        getInfo().then((freshUserInfo) => {
+          this.permissions = new Set(freshUserInfo.permissions || [])
+          this.roles = freshUserInfo.roles
+          this.user = freshUserInfo.user
+          wsCache.set(CACHE_KEY.USER, freshUserInfo)
+          wsCache.set(CACHE_KEY.ROLE_ROUTERS, freshUserInfo.menus)
+        }).catch(() => {
+          // 静默更新失败不影响使用
+        })
+      }
     },
     async setUserAvatarAction(avatar: string) {
       const userInfo = wsCache.get(CACHE_KEY.USER)

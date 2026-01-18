@@ -9,7 +9,7 @@
 <script lang="ts" setup>
 // 可以监听 checkInfo 的变化
 import { watch } from 'vue'
-defineOptions({ name: 'textInfoBox' })
+defineOptions({ name: 'TextInfoBox' })
 
 // 使用 defineProps 定义 props
 const props = defineProps<{

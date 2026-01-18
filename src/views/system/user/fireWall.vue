@@ -106,7 +106,7 @@ import * as UserApi from '@/api/system/user'
 import { checkPermi } from '@/utils/permission'
 import UserForm from './UserForm.vue'
 
-defineOptions({ name: 'fireWallTable' })
+defineOptions({ name: 'FireWallTable' })
 
 // 使用 defineProps 定义 props
 const props = defineProps<{ checkInfo?: boolean }>()

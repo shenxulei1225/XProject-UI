@@ -102,40 +102,42 @@
           :style="{ width: sidebarCollapsed ? '0px' : sidebarWidth }"
         >
           <aside class="table-sidebar">
-            <el-tree
-              :data="treeData"
-              :props="treeNodeProps"
-              :default-expand-all="treeDefaultExpandAll"
-              :highlight-current="treeHighlightCurrent"
-              :node-key="treeNodeKey"
-              @node-click="handleTreeNodeClick"
-            >
-              <template #default="{ node, data }">
-                <span
-                  class="tree-node-content"
-                  :class="{ 
-                    'drag-over': dragOverNodeId === getNodeId(data),
-                    'drag-over-before': dragOverNodeId === getNodeId(data) && dragOverPosition === 'before',
-                    'drag-over-after': dragOverNodeId === getNodeId(data) && dragOverPosition === 'after',
-                    'drag-over-inside': dragOverNodeId === getNodeId(data) && dragOverPosition === 'inside',
-                    'dragging': draggedTreeNodeData && getNodeId(draggedTreeNodeData) === getNodeId(data)
-                  }"
-                  draggable="true"
-                  @dragstart="handleTreeNodeDragStart($event, data, node)"
-                  @dragend="handleTreeNodeDragEnd($event)"
-                  @dragover.prevent="handleTreeDragOver($event, data, node)"
-                  @dragleave="handleTreeDragLeave($event)"
-                  @drop.prevent="handleTreeDrop($event, data, node)"
-                >
-                  <template v-if="$slots['tree-node']">
-                    <slot name="tree-node" :node="node" :data="data"></slot>
-                  </template>
-                  <template v-else>
-                    <span>{{ node.label }}</span>
-                  </template>
-                </span>
-              </template>
-            </el-tree>
+            <div class="table-sidebar-content">
+              <el-tree
+                :data="treeData"
+                :props="treeNodeProps"
+                :default-expand-all="treeDefaultExpandAll"
+                :highlight-current="treeHighlightCurrent"
+                :node-key="treeNodeKey"
+                @node-click="handleTreeNodeClick"
+              >
+                <template #default="{ node, data }">
+                  <span
+                    class="tree-node-content"
+                    :class="{ 
+                      'drag-over': dragOverNodeId === getNodeId(data),
+                      'drag-over-before': dragOverNodeId === getNodeId(data) && dragOverPosition === 'before',
+                      'drag-over-after': dragOverNodeId === getNodeId(data) && dragOverPosition === 'after',
+                      'drag-over-inside': dragOverNodeId === getNodeId(data) && dragOverPosition === 'inside',
+                      'dragging': draggedTreeNodeData && getNodeId(draggedTreeNodeData) === getNodeId(data)
+                    }"
+                    draggable="true"
+                    @dragstart="handleTreeNodeDragStart($event, data, node)"
+                    @dragend="handleTreeNodeDragEnd($event)"
+                    @dragover.prevent="handleTreeDragOver($event, data, node)"
+                    @dragleave="handleTreeDragLeave($event)"
+                    @drop.prevent="handleTreeDrop($event, data, node)"
+                  >
+                    <template v-if="$slots['tree-node']">
+                      <slot name="tree-node" :node="node" :data="data"></slot>
+                    </template>
+                    <template v-else>
+                      <span>{{ node.label }}</span>
+                    </template>
+                  </span>
+                </template>
+              </el-tree>
+            </div>
           </aside>
         </div>
 
@@ -705,11 +707,26 @@ watch(
   min-width: 0;
   border: 1px solid var(--el-border-color-light);
   border-radius: 4px;
-  padding: 12px;
+  padding: 0;
   background: var(--el-fill-color-blank);
-  overflow: auto;
+  overflow: hidden;
   transition: opacity 0.24s ease, transform 0.24s ease;
   height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .table-sidebar-content {
+    flex: 1;
+    min-height: 0;
+    padding: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    
+    /* 确保子元素也能正确滚动 */
+    > * {
+      max-height: 100%;
+    }
+  }
 
   :deep(.el-tree) {
     background: transparent;

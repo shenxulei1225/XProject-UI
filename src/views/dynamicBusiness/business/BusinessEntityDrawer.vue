@@ -471,7 +471,19 @@ const loadCategoryTree = async () => {
       categoryTree.value = []
       return
     }
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    console.log('[BusinessEntityDrawer] 🔵 实际调用 API: getCategoryTree', {
+      requestId,
+      businessTypeCode: businessCode,
+      visible: visible.value,
+      timestamp: new Date().toISOString(),
+      callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
+    })
     const res = await CategoryApi.getCategoryTree({ businessTypeCode: businessCode })
+    console.log('[BusinessEntityDrawer] 🔵 API 响应: getCategoryTree', {
+      requestId,
+      resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
+    })
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
     const normalizedTreeData = normalizeTreeData(treeData)
@@ -589,8 +601,19 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
       }
     }
     
-    console.log('查询实体列表参数:', params)
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    console.log('[BusinessEntityDrawer] 🔵 实际调用 API: getBusinessEntityList', {
+      requestId,
+      params,
+      visible: visible.value,
+      timestamp: new Date().toISOString(),
+      callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
+    })
     const res = await BusinessEntityApi.getBusinessEntityList(params)
+    console.log('[BusinessEntityDrawer] 🔵 API 响应: getBusinessEntityList', {
+      requestId,
+      resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
+    })
     console.log('获取到的实体列表:', res)
     const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     console.log('解析后的实体数组:', entities)

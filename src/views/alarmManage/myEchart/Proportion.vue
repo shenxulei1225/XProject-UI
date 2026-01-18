@@ -42,7 +42,8 @@
       </div>
 
       <div class="segment-legend">
-        <div v-for="(item,index) in segments" :key="`${item.key}-legend`" class="legend-item"
+        <div
+v-for="(item,index) in segments" :key="`${item.key}-legend`" class="legend-item"
         :style="{
             textAlign:`${index===0?'left':index===segments.length-1?'right':'center'}`}">
           <span class="legend-dot" :style="{ backgroundColor: item.dot }"></span>

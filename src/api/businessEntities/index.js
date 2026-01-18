@@ -94,6 +94,17 @@ export const getBusinessEntityTree = (params) => {
   return request.get({ url: '/system/architecture/entity/tree', params })
 }
 
+// 【模式G】按分类查询跨业务类型的实体
+// categoryId 分类ID（必填，如区域分类ID）
+// entitySourceBusinessType 实体来源业务类型（必填，如 equipment）
+// 返回：关联的实体列表（树形结构）
+export const getEntitiesByCategoryCrossBusiness = (categoryId, entitySourceBusinessType) => {
+  return request.get({ 
+    url: '/system/architecture/entity/by-category-cross-business', 
+    params: { categoryId, entitySourceBusinessType } 
+  })
+}
+
 // 获取关联到指定实体的其他实体列表（反向查询）
 // id 目标实体ID（必填）
 // modelCode 过滤条件：只返回指定 Model 的关联 Entity（可选）

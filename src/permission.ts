@@ -64,18 +64,32 @@ router.beforeEach(async (to, from, next) => {
     if (to.path === '/login') {
       next({ path: '/' })
     } else {
-      // 获取所有字典
       const dictStore = useDictStoreWithOut()
       const userStore = useUserStoreWithOut()
       const permissionStore = usePermissionStoreWithOut()
+      
+      // 优化：并行加载字典和用户信息，而不是串行等待
+      const promises: Promise<any>[] = []
+      const needLoadUserInfo = !userStore.getIsSetUser
+      
+      // 如果字典未加载，添加到并行任务
       if (!dictStore.getIsSetDict) {
-        await dictStore.setDictMap()
+        promises.push(dictStore.setDictMap())
       }
-      if (!userStore.getIsSetUser) {
+      
+      // 如果用户信息未加载，添加到并行任务
+      if (needLoadUserInfo) {
         isRelogin.show = true
-        await userStore.setUserInfoAction()
+        promises.push(userStore.setUserInfoAction())
+      }
+      
+      // 并行执行所有任务
+      if (promises.length > 0) {
+        await Promise.all(promises)
         isRelogin.show = false
-        // 后端过滤菜单
+        
+        // 只有在用户信息加载后才生成路由
+        if (needLoadUserInfo) {
         await permissionStore.generateRoutes()
         permissionStore.getAddRouters.forEach((route) => {
           router.addRoute(route as unknown as RouteRecordRaw) // 动态添加可访问路由表
@@ -86,6 +100,9 @@ router.beforeEach(async (to, from, next) => {
         const { paramsObject: query } = parseURL(redirect)
         const nextData = to.path === redirect ? { ...to, replace: true } : { path: redirect, query }
         next(nextData)
+        } else {
+          next()
+        }
       } else {
         next()
       }

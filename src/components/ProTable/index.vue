@@ -1,71 +1,9 @@
 <template>
   <section class="pro-table">
-    <!-- 搜索卡片 -->
-    <el-card v-if="searchFields.length" shadow="never" class="mb-10px border-radius-base search-card">
-      <el-form
-        ref="searchFormRef"
-        :inline="true"
-        :model="searchModel"
-        class="search-form"
-      >
-        <el-form-item
-          v-for="field in searchFields"
-          :key="field.prop"
-          :label="field.label"
-          :prop="field.prop"
-          :style="{ width: getFieldWidth(field) }"
-        >
-          <!-- 输入型搜索 -->
-          <el-input
-            v-if="field.searchType === 'input'"
-            v-model="searchModel[field.prop]"
-            :placeholder="field.placeholder || `请输入${field.label}`"
-            clearable
-            @keyup.enter="handleSearch"
-          />
-          <!-- 选择型搜索 -->
-          <el-select
-            v-else-if="field.searchType === 'select'"
-            v-model="searchModel[field.prop]"
-            :placeholder="field.placeholder || `请选择${field.label}`"
-            clearable
-          >
-            <el-option
-              v-for="opt in field.options || []"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </el-select>
-          <!-- 默认以输入框渲染 -->
-          <el-input
-            v-else
-            v-model="searchModel[field.prop]"
-            :placeholder="field.placeholder || `请输入${field.label}`"
-            clearable
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch" class="btnAnimation">
-            <img :src="search_light" class="button-icon mr-4px" />
-            搜索
-          </el-button>
-          <el-button @click="handleReset" class="btnAnimation">
-            <svg class="button-icon mr-4px mb-1px" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M42 8V24" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M6 24L6 40" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M42 24C42 14.0589 33.9411 6 24 6C18.9145 6 14.3216 8.10896 11.0481 11.5M6 24C6 33.9411 14.0589 42 24 42C28.8556 42 33.2622 40.0774 36.5 36.9519" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            重置
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
     <!-- 表格区 -->
     <el-card shadow="never" class="table-card border-radius-base">
-      <div class="table-toolbar">
+      <!-- 顶部工具栏：仅在没有左侧面板或侧栏收起时显示 -->
+      <div v-if="!hasLeftPanel || sidebarCollapsed" class="table-toolbar">
         <div class="toolbar-left">
           <el-button
             v-if="hasLeftPanel"
@@ -76,10 +14,61 @@
             </el-icon>
             {{ sidebarCollapsed ? '展开侧栏' : '收起侧栏' }}
           </el-button>
-          <el-button type="primary" @click="handleAdd" class="btnAnimation">
+          <el-button v-if="!hideToolbarAddButton" type="primary" @click="handleAdd" class="btnAnimation">
             <img :src="add_light" class="button-icon mr-4px" />
             {{ addButtonText }}
           </el-button>
+          <slot name="toolbar-left"></slot>
+          <!-- 搜索区域 -->
+          <div v-if="searchFields.length" class="toolbar-search">
+            <el-form
+              ref="searchFormRef"
+              :inline="true"
+              :model="searchModel"
+              class="toolbar-search-form"
+            >
+              <el-form-item
+                v-for="field in searchFields"
+                :key="field.prop"
+                :label="field.searchLabel !== undefined ? field.searchLabel : field.label"
+                :prop="field.prop"
+                class="toolbar-search-item"
+              >
+                <el-input
+                  v-if="field.searchType === 'input' || !field.searchType"
+                  v-model="searchModel[field.prop]"
+                  :placeholder="field.placeholder || `请输入${field.label}`"
+                  clearable
+                  size="default"
+                  style="width: 180px"
+                  @keyup.enter="handleSearch"
+                />
+                <el-select
+                  v-else-if="field.searchType === 'select'"
+                  v-model="searchModel[field.prop]"
+                  :placeholder="field.placeholder || `请选择${field.label}`"
+                  clearable
+                  size="default"
+                  style="width: 180px"
+                >
+                  <el-option
+                    v-for="opt in field.options || []"
+                    :key="opt.value"
+                    :label="opt.label"
+                    :value="opt.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item class="toolbar-search-item">
+                <el-button type="primary" @click="handleSearch">
+                  <el-icon class="mr-4px"><Search /></el-icon>
+                  搜索
+                </el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <!-- 搜索区域后的插槽 -->
+          <slot name="toolbar-after-search"></slot>
           <!-- 筛选标签区域 -->
           <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
             <span class="filter-tags-label">筛选内容：</span> 
@@ -94,13 +83,18 @@
               {{ tag.label }}: {{ tag.displayValue }}
             </el-tag>
           </div>
-          <slot name="toolbar-left"></slot>
+        </div>
+        <!-- 中间操作区域插槽 -->
+        <div class="toolbar-center">
+          <slot name="toolbar-center"></slot>
         </div>
         <div class="toolbar-right">
+          <!-- 工具栏右侧插槽 -->
+          <slot name="toolbar-right"></slot>
           <div class="toolbar-actions">
             <el-popover placement="bottom" trigger="click" width="220">
               <template #reference>
-                <el-button text  class="column-display-btn">
+                <el-button text class="column-display-btn">
                   <el-icon><Setting /></el-icon>
                 </el-button>
               </template>
@@ -112,11 +106,6 @@
                 </div>
               </el-checkbox-group>
             </el-popover>
-            
-            <span class="divider"></span>
-            <el-button text class="refresh-btn" @click="handleRefresh">
-              <el-icon><RefreshRight /></el-icon>
-            </el-button>
           </div>
         </div>
       </div>
@@ -129,20 +118,31 @@
           :style="{ width: sidebarCollapsed ? '0px' : sidebarWidth }"
         >
           <aside class="table-sidebar">
+            <!-- 左侧面板头部：收起按钮 -->
+            <div class="table-sidebar-header">
+              <el-button size="default" @click="toggleSidebar">
+                <el-icon class="mr-4px">
+                  <Fold />
+                </el-icon>
+                收起侧栏
+              </el-button>
+            </div>
             <!-- 左侧面板顶部自定义区域（例如业务类型字典切换） -->
             <slot name="left-panel-top"></slot>
-            <!-- 如果传入了 treeData，则渲染树形结构 -->
-            <template v-if="treeData !== undefined">
-              <el-tree
-                v-if="treeData && treeData.length > 0"
-                ref="treeRef"
-                :data="treeData"
-                :props="treeNodeProps"
-                :default-expand-all="treeDefaultExpandAll"
-                :highlight-current="treeHighlightCurrent"
-                :node-key="treeNodeKey"
-                @node-click="handleTreeNodeClick"
-              >
+            <!-- 左侧面板内容区域（可滚动） -->
+            <div class="table-sidebar-content">
+              <!-- 如果传入了 treeData，则渲染树形结构 -->
+              <template v-if="treeData !== undefined">
+                <el-tree
+                  v-if="treeData && treeData.length > 0"
+                  ref="treeRef"
+                  :data="treeData"
+                  :props="treeNodeProps"
+                  :default-expand-all="treeDefaultExpandAll"
+                  :highlight-current="treeHighlightCurrent"
+                  :node-key="treeNodeKey"
+                  @node-click="handleTreeNodeClick"
+                >
                 <template #default="{ node, data }">
                   <span
                     class="tree-node-content"
@@ -179,6 +179,7 @@
             </template>
             <!-- 否则使用插槽（向后兼容） -->
             <slot v-else name="left-panel"></slot>
+            </div>
           </aside>
         </div>
 
@@ -186,6 +187,108 @@
           class="table-content"
           :class="{ 'with-sidebar-gap': hasLeftPanel && !sidebarCollapsed }"
         >
+          <!-- 右侧内容区工具栏：仅在有左侧面板且未收起时显示 -->
+          <div v-if="hasLeftPanel && !sidebarCollapsed" class="table-toolbar content-toolbar">
+            <div class="toolbar-left">
+              <el-button v-if="!hideToolbarAddButton" type="primary" @click="handleAdd" class="btnAnimation">
+                <img :src="add_light" class="button-icon mr-4px" />
+                {{ addButtonText }}
+              </el-button>
+              <slot name="toolbar-left"></slot>
+              <!-- 搜索区域 -->
+              <div v-if="searchFields.length" class="toolbar-search">
+                <el-form
+                  :inline="true"
+                  :model="searchModel"
+                  class="toolbar-search-form"
+                >
+                  <el-form-item
+                    v-for="field in searchFields"
+                    :key="field.prop"
+                    :label="field.searchLabel !== undefined ? field.searchLabel : field.label"
+                    :prop="field.prop"
+                    class="toolbar-search-item"
+                  >
+                    <el-input
+                      v-if="field.searchType === 'input' || !field.searchType"
+                      v-model="searchModel[field.prop]"
+                      :placeholder="field.placeholder || `请输入${field.label}`"
+                      clearable
+                      size="default"
+                      style="width: 180px"
+                      @keyup.enter="handleSearch"
+                    />
+                    <el-select
+                      v-else-if="field.searchType === 'select'"
+                      v-model="searchModel[field.prop]"
+                      :placeholder="field.placeholder || `请选择${field.label}`"
+                      clearable
+                      size="default"
+                      style="width: 180px"
+                    >
+                      <el-option
+                        v-for="opt in field.options || []"
+                        :key="opt.value"
+                        :label="opt.label"
+                        :value="opt.value"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item class="toolbar-search-item">
+                    <el-button type="primary" @click="handleSearch">
+                      <el-icon class="mr-4px"><Search /></el-icon>
+                      搜索
+                    </el-button>
+                  </el-form-item>
+                </el-form>
+              </div>
+              <!-- 搜索区域后的插槽 -->
+              <slot name="toolbar-after-search"></slot>
+              <!-- 筛选标签区域 -->
+              <div v-if="activeFilterTags.length > 0" class="filter-tags-container">
+                <span class="filter-tags-label">筛选内容：</span> 
+                <el-tag
+                  v-for="tag in activeFilterTags"
+                  :key="tag.prop"
+                  closable
+                  type="primary"
+                  class="filter-tag"
+                  @close="handleFilterTagClose(tag.prop)"
+                >
+                  {{ tag.label }}: {{ tag.displayValue }}
+                </el-tag>
+              </div>
+            </div>
+            <!-- 中间操作区域插槽 -->
+            <div class="toolbar-center">
+              <slot name="toolbar-center"></slot>
+            </div>
+            <div class="toolbar-right">
+              <!-- 工具栏右侧插槽 -->
+              <slot name="toolbar-right"></slot>
+              <div class="toolbar-actions">
+                <el-popover placement="bottom" trigger="click" width="220">
+                  <template #reference>
+                    <el-button text class="column-display-btn">
+                      <el-icon><Setting /></el-icon>
+                    </el-button>
+                  </template>
+                  <el-checkbox-group v-model="visibleColumns">
+                    <div v-for="col in columns" :key="col.prop" class="column-checkbox">
+                      <el-checkbox :label="col.prop" :disabled="col.disableToggle">
+                        {{ col.label }}
+                      </el-checkbox>
+                    </div>
+                  </el-checkbox-group>
+                </el-popover>
+                
+                <span class="divider"></span>
+                <el-button text class="refresh-btn" @click="handleRefresh">
+                  <el-icon><RefreshRight /></el-icon>
+                </el-button>
+              </div>
+            </div>
+          </div>
           <el-table
             v-loading="loading"
             :data="data"
@@ -314,7 +417,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Expand, Fold, Setting, RefreshRight, Filter } from '@element-plus/icons-vue'
+import { Expand, Fold, Setting, RefreshRight, Filter, Search } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useSlots, watch } from 'vue'
 import add_light from '@/assets/svgs/add_light.svg'
 import search_light from '@/assets/svgs/search_light.svg'
@@ -424,6 +527,8 @@ const props = defineProps<{
   treeHighlightCurrent?: boolean
   /** 新增按钮文本 */
   addButtonText?: string
+  /** 隐藏工具栏中的添加按钮（用于自定义添加按钮位置） */
+  hideToolbarAddButton?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -503,6 +608,7 @@ const sidebarWidth = computed(() => {
 const searchFields = computed(() => props.columns?.filter((c) => c.search) || [])
 
 const addButtonText = computed(() => props.addButtonText || '新增')
+const hideToolbarAddButton = computed(() => props.hideToolbarAddButton || false)
 
 const initState = () => {
   // 初始化搜索模型
@@ -1116,6 +1222,17 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+  /* 使用 border-box：height 包含 padding 和 border */
+  /* 需要：32px按钮高度 + 8px底部间距 + 1px边框 = 41px（与左侧一致） */
+  height: 41px; /* 32px(按钮) + 8px(底部间距) + 1px(边框) */
+  box-sizing: border-box;
+  padding-bottom: 8px; /* 底部间距，包含在 height 内 */
+  border-bottom: 1px solid transparent; /* 添加透明边框，确保高度计算一致 */
+}
+
+.content-toolbar {
+  margin-top: 0; /* 确保从顶部开始，与左侧面板头部对齐 */
+  margin-bottom: 8px;
 }
 
 .toolbar-left {
@@ -1123,6 +1240,33 @@ defineExpose({
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.toolbar-search {
+  display: flex;
+  align-items: center;
+  margin-left: 8px;
+  
+  .toolbar-search-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    
+    :deep(.el-form-item) {
+      margin-bottom: 0;
+      margin-right: 0;
+    }
+    
+    .toolbar-search-item {
+      margin-bottom: 0;
+    }
+  }
+}
+
+.toolbar-center {
+  display: flex;
+  align-items: center;
 }
 
 .filter-tags-container {
@@ -1250,12 +1394,38 @@ defineExpose({
   width: 100%;
   min-width: 0;
   border: 1px solid var(--el-border-color-light);
-  border-radius: 4px;
-  padding: 12px;
+  border-top: none; /* 去掉顶部边框，让头部区域看起来没有边框 */
+  border-radius: 0 0 4px 4px; /* 只保留底部圆角 */
+  padding: 0 12px 12px 12px; /* 顶部无 padding，确保头部与右侧工具栏对齐 */
   background: var(--el-fill-color-blank);
   overflow: auto;
   transition: opacity 0.24s ease, transform 0.24s ease;
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  
+  .table-sidebar-header {
+    margin: 0 -12px 8px -12px; /* 负 margin 抵消左右 padding，使头部横跨整个宽度 */
+    padding: 0 12px 0 12px; /* 左右 padding，无上下 padding */
+    border-bottom: 1px solid var(--el-border-color-light); /* 恢复底部分割线 */
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    /* 使用 border-box：height 包含 padding 和 border */
+    /* 需要：32px按钮高度 + 8px底部间距 + 8px额外间距（与右侧工具栏底部间距对齐）+ 1px边框 = 49px（与右侧表格上沿对齐） */
+    height: 49px; /* 32px(按钮) + 8px(底部间距) + 8px(额外间距) + 1px(边框) */
+    box-sizing: border-box;
+    padding-bottom: 16px; /* 底部间距，包含在 height 内，使分割线与右侧表格上沿对齐 */
+  }
+  
+  /* 左侧面板顶部固定区域（Tab选择器等） */
+  /* 注意：插槽内容会被直接插入到DOM中，ViewSelector组件本身已有flex-shrink: 0 */
+  
+  .table-sidebar-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
 
   :deep(.el-tree) {
     background: transparent;

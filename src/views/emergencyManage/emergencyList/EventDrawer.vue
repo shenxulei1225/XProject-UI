@@ -1,6 +1,7 @@
 <template>
   <el-drawer v-model="visible" :title="drawerTitle" direction="rtl" size="50%" :close-on-click-modal="false" class="eventForm-drawer">
-    <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="120px"
+    <el-form
+ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="120px"
       style="padding: 20px">
       <el-form-item label="事件编号" prop="eventCode">
         <el-input v-model="formData.eventCode" placeholder="系统按时间自动生成" disabled />
@@ -33,12 +34,14 @@
       </el-form-item> -->
 
       <el-form-item label="发生时间" prop="occurredAt" required>
-        <el-date-picker v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+        <el-date-picker
+v-model="formData.occurredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
           placeholder="请选择发生时间" style="width: 100%" />
       </el-form-item>
 
       <el-form-item label="发现时间" prop="discoveredAt">
-        <el-date-picker v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+        <el-date-picker
+v-model="formData.discoveredAt" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
           placeholder="请选择发现时间" style="width: 100%" />
       </el-form-item>
 

@@ -155,7 +155,5 @@ const handleReset = () => {
 </script>
 
 <style scoped lang="scss">
-.proTableContentHeight {
-  height: calc(100vh - 70px);
-}
+/* 使用全局 .proTableContentHeight 样式 */
 </style>

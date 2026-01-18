@@ -62,6 +62,16 @@ export default ({command, mode}: ConfigEnv): UserConfig => {
                 }
             ]
         },
+        optimizeDeps: {
+            include, 
+            exclude,
+            // 优化：强制预构建常用依赖，减少首次加载时间
+            force: false, // 设置为 true 可强制重新预构建，开发时设为 false 以利用缓存
+            // 优化：esbuild 选项，提升预构建速度
+            esbuildOptions: {
+                target: 'esnext'
+            }
+        },
         build: {
             minify: 'terser',
             outDir: env.VITE_OUT_DIR || 'dist',
@@ -82,7 +92,9 @@ export default ({command, mode}: ConfigEnv): UserConfig => {
                     }
                 },
             },
-        },
-        optimizeDeps: {include, exclude}
+            // 优化：提升构建性能
+            chunkSizeWarningLimit: 1000, // 调整 chunk 大小警告阈值
+            reportCompressedSize: false, // 禁用压缩大小报告，提升构建速度
+        }
     }
 }

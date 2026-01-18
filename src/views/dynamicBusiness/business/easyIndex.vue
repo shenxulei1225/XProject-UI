@@ -227,9 +227,16 @@ import * as CategoryApi from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
 
-// 当前业务类型（从路由 meta.query 中获取，与 classIndex 保持一致）
+// 当前业务类型（从路由 query 中获取）
 const route = useRoute()
-const currentBusinessType = computed(() => (route.meta as any)?.query?.query)
+const currentBusinessType = computed(() => {
+  // 优先从 route.query 获取（标准方式）
+  if (route.query.query) {
+    return String(route.query.query)
+  }
+  // 兼容旧的 meta.query 方式
+  return (route.meta as any)?.query?.query || ''
+})
 
 // 选择设备类型弹窗引用
 const deviceTypeSelectDialogRef = ref<any>(null)
@@ -393,6 +400,10 @@ const handleDeviceTypeSelect = (type: string) => {
   console.log('选择的设备类型:', type)
   // 新建模型时直接打开模型管理抽屉
   if (type === 'custom' && modelManageDrawerRef.value) {
+    // 先关闭选择弹窗
+    if (deviceTypeSelectDialogRef.value?.close) {
+      deviceTypeSelectDialogRef.value.close()
+    }
     modelManageDrawerRef.value.open(currentBusinessType.value)
     return
   }
@@ -680,12 +691,28 @@ onMounted(async () => {
   gap: 16px;
   padding: 16px;
   background: #f5f7fa;
-  height: calc(100vh - 120px);
+  /* 修复：使用正确的高度计算 */
+  height: calc(100vh - var(--top-tool-height, 50px) - var(--tags-view-height, 35px) - var(--app-content-padding, 10px) * 2);
   box-sizing: border-box;
+  overflow: hidden; /* 防止整个布局滚动 */
 }
 
 .panel {
   height: 100%;
+  display: flex;
+  flex-direction: column; /* 使用 flex 布局 */
+  overflow: hidden; /* 防止面板本身滚动 */
+  
+  :deep(.el-card__header) {
+    flex-shrink: 0; /* 防止头部被压缩 */
+  }
+  
+  :deep(.el-card__body) {
+    flex: 1;
+    min-height: 0; /* 重要：让 flex 子元素可以收缩 */
+    overflow: hidden;
+    padding: 0; /* 移除默认padding */
+  }
 }
 
 .panel-header {
@@ -702,9 +729,10 @@ onMounted(async () => {
 }
 
 .entity-tree-wrapper {
-  padding: 8px 0;
-  height: calc(100% - 60px);
-  overflow-y: auto;
+  padding: 12px; /* 添加内边距 */
+  height: 100%; /* 占满父容器 */
+  overflow-y: auto; /* 允许滚动 */
+  overflow-x: hidden;
 }
 
 .empty-block {

@@ -177,7 +177,7 @@
         </div>
       </template>
     </el-dialog>
-    <FormConfig ref="formConfigRef" @setData="saveConfig"/>
+    <FormConfig ref="formConfigRef" @set-data="saveConfig"/>
   </div>
 </template>
 
