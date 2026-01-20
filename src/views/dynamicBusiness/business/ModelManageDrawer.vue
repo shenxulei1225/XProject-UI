@@ -11,74 +11,12 @@
     <div class="model-manage-content">
       <!-- 左侧：模板和模型树 -->
       <div class="model-tree-section">
-        <!-- 上：模板树 -->
-        <!-- <div class="template-tree-section">
-          <div class="section-header">
-            <h3 class="section-title">模板
-              <span style="font-size: 12px; color: #909399; margin-left: 10px;">常用基础字段集</span>
-            </h3>
-            <el-button type="primary" size="small" @click="handleCreateTemplate">
-              <el-icon><Plus /></el-icon>
-              新增模板
-            </el-button>
-          </div>
-          <div class="tree-container">
-            <el-tree
-              v-if="templateTree.length > 0"
-              ref="templateTreeRef"
-              :data="templateTree"
-              :props="{ children: 'children', label: 'name' }"
-              :default-expand-all="true"
-              :highlight-current="true"
-              :expand-on-click-node="false"
-              node-key="id"
-              @node-click="handleTemplateNodeClick"
-            >
-              <template #default="{ node, data }">
-                <div 
-                  class="tree-node-content"
-                  :draggable="true"
-                  @dragstart="handleTemplateDragStart(data, $event)"
-                  @dragend="handleTemplateDragEnd"
-                >
-                  <span class="tree-node-main">
-                    <el-tag type="success" size="small" class="template-tag">
-                      模板
-                    </el-tag>
-                    <span class="node-label">{{ node.label }}</span>
-                  </span>
-                  <div class="tree-node-actions" @click.stop>
-                    <el-button
-                      type="primary"
-                      link
-                      size="small"
-                      @click.stop="handleEditTemplate(data)"
-                      title="编辑"
-                    >
-                      <el-icon><Edit /></el-icon>
-                    </el-button>
-                    <el-button
-                      type="danger"
-                      link
-                      size="small"
-                      @click.stop="handleDeleteTemplate(data)"
-                      title="删除"
-                    >
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
-                  </div>
-                </div>
-              </template>
-            </el-tree>
-            <el-empty v-else description="暂无模板数据" :image-size="80" />
-          </div>
-        </div> -->
 
         <!-- 下：模型树 -->
         <div class="model-tree-section-bottom" ref="modelTreeSectionBottomRef">
           <div class="section-header">
             <h3 class="section-title">模型
-              <span v-if="!modelSearchExpanded" style="font-size: 12px; color: #909399; margin-left: 10px;">基础字段集基础上扩展的字段集</span>
+              <!-- <span v-if="!modelSearchExpanded" style="font-size: 12px; color: #909399; margin-left: 10px;">基础字段集基础上扩展的字段集</span> -->
             </h3>
             <div class="header-actions">
               <div
@@ -1040,7 +978,7 @@ defineOptions({ name: 'ModelManageDrawer' })
 const props = defineProps<{
   currentBusinessType?: string | number
 }>()
-
+console.log(props.currentBusinessType)
 const emit = defineEmits<{
   close: []
 }>()

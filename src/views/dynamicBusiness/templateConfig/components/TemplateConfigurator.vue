@@ -1,12 +1,23 @@
 <template>
   <el-dialog
     v-model="dialogVisible"
-    title="配置页面模板"
     width="90%"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     fullscreen
   >
+    <template #header>
+      <div class="dialog-header">
+        <el-button
+          type="primary"
+          :icon="ArrowLeft"
+          @click="handleBack"
+        >
+          返回
+        </el-button>
+        <span class="dialog-title">配置页面模板</span>
+      </div>
+    </template>
     <div class="configurator-layout">
       <!-- 左侧：配置表单 -->
       <div class="config-panel">
@@ -38,7 +49,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
+import { ArrowLeft } from '@element-plus/icons-vue';
 import ConfigForm from './ConfigForm.vue';
 import TemplatePreview from './TemplatePreview.vue';
 import { useTemplatePreview, type ConfigFormData } from '../hooks/useTemplatePreview';
@@ -76,6 +88,7 @@ const emit = defineEmits<Emits>();
 
 // 路由和菜单刷新相关
 const router = useRouter();
+const route = useRoute();
 const { wsCache } = useCache();
 const permissionStore = usePermissionStoreWithOut();
 const userStore = useUserStoreWithOut();
@@ -108,44 +121,113 @@ const { generatePageConfig, validatePageConfig } = useConfigGenerator();
 // 获取错误对象（兼容旧接口）
 const errorsObj = computed(() => getErrorsObject());
 
-// Initializes form data from the template
+// Initializes form data from the template or existing config
 const initFormData = async () => {
   console.log('[TemplateConfigurator] initFormData called');
   
-  if (!props.template) {
-    initializing.value = true;
-    await new Promise(resolve => setTimeout(resolve, 300));
-  }
+  initializing.value = true;
+  
+  try {
+    // 编辑模式：从配置ID加载现有配置
+    if (props.configId) {
+      await loadExistingConfig();
+      return;
+    }
+    
+    // 创建模式：从模板初始化
+    if (!props.template) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      if (!props.template) {
+        initializing.value = false;
+        return;
+      }
+    }
 
-  if (!props.template) {
+    // Extract data from template configuration
+    const config = props.template.config;
+    console.log('[TemplateConfigurator] config:', config);
+
+    formData.value = {
+      pageName: config.pageName || '',
+      businessType: props.businessType || config.businessType || '',
+      tabs: config.views?.map((view: any, index: number) => {
+        const tabId = view.id || `tab-${index}`;
+        console.log('[TemplateConfigurator] Creating tab:', { tabId, viewName: view.name });
+        return {
+          id: tabId,
+          name: view.name || '',
+          pattern: view.pattern || 'A',
+          leftTreeBusinessType: view.leftTreeBusinessType,
+          displayOrder: view.displayOrder ?? index,
+        };
+      }) || [],
+      fields: config.views?.[0]?.fields || config.fields || [],
+    };
+
+    console.log('[TemplateConfigurator] formData initialized:', formData.value);
+    clearErrors();
+  } finally {
     initializing.value = false;
-    return;
   }
+};
 
-  // Extract data from template configuration
-  const config = props.template.config;
-  console.log('[TemplateConfigurator] config:', config);
+/**
+ * 加载现有配置（编辑模式）
+ */
+const loadExistingConfig = async () => {
+  try {
+    const { PageConfigApi } = await import('@/api/system/pageConfig');
+    const config = await PageConfigApi.getPageConfig(props.configId!);
+    
+    console.log('[TemplateConfigurator] 加载现有配置:', config);
+    
+    const configData = config.config || {};
+    
+    // 将配置数据转换为表单数据格式
+    formData.value = {
+      pageName: configData.pageName || '',
+      businessType: props.businessType || configData.businessType || '',
+      tabs: (configData.views || []).map((view: any, index: number) => {
+        return {
+          id: view.id || `tab-${index}`,
+          name: view.name || '',
+          pattern: view.pattern || 'A',
+          leftTreeBusinessType: view.leftTreeBusinessType || '',
+          displayOrder: view.displayOrder ?? index,
+        };
+      }),
+      fields: configData.fields || [],
+    };
+    
+    console.log('[TemplateConfigurator] 表单数据已加载:', formData.value);
+    clearErrors();
+  } catch (error: any) {
+    console.error('[TemplateConfigurator] 加载配置失败:', error);
+    throw error;
+  }
+};
 
-  formData.value = {
-    pageName: config.pageName || '',
-    businessType: props.businessType || config.businessType || '',
-    tabs: config.views?.map((view: any, index: number) => {
-      const tabId = view.id || `tab-${index}`;
-      console.log('[TemplateConfigurator] Creating tab:', { tabId, viewName: view.name });
-      return {
-        id: tabId,
-        name: view.name || '',
-        pattern: view.pattern || 'A',
-        leftTreeBusinessType: view.leftTreeBusinessType,
-        displayOrder: view.displayOrder ?? index,
-      };
-    }) || [],
-    fields: config.views?.[0]?.fields || [],
-  };
-
-  console.log('[TemplateConfigurator] formData initialized:', formData.value);
+/**
+ * 处理返回
+ */
+const handleBack = () => {
+  dialogVisible.value = false;
   clearErrors();
-  initializing.value = false;
+  
+  // 根据来源参数返回对应的页面
+  const fromParam = route.query.from;
+  if (fromParam === 'pages') {
+    // 从 pages 页面来的，返回 pages 页面
+    const businessCode = route.query.businessCode as string;
+    if (businessCode) {
+      router.push(`/dynamicBusiness/${businessCode}/pages`);
+    } else {
+      router.push('/dynamicBusiness/portal');
+    }
+  } else {
+    // 默认返回门户页面
+    router.push('/dynamicBusiness/portal');
+  }
 };
 
 /**
@@ -188,8 +270,13 @@ const handleApply = async () => {
     // 4. 应用模板
     applying.value = true;
 
+    // 编辑模式：使用现有的 menuId；创建模式：使用 0 表示自动创建菜单
+    const menuId = props.configId ? (props.menuId || 0) : 0;
+    
+    console.log('[TemplateConfigurator] 应用模板 - 编辑模式:', !!props.configId, 'menuId:', menuId);
+    
     const response = await applyTemplate({
-      menuId: props.menuId || 0, // 0 表示自动创建菜单
+      menuId: menuId, // 编辑模式时使用现有 menuId，创建模式时使用 0 表示自动创建菜单
       parentMenuId: props.parentMenuId || undefined, // 父菜单ID，用于创建子菜单
       templateId: props.template?.templateId || '',
       pageName: formData.value.pageName,
@@ -305,10 +392,27 @@ watch(
   { immediate: true }
 );
 
+// 监听配置ID变化，初始化表单（编辑模式）
+watch(
+  () => props.configId,
+  () => {
+    if (props.configId && dialogVisible.value) {
+      initFormData();
+    }
+  },
+  { immediate: true }
+);
+
 // 监听对话框打开，初始化表单
 watch(dialogVisible, (newVal) => {
-  if (newVal && props.template) {
-    initFormData();
+  if (newVal) {
+    if (props.configId) {
+      // 编辑模式：从配置ID加载
+      initFormData();
+    } else if (props.template) {
+      // 创建模式：从模板初始化
+      initFormData();
+    }
   }
 });
 </script>
@@ -358,5 +462,27 @@ watch(dialogVisible, (newVal) => {
 :deep(.el-dialog__footer) {
   padding: 16px 20px;
   border-top: 1px solid #e4e7ed;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .back-button {
+    padding: 0;
+    font-size: 14px;
+    color: var(--el-text-color-primary);
+    
+    &:hover {
+      color: var(--el-color-primary);
+    }
+  }
+
+  .dialog-title {
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+  }
 }
 </style>

@@ -25,10 +25,7 @@
       </el-form-item>
 
       <el-form-item label="业务图标" prop="icon">
-        <el-input
-          v-model="formData.icon"
-          placeholder="可选，如：📦"
-        />
+        <IconSelect v-model="formData.icon" clearable />
       </el-form-item>
 
       <el-form-item label="业务描述" prop="description">
@@ -54,6 +51,7 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { ElForm, ElMessage } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
+import { IconSelect } from '@/components/Icon'
 import { pinyin } from 'pinyin-pro'
 import type { BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
 import { checkBusinessCodeExists, checkBusinessNameExists } from '@/api/system/businessPortal'

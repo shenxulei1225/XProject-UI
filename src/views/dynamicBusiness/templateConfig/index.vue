@@ -26,6 +26,7 @@
       :parent-menu-id="parentMenuId"
       :business-type="businessType"
       :config-id="configId"
+      :menu-id="currentMenuId ?? undefined"
       @success="handleConfigSuccess"
     />
   </div>
@@ -50,6 +51,7 @@ const userStore = useUserStoreWithOut()
 const parentMenuId = ref<number | null>(null)
 const businessType = ref<string>('')
 const configId = ref<number | null>(null)
+const currentMenuId = ref<number | null>(null)
 const isEditMode = ref(false)
 
 // 模板选择器显示状态
@@ -96,14 +98,45 @@ onMounted(async () => {
 async function loadPageConfig(id: number) {
   try {
     const { PageConfigApi } = await import('@/api/system/pageConfig')
+    const { useTemplateLoader } = await import('./hooks/useTemplateLoader')
+    
+    // 1. 加载配置数据
     const config = await PageConfigApi.getPageConfig(id)
+    console.log('[templateConfig] 加载页面配置:', config)
     
-    // TODO: 根据配置加载模板和表单数据
-    // 这里需要根据实际的配置结构来加载
-    ElMessage.info('编辑模式功能开发中...')
+    // 2. 根据 pageType 查找对应的模板
+    // pageType 映射关系：data_management -> 多Tab数据管理页面模板
+    const pageTypeToTemplateType: Record<string, string> = {
+      'data_management': 'multi-tab-data-management',
+      'multi-tab-data-management': 'multi-tab-data-management',
+      'single-pattern-page': 'single-pattern-page',
+      'mixed-pattern-dashboard': 'mixed-pattern-dashboard'
+    }
     
-    // 临时：直接打开配置器（需要后续实现加载逻辑）
+    const templateType = pageTypeToTemplateType[config.pageType] || config.pageType
+    
+    // 3. 加载模板列表并查找匹配的模板
+    const templateLoader = useTemplateLoader()
+    await templateLoader.loadTemplates()
+    
+    const matchedTemplate = templateLoader.templates.value.find(
+      (t: any) => t.pageType === templateType || t.templateId === templateType
+    )
+    
+    if (!matchedTemplate) {
+      ElMessage.error(`未找到页面类型 "${config.pageType}" 对应的模板`)
+      return
+    }
+    
+    // 4. 设置模板、配置ID和菜单ID
+    selectedTemplate.value = matchedTemplate
+    configId.value = config.id
+    currentMenuId.value = config.menuId
+    
+    // 5. 打开配置器
     configuratorVisible.value = true
+    
+    ElMessage.success('配置加载成功')
   } catch (error: any) {
     console.error('[templateConfig] 加载页面配置失败:', error)
     ElMessage.error(error.message || '加载页面配置失败')

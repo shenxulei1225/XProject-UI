@@ -17,7 +17,7 @@
         :key="template.templateId"
         :template="template"
         :selected="selectedTemplate?.templateId === template.templateId"
-        @select="handleViewDetail"
+        @select="handleUseTemplate"
         @view-detail="handleViewDetail"
       />
     </div>
@@ -119,7 +119,7 @@ const handleViewDetail = (template: PageTemplate) => {
 }
 
 /**
- * 处理使用模板
+ * 处理使用模板（直接使用，不打开详情）
  */
 const handleUseTemplate = (template: PageTemplate) => {
   emit('select', template)

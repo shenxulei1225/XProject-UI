@@ -7,12 +7,16 @@
 -->
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ProTable from '@/components/ProTable/index.vue'
 import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelector.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
+import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntityDrawer.vue'
+import BusinessEntityDetailDrawer from '@/views/dynamicBusiness/business/BusinessEntityDetailDrawer.vue'
+import ModelSelectDialog from '@/views/dynamicBusiness/business/DeviceTypeSelectDialog.vue'
+import ModelManageDrawer from '@/views/dynamicBusiness/business/ModelManageDrawer.vue'
 import type { ParsedPageConfig } from '../types'
 import { useDataLoader } from '../hooks/useDataLoader'
 import { usePatternStrategy } from '@/hooks/web/usePatternStrategy'
@@ -22,13 +26,13 @@ import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityL
 interface Props {
   config: ParsedPageConfig
 }
-
 const props = defineProps<Props>()
-const route = useRoute()
-
+  const route = useRoute()
+  console.log('props :', props.config)
+  
 /**
  * 路由携带的业务类型
- * 优先级：
+ * 优先级： 
  * 1. route.params.code（动态路由参数，如 /dynamicBusiness/equipment）
  * 2. route.query.query（查询参数）
  * 3. route.meta.query.query（meta 中的查询参数）
@@ -134,6 +138,7 @@ const showCategoryTree = computed(() => {
 const {
   filteredCategoryTree,
   selectedCategoryId,
+  leftTreeModelList,
   loadCategoryTree,
   loadLeftTreeModelList,
   handleCategoryNodeClick,
@@ -163,7 +168,8 @@ const {
 // 实体列表相关
 const businessEntityDrawerRef = ref()
 const businessEntityDetailDrawerRef = ref()
-const deviceTypeSelectDialogRef = ref()
+const modelSelectDialogRef = ref()
+const modelManageDrawerRef = ref()
 const showUncategorized = ref(false)
 
 // 使用实体列表Hook
@@ -175,10 +181,14 @@ const {
   entityColumns,
   loadEntityList,
   handleCreateEntity,
+  handleViewEntity,
+  handleEditEntity,
+  handleDeleteEntity,
   handleEntitySearch,
   handleEntityReset,
   handleEntityPageChange,
-  handleEntityPageSizeChange
+  handleEntityPageSizeChange,
+  handleEntitySaveSuccess
 } = useEntityList({
   currentBusinessType,
   viewBusinessTypeCode,
@@ -186,7 +196,7 @@ const {
   showCategoryTree,
   businessEntityDrawerRef,
   businessEntityDetailDrawerRef,
-  deviceTypeSelectDialogRef,
+  deviceTypeSelectDialogRef: modelSelectDialogRef,
   selectedCategoryId,
   showUncategorized,
   onCategoryRefresh: handleCategoryRefresh
@@ -228,6 +238,182 @@ const handleShowAll = () => {
 const handleShowUncategorized = () => {
   showUncategorized.value = !showUncategorized.value
 }
+
+// 选择模型后的处理
+const handleModelSelect = (modelId: string | number) => {
+  // 关闭模型选择弹窗
+  if (modelSelectDialogRef.value?.close) {
+    modelSelectDialogRef.value.close()
+  }
+  
+  // 打开实体抽屉
+  if (businessEntityDrawerRef.value) {
+    businessEntityDrawerRef.value.open(currentBusinessType.value, undefined, modelId)
+  }
+}
+
+// 打开模型管理抽屉
+const handleOpenModelManage = () => {
+  if (modelManageDrawerRef.value?.open) {
+    modelManageDrawerRef.value.open(currentBusinessType.value)
+  }
+}
+
+// 处理模型管理抽屉关闭事件，刷新设备类型选择弹窗的数据
+const handleModelManageDrawerClose = () => {
+  // 刷新模型选择弹窗的数据
+  if (modelSelectDialogRef.value?.refresh) {
+    modelSelectDialogRef.value.refresh()
+  }
+  // 同时刷新分类树中的模型列表（如果是模式B，分类树会显示模型）
+  if (patternStrategy.shouldMergeModelToTree.value) {
+    loadLeftTreeModelList()
+  }
+}
+
+// ========== 右侧实体拖拽功能 ==========
+// 当前被拖拽的实体数据
+const draggedEntityData = ref<any>(null)
+// 拖拽悬停的分类ID
+const dragOverCategoryId = ref<number | string | null>(null)
+
+/**
+ * 处理实体拖拽到分类/实体的逻辑
+ * @param draggedEntity 被拖拽的实体数据
+ * @param targetData 放置目标的数据（分类或实体）
+ */
+const handleEntityDrop = (draggedEntity: any, targetData: any) => {
+  console.log('========== 实体拖拽放置 ==========')
+  console.log('拖动的实体数据:', draggedEntity)
+  console.log('放置的目标数据:', targetData)
+  console.log('==================================')
+}
+
+/**
+ * 初始化表格行拖拽
+ */
+const initEntityRowDrag = () => {
+  nextTick(() => {
+    const tableEl = document.querySelector('.table-content .el-table__body-wrapper')
+    if (!tableEl) return
+
+    // 移除旧的事件监听
+    const oldRows = tableEl.querySelectorAll('.el-table__row')
+    oldRows.forEach((row) => {
+      const rowEl = row as HTMLElement
+      rowEl.removeEventListener('dragstart', handleEntityDragStart as EventListener)
+      rowEl.removeEventListener('dragend', handleEntityDragEnd as EventListener)
+    })
+
+    // 添加新的事件监听
+    const rows = tableEl.querySelectorAll('.el-table__row')
+    rows.forEach((row) => {
+      const rowEl = row as HTMLElement
+      rowEl.draggable = true
+      rowEl.style.cursor = 'grab'
+      rowEl.addEventListener('dragstart', handleEntityDragStart as EventListener)
+      rowEl.addEventListener('dragend', handleEntityDragEnd as EventListener)
+    })
+  })
+}
+
+/**
+ * 处理实体行拖拽开始
+ */
+const handleEntityDragStart = (event: DragEvent) => {
+  const target = event.target as HTMLElement
+  const rowEl = target.closest('.el-table__row') as HTMLElement
+
+  if (rowEl) {
+    const tbody = rowEl.closest('tbody')
+    if (!tbody) return
+
+    // 获取行索引并找到对应数据
+    const rowIndex = Array.from(tbody.querySelectorAll('.el-table__row')).indexOf(rowEl)
+    const rowData = filteredEntities.value[rowIndex]
+
+    if (rowData) {
+      draggedEntityData.value = rowData
+      event.dataTransfer!.effectAllowed = 'move'
+      event.dataTransfer!.setData('application/entity-drag', JSON.stringify({
+        type: 'entity',
+        data: rowData
+      }))
+
+      rowEl.classList.add('dragging')
+      rowEl.style.opacity = '0.5'
+      rowEl.style.cursor = 'grabbing'
+    }
+  }
+}
+
+/**
+ * 处理实体行拖拽结束
+ */
+const handleEntityDragEnd = (event: DragEvent) => {
+  const target = event.target as HTMLElement
+  const rowEl = target.closest('.el-table__row') as HTMLElement
+
+  if (rowEl) {
+    rowEl.classList.remove('dragging')
+    rowEl.style.opacity = '1'
+    rowEl.style.cursor = 'grab'
+  }
+
+  // 延迟清空，避免与 drop 事件冲突
+  setTimeout(() => {
+    draggedEntityData.value = null
+    dragOverCategoryId.value = null
+  }, 100)
+}
+
+/**
+ * 处理左侧树节点的 dragover 事件
+ */
+const handleTreeDragOver = (event: DragEvent, data: any) => {
+  // 只处理实体拖拽
+  if (!draggedEntityData.value) return
+  
+  event.preventDefault()
+  event.dataTransfer!.dropEffect = 'move'
+  dragOverCategoryId.value = data.id
+}
+
+/**
+ * 处理左侧树节点的 dragleave 事件
+ */
+const handleTreeDragLeave = (event: DragEvent, _data: any) => {
+  // 检查是否真的离开了节点（防止子元素触发）
+  const relatedTarget = event.relatedTarget as HTMLElement
+  const currentTarget = event.currentTarget as HTMLElement
+  if (!relatedTarget || !currentTarget?.contains(relatedTarget)) {
+    dragOverCategoryId.value = null
+  }
+}
+
+/**
+ * 处理左侧树节点的 drop 事件
+ */
+const handleTreeDrop = (event: DragEvent, data: any) => {
+  event.preventDefault()
+  
+  dragOverCategoryId.value = null
+
+  // 只处理实体拖拽
+  if (draggedEntityData.value) {
+    handleEntityDrop(draggedEntityData.value, data)
+    draggedEntityData.value = null
+  }
+}
+
+// 监听实体列表变化，重新初始化拖拽
+watch(
+  () => filteredEntities.value,
+  () => {
+    initEntityRowDrag()
+  },
+  { deep: true }
+)
 
 // 初始化加载
 onMounted(async () => {
@@ -301,6 +487,9 @@ onMounted(async () => {
     
     // 加载实体列表
     await loadEntityList()
+    
+    // 初始化右侧实体拖拽功能
+    initEntityRowDrag()
   } catch (error) {
     console.error('[MultiTabDataManagementPage] 初始化加载失败:', error)
     ElMessage.error('页面加载失败，请刷新重试')
@@ -331,8 +520,8 @@ watch(() => activeView.value, async () => {
       <div class="proTableContentHeight">
         <!-- 使用 ProTable 布局 -->
         <ProTable
-          ref="proTableRef"
           :data="filteredEntities"
+          :row-class-name="() => 'draggable-entity-row'"
           :columns="entityColumns"
           :loading="entityLoading || dataLoading"
           :pagination="true"
@@ -363,6 +552,7 @@ watch(() => activeView.value, async () => {
           <!-- 左侧树面板内容区域（可滚动） -->
           <template v-if="showCategoryTree" #left-panel>
             <CategoryTreeContent
+              ref="categoryTreeRef"
               v-model:active-business-type-code="activeView.leftTreeBusinessType"
               :tree-data="filteredCategoryTree"
               :current-business-type="currentBusinessType"
@@ -370,6 +560,7 @@ watch(() => activeView.value, async () => {
               :related-business-relations="[]"
               :has-selection="!!selectedCategoryId"
               :default-expand-all="categoryTreeExpanded"
+              :drag-over-category-id="dragOverCategoryId"
               @node-click="handleCategoryNodeClickWrapper"
               @add="handleAddCategory"
               @add-child="handleAddChildCategory"
@@ -377,6 +568,9 @@ watch(() => activeView.value, async () => {
               @delete="handleDeleteCategory"
               @view-all="handleShowAll"
               @search="toggleCategorySearch"
+              @dragover="handleTreeDragOver"
+              @dragleave="handleTreeDragLeave"
+              @drop="handleTreeDrop"
             />
           </template>
 
@@ -410,6 +604,19 @@ watch(() => activeView.value, async () => {
               </el-button>
             </el-button-group>
           </template>
+
+          <!-- 操作列 -->
+          <template #action="{ row }">
+            <el-button link type="primary" @click="handleViewEntity(row)">
+              查看
+            </el-button>
+            <el-button link type="primary" @click="handleEditEntity(row)">
+              编辑
+            </el-button>
+            <el-button link type="danger" @click="handleDeleteEntity(row)">
+              删除
+            </el-button>
+          </template>
         </ProTable>
       </div>
     </div>
@@ -430,6 +637,36 @@ watch(() => activeView.value, async () => {
         </div>
       </template>
     </el-alert>
+
+    <!-- 业务实体创建/编辑抽屉 -->
+    <BusinessEntityDrawer
+      ref="businessEntityDrawerRef"
+      :default-business-type-code="currentBusinessType"
+      :model-list="leftTreeModelList"
+      :showCategoryTree="showCategoryTree"
+      @success="handleEntitySaveSuccess"
+    />
+
+    <!-- 业务实体详情抽屉 -->
+    <BusinessEntityDetailDrawer 
+      ref="businessEntityDetailDrawerRef" 
+      :showCategoryTree="showCategoryTree" 
+    />
+
+    <!-- 模型选择弹窗 -->
+    <ModelSelectDialog
+      ref="modelSelectDialogRef"
+      :business-type-code="currentBusinessType"
+      @create-model="handleOpenModelManage"
+      @select="handleModelSelect"
+    />
+
+    <!-- 模型管理抽屉 -->
+    <ModelManageDrawer
+      ref="modelManageDrawerRef"
+      :current-business-type="currentBusinessType"
+      @close="handleModelManageDrawerClose"
+    />
   </div>
 </template>
 
@@ -454,6 +691,22 @@ watch(() => activeView.value, async () => {
 
   .filter-btn-group {
     margin-left: 12px;
+  }
+}
+
+// 右侧实体表格行拖拽样式
+:deep(.draggable-entity-row) {
+  cursor: grab;
+  user-select: none;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+
+  &:hover {
+    background-color: var(--el-table-row-hover-bg-color);
+  }
+
+  &.dragging {
+    opacity: 0.5;
+    cursor: grabbing;
   }
 }
 </style>

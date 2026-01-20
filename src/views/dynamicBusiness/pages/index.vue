@@ -2,7 +2,7 @@
   <div class="pages-management">
     <div class="page-header">
       <el-button
-        type="text"
+        type="primary"
         @click="handleBack"
         style="margin-right: 16px;"
       >
@@ -11,14 +11,7 @@
       </el-button>
       <h2>{{ businessInfo?.name || '页面配置' }} - 页面配置</h2>
       <div class="header-actions">
-        <el-button
-          type="primary"
-          @click="handleAddPage"
-          :disabled="!businessInfo?.menuId"
-        >
-          <el-icon><Plus /></el-icon>
-          添加页面
-        </el-button>
+       
       </div>
     </div>
 
@@ -26,11 +19,10 @@
       <!-- 业务设置 -->
         <el-card class="business-settings-card" style="margin-bottom: 20px;">
           <template #header>
-            <span>业务设置</span>
+            <span>业务设置
+              <span style="font-size: 12px; color: #909399; margin-left: 10px;">在此修改当前业务的基础信息，包括名称和图标。</span>
+            </span>
           </template>
-          <div class="card-description">
-            <p>在此修改当前业务的基础信息，包括名称和图标。</p>
-          </div>
         <el-form :model="businessForm" label-width="100px">
           <el-form-item label="业务名称">
             <el-input
@@ -40,11 +32,7 @@
             />
           </el-form-item>
           <el-form-item label="业务图标">
-            <el-input
-              v-model="businessForm.icon"
-              placeholder="请输入图标（如：📦）"
-              style="width: 300px;"
-            />
+            <IconSelect v-model="businessForm.icon" clearable style="width: 300px;" />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSaveSettings">
@@ -58,6 +46,15 @@
       <el-card class="pages-list-card">
         <template #header>
           <span>功能页面列表</span>
+          <el-button
+          type="primary"
+          @click="handleAddPage"
+          :disabled="!businessInfo?.menuId"
+          style="margin-left: 16px;"
+        >
+          <el-icon><Plus /></el-icon>
+          添加页面
+        </el-button>
         </template>
         <el-table
           :data="pageList"
@@ -126,8 +123,12 @@ import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { IconSelect } from '@/components/Icon'
 import { usePageManage } from './hooks/usePageManage'
 import type { BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
+import { useUserStoreWithOut } from '@/store/modules/user'
+import { usePermissionStoreWithOut } from '@/store/modules/permission'
+import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 
 // 页面信息类型定义
 interface PageInfo {
@@ -142,6 +143,8 @@ interface PageInfo {
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStoreWithOut()
+const permissionStore = usePermissionStoreWithOut()
 
 const { loading, businessInfo, pageList, loadBusinessPages, deletePage, deleteBusinessType, updateBusinessSettings } = usePageManage()
 
@@ -250,6 +253,21 @@ const handleSaveSettings = async () => {
       businessInfo.value.name = updateData.name
       businessInfo.value.icon = updateData.icon
     }
+
+    // 清除用户缓存，强制重新获取菜单数据
+    const { wsCache } = useCache()
+    wsCache.delete(CACHE_KEY.USER)
+    wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
+    
+    // 重新请求菜单数据，更新本地菜单列表
+    await userStore.setUserInfoAction()
+    await permissionStore.generateRoutes()
+    
+    // 动态添加路由
+    const routes = permissionStore.getAddRouters
+    routes.forEach((route) => {
+      router.addRoute(route as any)
+    })
   } catch (error) {
     // 错误已在Hook中处理
   } finally {
