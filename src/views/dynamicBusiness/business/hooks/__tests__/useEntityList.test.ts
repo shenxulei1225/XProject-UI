@@ -103,7 +103,7 @@ function createMockPatternStrategy(options: {
 function createTestOptions(patternStrategy: UsePatternStrategyReturn, businessType: string) {
   return {
     currentBusinessType: ref(businessType),
-    activeBusinessTypeCode: ref(businessType),
+    viewBusinessTypeCode: ref(businessType),
     patternStrategy,
     showCategoryTree: computed(() => true),
     businessEntityDrawerRef: ref(null),

@@ -9,7 +9,7 @@
 import { ConfigParser } from './ConfigParser'
 import { ConfigCache } from './ConfigCache'
 import { PageConfigApi } from '@/api/system/pageConfig'
-import type { PageConfig, ParsedPageConfig } from './types'
+import type { PageConfig, ParsedPageConfig, PageType } from './types'
 import { extractUserFriendlyMessage, getErrorMessage } from './ErrorMessages'
 
 /**
@@ -120,9 +120,29 @@ export class TemplateEngine {
           throw new Error(getErrorMessage('CONFIG_PARSE_ERROR'))
         }
 
+        // 页面类型映射：将后端返回的类型映射到模板引擎支持的类型
+        const pageTypeMap: Record<string, PageType> = {
+          'data_management': 'multi-tab-data-management',
+          'multi-tab-data-management': 'multi-tab-data-management',
+          'single-pattern-page': 'single-pattern-page',
+          'mixed-pattern-dashboard': 'mixed-pattern-dashboard'
+        }
+        
+        const mappedPageType = pageTypeMap[response.pageType] || response.pageType as PageType
+        
+        // 如果类型被映射，记录日志
+        if (pageTypeMap[response.pageType] && pageTypeMap[response.pageType] !== response.pageType) {
+          console.log(`[TemplateEngine] 页面类型映射: ${response.pageType} -> ${mappedPageType}`)
+        }
+        
+        // 如果类型不在映射表中，记录警告（ConfigParser 会验证并抛出错误）
+        if (!pageTypeMap[response.pageType]) {
+          console.warn(`[TemplateEngine] 未知的页面类型: ${response.pageType}，将使用原始值`)
+        }
+
         // 将后端响应转换为PageConfig格式
         const pageConfig: PageConfig = {
-          pageType: response.pageType as any,
+          pageType: mappedPageType,
           config: response.config
         }
 

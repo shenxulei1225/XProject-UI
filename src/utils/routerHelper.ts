@@ -65,6 +65,13 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
   const res: AppRouteRecordRaw[] = []
   const modulesRoutesKeys = Object.keys(modules)
   for (const route of routes) {
+    // 兼容后端返回 Windows 风格路径（反斜杠），避免 modules key 匹配失败
+    if (route.component) {
+      route.component = route.component.replace(/\\/g, '/')
+    }
+    if (route.path) {
+      route.path = route.path.replace(/\\/g, '/')
+    }
     // console.log('route:', route)
     // 1. 生成 meta 菜单元数据
     const meta = {

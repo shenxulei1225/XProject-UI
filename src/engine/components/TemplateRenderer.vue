@@ -125,7 +125,7 @@ const handleRenderError = (error: Error) => {
 
       <!-- 渲染页面组件 -->
       <component
-        v-else-if="PageComponent"
+        v-else-if="PageComponent && config"
         :is="PageComponent"
         :config="config"
       />

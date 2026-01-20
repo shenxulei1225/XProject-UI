@@ -138,8 +138,8 @@ export interface UseCategoryTreeReturn {
 export interface UseCategoryTreeOptions {
   /** 当前业务类型代码 */
   currentBusinessType: Ref<string | undefined>
-  /** 激活的业务类型代码（支持Tab切换） */
-  activeBusinessTypeCode: Ref<string>
+  /** 视图的业务类型代码（用于左侧树，支持多视图切换） */
+  viewBusinessTypeCode: Ref<string>
   /** 模式策略 */
   patternStrategy: UsePatternStrategyReturn
   /** 分类抽屉引用 */
@@ -161,22 +161,14 @@ export interface UseCategoryTreeOptions {
 export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTreeReturn {
   const {
     currentBusinessType,
-    activeBusinessTypeCode,
+    viewBusinessTypeCode,
     patternStrategy,
     categoryDrawerRef,
     categoryTreeRef,
     showCategoryTree,
     onNodeClick
   } = options
-  console.log('[useCategoryTree] activeBusinessTypeCode (init):', activeBusinessTypeCode.value)
-  // 追踪后续变化，便于定位初始为空的情况
-  watch(
-    () => activeBusinessTypeCode.value,
-    (val, oldVal) => {
-      console.log('[useCategoryTree] activeBusinessTypeCode changed:', { oldVal, val })
-    },
-    { immediate: false }
-  )
+  
 
   const message = useMessage()
 
@@ -394,7 +386,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (node.isModel) {
           matches = node.name?.toLowerCase().includes(keyword) || false
         } else if (node.modelId && !node.isModel && !node.id?.toString().startsWith('model_') && 
-            activeBusinessTypeCode.value !== String(currentBusinessType.value || '')) {
+            viewBusinessTypeCode.value !== String(currentBusinessType.value || '')) {
           matches = node.name?.toLowerCase().includes(keyword) || false
         } else {
           matches = node.name?.toLowerCase().includes(keyword) ||
@@ -474,7 +466,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    * @param forceRefresh 是否强制刷新（忽略缓存）
    */
   const loadLeftTreeModelList = async (forceRefresh: boolean = false) => {
-    const businessTypeCode = activeBusinessTypeCode.value
+    const businessTypeCode = viewBusinessTypeCode.value
     if (!businessTypeCode) {
       leftTreeModelList.value = []
       return
@@ -671,18 +663,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    * @param forceRefresh 是否强制刷新（忽略缓存）
    */
   const loadCategoryTree = async (forceRefresh: boolean = false) => {
-    console.log('[loadCategoryTree] 🔒 开始加载分类树:', {
-      forceRefresh,
-      activeBusinessTypeCode: activeBusinessTypeCode.value,
-      currentBusinessType: currentBusinessType.value,
-      shouldMergeModel: patternStrategy.shouldMergeModelToTree.value
-    })
-    if (!activeBusinessTypeCode.value) {
+    if (!viewBusinessTypeCode.value) {
       categoryTree.value = []
       return
     }
 
-    const businessTypeCode = activeBusinessTypeCode.value
+    const businessTypeCode = viewBusinessTypeCode.value
     const isCurrentBusiness = businessTypeCode === String(currentBusinessType.value)
     const shouldMergeModel = isCurrentBusiness && patternStrategy.shouldMergeModelToTree.value
     const lockKey = `tree_${businessTypeCode}`
@@ -1106,7 +1092,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       return
     }
 
-    const isCurrentBusiness = activeBusinessTypeCode.value === String(currentBusinessType.value)
+    const isCurrentBusiness = viewBusinessTypeCode.value === String(currentBusinessType.value)
     const isEntityNode = !isCurrentBusiness && data.modelId && !data.isModel && !data.id?.toString().startsWith('model_')
 
     // 如果是实体节点（其他业务视图中的实体）
@@ -1269,7 +1255,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
   const handleCategoryRefresh = async () => {
     if (showCategoryTree.value) {
       // 清除当前业务类型的缓存
-      const businessTypeCode = activeBusinessTypeCode.value
+      const businessTypeCode = viewBusinessTypeCode.value
       if (businessTypeCode) {
         // 清除原始分类树缓存
         categoryTreeCache.delete(businessTypeCode)
@@ -1297,10 +1283,14 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
           // 先强制刷新模型列表
           await loadLeftTreeModelList(true)
         }
-        // 然后强制刷新分类树
+        // 然后强制刷新分类树（forceRefresh=true 确保从后端重新加载数据）
         await loadCategoryTree(true)
         
-        console.log('[handleCategoryRefresh] ✅ 刷新完成')
+        console.log('[handleCategoryRefresh] ✅ 刷新完成:', {
+          businessTypeCode,
+          shouldMergeModel,
+          categoryTreeNodeCount: categoryTree.value.length
+        })
       }
     }
   }
@@ -1319,7 +1309,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     }
   }
 
-  // 注意：视图切换的数据加载由 classIndex.vue 中的 handleViewChange 统一处理
+  // 注意：视图切换的数据加载由 MultiTabDataManagementPage.vue 中的 handleViewChange 统一处理
   // 不再在此处监听 currentLeftTreeBusinessType 变化，避免重复加载
 
   return {

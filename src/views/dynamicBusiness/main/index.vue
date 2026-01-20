@@ -203,7 +203,7 @@
             <el-table-column prop="menuPath" label="菜单路径" min-width="200" />
             <el-table-column label="当前模式" width="120" align="center">
               <template #default="{ row }">
-                <el-tag :type="getPatternTagType(row.pattern)">
+                <el-tag :type="getPatternTagType(row.pattern) as any">
                   {{ getPatternLabel(row.pattern) }}
                 </el-tag>
               </template>
@@ -275,7 +275,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, nextTick, onMounted, watch } from 'vue'
+import { reactive, ref, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from '@/hooks/web/useMessage'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
@@ -359,7 +359,7 @@ const loadPageConfigList = async () => {
   pageListLoading.value = true
   try {
     // 优化：并行加载页面配置和菜单列表，而不是串行等待
-    const [configs, menuList] = await Promise.all([
+const [configsRaw, menuList] = await Promise.all([
       PageConfigApi.getPageConfigListByPageType(PAGE_TYPE_DATA_MANAGEMENT),
       MenuApi.getMenuList({})
     ])
@@ -368,8 +368,10 @@ const loadPageConfigList = async () => {
     const menuMap = new Map(menus.map((m: any) => [m.id, m]))
     
     // 组装页面配置列表
+const configs = Array.isArray(configsRaw) ? (configsRaw as PageConfigRespVO[]) : []
+
     pageConfigList.value = configs.map((config: PageConfigRespVO) => {
-      const menu = menuMap.get(config.menuId)
+      const menu = (menuMap.get(config.menuId) as any) || {}
       const dmConfig = config.config as DataManagementConfig
       return {
         id: config.id,
@@ -643,7 +645,10 @@ const handleNext = async () => {
         const patternDefaults = getPatternDefaults(pattern)
         
         // 创建页面配置
+        // 注意：模板引擎期望的 PageConfig 包含 views 数组、默认视图等字段
         const configData: any = {
+          pageName: formData.businessName?.trim() || dictValue,
+          // 页面级基础模式配置
           pattern: patternDefaults.pattern,
           leftTreeType: patternDefaults.leftTreeType,
           rightContentType: patternDefaults.rightContentType,
@@ -651,7 +656,26 @@ const handleNext = async () => {
           addChildBehavior: patternDefaults.addChildBehavior,
           showModelManage: patternDefaults.showModelManage,
           showDeviceTypeSelect: patternDefaults.showDeviceTypeSelect,
-          categoryDrawerEntityMode: patternDefaults.categoryDrawerEntityMode
+          categoryDrawerEntityMode: patternDefaults.categoryDrawerEntityMode,
+          // 视图配置（至少一个默认视图，供模板引擎解析）
+          views: [
+            {
+              id: 'default-view',
+              name: formData.businessName?.trim() || '默认视图',
+              // 视图不显式指定 pattern，继承页面的 pattern
+              pattern: null,
+              // 视图的左侧树业务类型，默认继承页面业务类型
+              leftTreeBusinessType: null,
+              isDefault: true
+            }
+          ],
+          defaultView: 'default-view',
+          // 布局配置（左树右表）
+          layout: {
+            type: 'left-tree-right-list',
+            leftWidth: '300px',
+            rightWidth: 'auto'
+          }
         }
         
         await PageConfigApi.savePageConfig({
