@@ -83,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -91,9 +91,11 @@ import BusinessCard from './components/BusinessCard.vue'
 import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'
 import type { BusinessPortalRespVO, BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
+import { usePermissionStoreWithOut } from '@/store/modules/permission'
 
 const router = useRouter()
 const { businessList, loading, loadBusinessList, handleCreateBusiness, handleDeleteBusiness } = useBusinessManage()
+const permissionStore = usePermissionStoreWithOut()
 
 const searchKeyword = ref('')
 const createDialogVisible = ref(false)
@@ -119,6 +121,18 @@ const handleCreateSuccess = async (data: BusinessPortalCreateReqVO) => {
     const res = await handleCreateBusiness(data)
     createDialogVisible.value = false
     ElMessage.success('业务创建成功')
+    
+    // 动态添加路由（确保新创建的菜单路由立即生效）
+    try {
+      const routes = permissionStore.getAddRouters
+      routes.forEach((route) => {
+        router.addRoute(route as any)
+      })
+      await nextTick()
+    } catch (routeError) {
+      console.warn('添加路由时出错:', routeError)
+      // 路由添加失败不影响功能，路由会在下次导航时自动更新
+    }
     
     // 跳转到功能页面管理界面
     router.push(`/dynamicBusiness/${data.code}/pages`)

@@ -26,11 +26,17 @@
         >
           <!-- 左侧树面板顶部固定区域（Tab选择器） -->
           <template v-if="showCategoryTree" #left-panel-top>
-            <ViewSelector
+            <!-- <ViewSelector
               v-model:active-view="currentActiveViewId"
               :views="patternStrategy.views.value"
               @view-change="handleViewChange"
-            />
+            /> -->
+            <!-- 调试信息：检查 views 是否正确 -->
+            <!-- <div style="padding: 8px; font-size: 12px; color: #999;">
+              Views: {{ patternStrategy.views.value.length }}, 
+              Active: {{ currentActiveViewId }},
+              HasMultiple: {{ patternStrategy.hasMultipleViews.value }}
+            </div> -->
           </template>
           <!-- 左侧树面板内容区域（可滚动） -->
           <template v-if="showCategoryTree" #left-panel>
@@ -51,6 +57,7 @@
               @unbind-model="handleUnbindModel"
               @view-all="handleViewAll"
               @search="handleCategorySearch"
+              @business-type-change="handleBusinessTypeChange"
               @dragstart="handleTreeNodeDragStart"
               @dragend="handleTreeNodeDragEnd"
               @dragover="handleCategoryTreeDragOver"
@@ -136,7 +143,7 @@
     <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" :showCategoryTree="showCategoryTree" />
     <CategoryDrawer ref="categoryDrawerRef" :fixed-business-type-code="currentBusinessType" @success="handleCategoryRefresh" />
     <ModelManageDrawer ref="modelManageDrawerRef" :current-business-type="currentBusinessType" @close="handleModelManageDrawerClose" />
-    <DeviceTypeSelectDialog ref="deviceTypeSelectDialogRef" :business-type-code="currentBusinessType" @select="handleDeviceTypeSelect" />
+    <DeviceTypeSelectDialog ref="deviceTypeSelectDialogRef" :business-type-code="currentBusinessType" @select="handleDeviceTypeSelect" @create-model="handleCreateModelFromSelect" />
     
     <!-- Pattern 配置对话框 -->
     <PatternConfigDialog
@@ -176,15 +183,16 @@ const router = useRouter()
 // 路由参数
 const currentBusinessType = computed(() => {
   // 优先从路径参数获取（动态路由）
+  // console.log('[classIndex] currentBusinessType---->>>:', route.meta.query?.businessType)
   if (route.params.code) {
     return String(route.params.code)
   }
   // 其次从 route.query 获取（标准方式）
-  if (route.query.query) {
-    return String(route.query.query)
+  if (route.query.businessType) {
+    return String(route.query.businessType)
   }
   // 兼容旧的 meta.query 方式
-  return (route.meta as any)?.query?.query || ''
+  return (route.meta as any)?.query?.businessType || ''
 })
 const menuId = computed(() => {
   // 对于动态业务（通过路径参数 :code 访问），不使用 menuId
@@ -208,15 +216,75 @@ const showCategoryTree = computed(() => routeQuery.value.showCategoryTree !== '0
 const isRegionPage = computed(() => currentBusinessType.value === 'region')
 
 // 模式策略 - 通过 menuId 获取配置
-console.log('[classIndex] 初始化模式策略:', {
-  currentBusinessType: currentBusinessType.value,
-  menuId: menuId.value,
-  routePath: route.path,
-  routeParams: route.params,
-  routeQuery: route.query
+// console.log('[classIndex] 初始化模式策略:', {
+//   currentBusinessType: currentBusinessType.value,
+//   menuId: menuId.value,
+//   routePath: route.path,
+//   routeParams: route.params,
+//   routeQuery: route.query
+// })
+
+// 关联业务关系
+const relatedBusinessRelations = ref<any[]>([])
+
+// 加载关联业务关系
+const loadRelatedBusinessRelations = async () => {
+  // console.log('[classIndex] loadRelatedBusinessRelations---->>>:', currentBusinessType.value)
+  if (!currentBusinessType.value) {
+    relatedBusinessRelations.value = []
+    return
+  }
+  try {
+    // 从配置中的 views 提取关联业务关系，不再使用 API
+    const views = patternStrategy.views.value || []
+    // console.log('[classIndex] loadRelatedBusinessRelations views---->>>:', views)
+    
+    // 从 views 中提取关联业务视图（leftTreeBusinessType 不为空且不等于当前业务类型的视图）
+    const relations = views
+      .filter(view => {
+        // 筛选出关联业务视图：leftTreeBusinessType 存在且不等于当前业务类型
+        return view.leftTreeBusinessType && 
+               view.leftTreeBusinessType !== currentBusinessType.value
+      })
+      .map((view, index) => ({
+        id: index + 1, // 临时 ID
+        sourceBusinessTypeCode: currentBusinessType.value,
+        targetBusinessTypeCode: view.leftTreeBusinessType!,
+        relationType: 'related', // 默认关系类型
+        // 可以添加目标业务类型名称（如果 view 中有）
+        targetBusinessTypeName: view.name
+      }))
+    
+    // console.log('[classIndex] loadRelatedBusinessRelations relations---->>>:', relations)
+    relatedBusinessRelations.value = relations
+  } catch (error) {
+    // console.error('[classIndex] 加载关联业务关系失败:', error)
+    relatedBusinessRelations.value = []
+  }
+}
+
+// 模式策略 - 通过 businessTypeCode 获取配置，传入关联业务关系
+const patternStrategy = usePatternStrategy(currentBusinessType, { 
+  menuId,
+  relatedBusinessRelations 
 })
 
-const patternStrategy = usePatternStrategy(currentBusinessType, { menuId })
+
+watch(
+  () => patternStrategy,
+  () => {
+    console.log('patternStrategy :', patternStrategy)
+  },
+  { immediate: true, deep: true }
+)
+// watch(
+//   () => patternStrategy.currentLeftTreeBusinessType.value,
+//   () => {
+//     console.log('[classIndex] 模式策略 views.value :', patternStrategy.currentLeftTreeBusinessType.value)
+//     console.log('[classIndex] 模式策略 views.value (已更新):', patternStrategy.views.value)
+//   },
+//   { immediate: true, deep: true }
+// )
 
 // 组件引用
 const categoryTreeRef = ref<any>(null)
@@ -227,9 +295,67 @@ const modelManageDrawerRef = ref<any>(null)
 const deviceTypeSelectDialogRef = ref<any>(null)
 
 // 左侧树的业务类型（视图切换时变化，分类视图用当前业务，区域视图用 region）
-const leftTreeBusinessType = ref(currentBusinessType.value || '')
-const relatedBusinessRelations = ref<any[]>([])
+// 优先使用配置/视图给出的业务类型，其次用当前路由业务类型
+const leftTreeBusinessType = ref(
+  patternStrategy.currentLeftTreeBusinessType.value ||
+  currentBusinessType.value ||
+  ''
+)
 const hasRelatedBusiness = computed(() => relatedBusinessRelations.value.length > 0)
+// console.log('[classIndex] leftTreeBusinessType:', leftTreeBusinessType.value)
+
+// 监听模式策略的左树业务类型（从配置/视图而来），视图切换时同步
+// 注意：初始化时的加载在 onMounted 中处理，这里只处理视图切换的情况
+watch(
+  () => patternStrategy.currentLeftTreeBusinessType.value,
+  (newVal, oldVal) => {
+    // 只在配置加载完成后才处理（避免初始化时使用错误的业务类型）
+    if (patternStrategy.isLoading.value) {
+      // console.log('[classIndex] 配置还在加载中，跳过 watch 处理')
+      return
+    }
+    
+    // 计算应该使用的业务类型：如果配置为 null，则使用当前业务类型
+    const newCode = newVal !== null && newVal !== undefined 
+      ? newVal 
+      : (currentBusinessType.value || '')
+    
+    const needUpdate = newCode && newCode !== leftTreeBusinessType.value
+
+    if (newCode && needUpdate) {
+      leftTreeBusinessType.value = newCode
+      // console.log('[classIndex] 视图切换：同步左树业务类型来自配置/视图:', {
+        // from: 'patternStrategy.currentLeftTreeBusinessType',
+        // oldVal,
+        // newVal,
+        // newCode,
+        // currentBusinessType: currentBusinessType.value
+      // })
+      
+      // 视图切换时重新加载分类树
+      if (showCategoryTree.value) {
+        loadCategoryTree().catch(err => {
+          // console.error('[classIndex] 视图切换后加载分类树失败:', err)
+        })
+      }
+    }
+  }
+)
+
+// 监听数据管理配置里的业务类型变化（dmConfig.businessType）
+// 当后端配置加载完成后，使用新的业务类型强制刷新右侧实体列表
+const configBusinessType = ref('')
+watch(
+  () => patternStrategy.dmBusinessType.value,
+  (newCode, oldCode) => {
+    // console.log('[classIndex] dmBusinessType 变化:', { oldCode, newCode })
+    configBusinessType.value = newCode || ''
+    if (newCode && newCode !== oldCode) {
+      // 使用最新的业务类型重新加载实体列表
+      loadEntityList(null, null, true)
+    }
+  }
+)
 
 // 分类树 Hook - 使用 leftTreeBusinessType 加载左侧树
 const {
@@ -254,6 +380,9 @@ const {
     }
   }
 })
+watch(filteredCategoryTree, (newVal) => {
+  // console.log('[classIndex] filteredCategoryTree 变化:', newVal)
+}, { immediate: true, deep: true })
 
 // 状态（需要在 hooks 之前声明）
 const showUncategorized = ref(false)  // 是否显示未分类实体
@@ -343,18 +472,18 @@ const handleViewChange = async (viewId: string) => {
       await loadLeftTreeModelList()
       const modelListEndTime = performance.now()
       if (modelListEndTime - modelListStartTime > 10) {
-        console.log('[handleViewChange] ⏱️ 加载模型列表耗时:', {
-          duration: `${(modelListEndTime - modelListStartTime).toFixed(2)} ms`
-        })
+        // console.log('[handleViewChange] ⏱️ 加载模型列表耗时:', {
+        //   duration: `${(modelListEndTime - modelListStartTime).toFixed(2)} ms`
+        // })
       }
       
       const categoryTreeStartTime = performance.now()
       await loadCategoryTree()
       const categoryTreeEndTime = performance.now()
       if (categoryTreeEndTime - categoryTreeStartTime > 10) {
-        console.log('[handleViewChange] ⏱️ 加载分类树耗时:', {
-          duration: `${(categoryTreeEndTime - categoryTreeStartTime).toFixed(2)} ms`
-        })
+        // console.log('[handleViewChange] ⏱️ 加载分类树耗时:', {
+        //   duration: `${(categoryTreeEndTime - categoryTreeStartTime).toFixed(2)} ms`
+        // })
       }
     } else {
       // 直接加载分类树
@@ -362,9 +491,9 @@ const handleViewChange = async (viewId: string) => {
       await loadCategoryTree()
       const categoryTreeEndTime = performance.now()
       if (categoryTreeEndTime - categoryTreeStartTime > 10) {
-        console.log('[handleViewChange] ⏱️ 加载分类树耗时:', {
-          duration: `${(categoryTreeEndTime - categoryTreeStartTime).toFixed(2)} ms`
-        })
+        // console.log('[handleViewChange] ⏱️ 加载分类树耗时:', {
+        //   duration: `${(categoryTreeEndTime - categoryTreeStartTime).toFixed(2)} ms`
+        // })
       }
     }
   }
@@ -391,12 +520,12 @@ const handleViewChange = async (viewId: string) => {
       const treeRenderDuration = viewChangeEndTime - treeRenderStartTime
       
       if (totalDuration > 100) {
-        console.log('[handleViewChange] ⏱️ 视图切换总耗时:', {
-          totalDuration: `${totalDuration.toFixed(2)} ms`,
-          treeLoadDuration: `${treeLoadDuration.toFixed(2)} ms`,
-          treeRenderDuration: `${treeRenderDuration.toFixed(2)} ms`,
-          newBusinessTypeCode
-        })
+        // console.log('[handleViewChange] ⏱️ 视图切换总耗时:', {
+        //   totalDuration: `${totalDuration.toFixed(2)} ms`,
+        //   treeLoadDuration: `${treeLoadDuration.toFixed(2)} ms`,
+        //   treeRenderDuration: `${treeRenderDuration.toFixed(2)} ms`,
+        //   newBusinessTypeCode
+        // })
       }
     })
   })
@@ -433,10 +562,12 @@ watch(selectedCategoryDetail, async (category) => {
   // 如果分类是实体，加载模型字段信息和实体数据
   if (category.entityModelId) {
     try {
-      const [{ TemplateModelApi }, { BusinessEntityApi }] = await Promise.all([
+      const [templateModule, businessEntitiesModule] = await Promise.all([
         import('@/api/template'),
         import('@/api/businessEntities')
       ])
+      const TemplateModelApi = templateModule.TemplateModelApi || (templateModule as any).default
+      const BusinessEntityApi = businessEntitiesModule as any
       
       // 加载模型字段信息
       const modelRes = await TemplateModelApi.getModel(category.entityModelId)
@@ -470,11 +601,11 @@ watch(selectedCategoryDetail, async (category) => {
             }
           }
         } catch (error) {
-          console.error('加载实体数据失败:', error)
+          // console.error('加载实体数据失败:', error)
         }
       }
     } catch (error) {
-      console.error('加载字段映射失败:', error)
+      // console.error('加载字段映射失败:', error)
       categoryFieldMap.value = {}
     }
   } else {
@@ -484,6 +615,35 @@ watch(selectedCategoryDetail, async (category) => {
 
 // 事件处理
 const handleCategorySearch = (keyword: string) => { categorySearchKeyword.value = keyword }
+
+// 处理业务类型切换（tab 切换时触发）
+const handleBusinessTypeChange = async (newBusinessTypeCode: string) => {
+  // console.log('[classIndex] 业务类型切换（tab）:', {
+  //   from: leftTreeBusinessType.value,
+  //   to: newBusinessTypeCode
+  // })
+  
+  // leftTreeBusinessType 已经通过 v-model 自动更新了，这里只需要重新加载分类树
+  if (showCategoryTree.value && newBusinessTypeCode) {
+    // 判断是否需要合并模型
+    const isCurrentBusiness = newBusinessTypeCode === currentBusinessType.value
+    const shouldMergeModel = isCurrentBusiness && patternStrategy.shouldMergeModelToTree.value
+    
+    if (shouldMergeModel) {
+      // 先加载模型列表，再加载分类树
+      await loadLeftTreeModelList()
+      await loadCategoryTree()
+    } else {
+      // 直接加载分类树
+      await loadCategoryTree()
+    }
+    
+    // 清除选中状态
+    selectedCategoryId.value = null
+    selectedCategoryName.value = ''
+    selectedCategoryDetail.value = null
+  }
+}
 const handleCreateEntity = () => {
   patternStrategy.showDeviceTypeSelect.value ? deviceTypeSelectDialogRef.value?.open() : businessEntityDrawerRef.value?.open(currentBusinessType.value)
 }
@@ -525,15 +685,33 @@ const handleAddPage = async () => {
       }
     })
   } catch (error) {
-    console.error('获取业务信息失败:', error)
+    // console.error('获取业务信息失败:', error)
     ElMessage.error('获取业务信息失败，请稍后重试')
   }
 }
-const handleModelManageDrawerClose = () => { handleCategoryRefresh(); loadEntityList() }
+// 标记是否从模型选择对话框打开的模型管理
+const isModelManageFromSelect = ref(false)
+
+const handleModelManageDrawerClose = () => {
+  handleCategoryRefresh()
+  loadEntityList()
+  // 如果是从模型选择对话框打开的，刷新模型列表
+  if (isModelManageFromSelect.value) {
+    deviceTypeSelectDialogRef.value?.refresh()
+    isModelManageFromSelect.value = false
+  }
+}
+
+// 从模型选择对话框点击创建模型
+const handleCreateModelFromSelect = () => {
+  isModelManageFromSelect.value = true
+  modelManageDrawerRef.value?.open()
+}
+
 const handleDeviceTypeSelect = (model: any) => {
   // 先关闭模型选择对话框
   deviceTypeSelectDialogRef.value?.close()
-  // 再打开实体编辑抽屉
+  // 打开实体编辑抽屉
   businessEntityDrawerRef.value?.open(currentBusinessType.value, undefined, undefined, model)
 }
 
@@ -571,7 +749,6 @@ const handlePatternConfigSuccess = async () => {
 // 生命周期 - 添加防重复执行标志（使用模块级变量，防止组件实例重复创建时的问题）
 let globalMountedFlag = false
 const isMounted = ref(false)
-const componentId = `comp_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
 
 onMounted(async () => {
   // 防止重复执行（双重检查：实例级 + 模块级）
@@ -581,33 +758,182 @@ onMounted(async () => {
   isMounted.value = true
   globalMountedFlag = true
   
-  // 优化：不等待所有数据加载完成，先显示页面，然后异步加载数据
-  // 这样用户可以立即看到页面，而不是等待所有 API 调用完成
-  if (showCategoryTree.value) {
-    // 优化：模式B虽然需要模型列表来合并分类树，但可以先并行加载所有数据
-    // 分类树加载时会检查模型列表是否已加载，如果未加载完成会等待
+  console.log('[onMounted] 开始初始化，等待配置加载完成')
+  
+  // 步骤1: 等待配置加载完成（必须等待，确保能从 views 中提取关联业务关系）
+  if (menuId.value) {
+    // 如果有 menuId，配置会从后端异步加载，必须等待
+    console.log('[onMounted] 等待后端配置加载完成，menuId:', menuId.value)
+    const waitForConfig = () => {
+      return new Promise<void>((resolve) => {
+        // 如果已经加载完成，直接返回
+        if (!patternStrategy.isLoading.value) {
+          console.log('[onMounted] 配置已加载完成')
+          resolve()
+          return
+        }
+        
+        // 监听 isLoading 变化
+        const checkInterval = setInterval(() => {
+          if (!patternStrategy.isLoading.value) {
+            clearInterval(checkInterval)
+            console.log('[onMounted] 配置加载完成')
+            resolve()
+          }
+        }, 50)
+        
+        // 最多等待5秒（增加超时时间，确保配置能加载完成）
+        setTimeout(() => {
+          clearInterval(checkInterval)
+          console.warn('[onMounted] 配置加载超时，继续执行')
+          resolve()
+        }, 5000)
+      })
+    }
+    await waitForConfig()
+  } else {
+    // 没有 menuId，使用本地配置（同步的）
+    console.log('[onMounted] 使用本地配置，无需等待')
+  }
+  
+  // 步骤2: 从配置中的 views 加载关联业务关系（必须在配置加载完成后）
+  await loadRelatedBusinessRelations()
+  console.log('[onMounted] 关联业务关系加载完成')
+  
+  // 步骤3: 配置加载完成后，确保 leftTreeBusinessType 被正确设置
+  // 等待 Vue 响应式更新完成
+  await nextTick()
+  
+  // 从配置中获取业务类型
+  // 优先级：
+  // 1. patternStrategy.currentLeftTreeBusinessType（视图配置的左侧树业务类型）
+  // 2. patternStrategy.dmBusinessType（配置的业务类型，非常重要！用于加载分类、新增模型、实体等）
+  // 3. currentBusinessType（当前页面的业务类型，从路由获取）
+  const configLeftTreeBusinessType = patternStrategy.currentLeftTreeBusinessType.value
+  const dmBusinessType = patternStrategy.dmBusinessType.value
+  console.log('[onMounted] 准备计算 finalBusinessType:', {
+    configLeftTreeBusinessType,
+    dmBusinessType,
+    currentBusinessType: currentBusinessType.value,
+    currentBusinessTypeType: typeof currentBusinessType.value,
+    leftTreeBusinessType: leftTreeBusinessType.value
+  })
+  
+  // 计算最终使用的业务类型
+  // 优先使用配置的业务类型（dmBusinessType），这是配置的业务类型，用于加载分类、新增模型、实体等
+  let finalBusinessType = ''
+  if (configLeftTreeBusinessType !== null && configLeftTreeBusinessType !== undefined && configLeftTreeBusinessType !== '') {
+    // 如果视图配置了 leftTreeBusinessType，使用它
+    finalBusinessType = configLeftTreeBusinessType
+    console.log('[onMounted] 使用视图配置的左侧树业务类型:', finalBusinessType)
+  } else if (dmBusinessType) {
+    // 优先使用配置的业务类型（dataManagementConfigRef.value.businessType）
+    // 这个值很重要，用于加载当前业务分类、新增模型、实体等操作
+    finalBusinessType = dmBusinessType
+    console.log('[onMounted] 使用配置的业务类型 (dmBusinessType):', finalBusinessType)
+  } else if (currentBusinessType.value) {
+    // 回退到当前页面的业务类型
+    finalBusinessType = currentBusinessType.value
+    console.log('[onMounted] 使用当前页面的业务类型:', finalBusinessType)
+  } else {
+    console.error('[onMounted] ⚠️ 无法确定业务类型:', {
+      configLeftTreeBusinessType,
+      dmBusinessType,
+      currentBusinessType: currentBusinessType.value,
+      route: route.path,
+      routeParams: route.params,
+      routeQuery: route.query
+    })
+  }
+  
+  // 更新 leftTreeBusinessType（确保使用配置的业务类型）
+  if (finalBusinessType && finalBusinessType !== leftTreeBusinessType.value) {
+    leftTreeBusinessType.value = finalBusinessType
+    console.log('[onMounted] 设置左侧树业务类型:', {
+      from: configLeftTreeBusinessType !== null && configLeftTreeBusinessType !== undefined ? '配置' : '当前业务',
+      finalBusinessType,
+      configLeftTreeBusinessType,
+      currentBusinessType: currentBusinessType.value
+    })
+  } else if (!finalBusinessType) {
+    console.error('[onMounted] ❌ finalBusinessType 为空，无法设置 leftTreeBusinessType')
+  }
+  
+  // 再次等待，确保 leftTreeBusinessType 已经同步到 useCategoryTree hook
+  await nextTick()
+  
+  // 如果 finalBusinessType 还是为空，尝试从其他地方获取
+  if (!finalBusinessType) {
+    console.warn('[onMounted] ⚠️ finalBusinessType 为空，尝试从其他地方获取')
+    // 尝试从 leftTreeBusinessType 获取（可能已经被 watch 设置过了）
+    if (leftTreeBusinessType.value) {
+      finalBusinessType = leftTreeBusinessType.value
+      console.log('[onMounted] 从 leftTreeBusinessType 获取:', finalBusinessType)
+    }
+    // 如果还是为空，并且 currentBusinessType 也有值，使用 currentBusinessType
+    else if (currentBusinessType.value) {
+      finalBusinessType = currentBusinessType.value
+      leftTreeBusinessType.value = finalBusinessType
+      console.log('[onMounted] 使用 currentBusinessType:', finalBusinessType)
+    }
+  }
+  
+  console.log('[onMounted] 配置加载完成，开始加载数据:', {
+    leftTreeBusinessType: leftTreeBusinessType.value,
+    currentBusinessType: currentBusinessType.value,
+    showCategoryTree: showCategoryTree.value,
+    finalBusinessType,
+    configLeftTreeBusinessType,
+    shouldMergeModel: patternStrategy.shouldMergeModelToTree.value,
+    isLoading: patternStrategy.isLoading.value,
+    routePath: route.path,
+    routeParams: route.params,
+    routeQuery: route.query
+  })
+  
+  // 步骤4: 加载分类树和其他数据（使用配置的业务类型）
+  console.log('[onMounted] 检查是否需要加载分类树:', {
+    showCategoryTree: showCategoryTree.value,
+    finalBusinessType,
+    shouldLoad: showCategoryTree.value && finalBusinessType
+  })
+  
+  if (showCategoryTree.value && finalBusinessType) {
+    console.log('[onMounted] ✅ 满足条件，开始加载分类树')
     if (patternStrategy.shouldMergeModelToTree.value) {
-      // 优化：并行启动所有加载任务，而不是串行等待
-      // 分类树加载函数内部会等待模型列表加载完成（如果需要合并）
-      Promise.all([
-        loadLeftTreeModelList(),
-        loadCategoryTree(),  // 内部会等待模型列表（如果需要合并）
+      // 模式B：需要合并模型到分类树，先加载模型列表，再加载分类树
+      console.log('[onMounted] 模式B：先加载模型列表，再加载分类树')
+      await loadLeftTreeModelList()
+      await Promise.all([
+        loadCategoryTree(),
         loadEntityList()
       ]).catch(err => {
         console.error('[classIndex] 数据加载失败:', err)
       })
     } else {
-      // 直接并行加载
-      Promise.all([loadCategoryTree(), loadEntityList()]).catch(err => {
+      // 其他模式：直接加载分类树和实体列表
+      console.log('[onMounted] 直接加载分类树和实体列表')
+      await Promise.all([
+        loadCategoryTree(),
+        loadEntityList()
+      ]).catch(err => {
         console.error('[classIndex] 数据加载失败:', err)
       })
     }
   } else {
     // 无分类树：只加载实体列表
-    loadEntityList().catch(err => {
+    console.log('[onMounted] ⚠️ 不满足加载分类树的条件，只加载实体列表:', {
+      showCategoryTree: showCategoryTree.value,
+      finalBusinessType,
+      reason: !showCategoryTree.value ? 'showCategoryTree 为 false' : !finalBusinessType ? 'finalBusinessType 为空' : '未知原因'
+    })
+    await loadEntityList().catch(err => {
       console.error('[classIndex] 实体列表加载失败:', err)
     })
   }
+  
+  console.log('[onMounted] 初始化完成')
+  
 })
 
 // 组件卸载时重置标志

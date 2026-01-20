@@ -37,7 +37,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import ConfigForm from './ConfigForm.vue';
 import TemplatePreview from './TemplatePreview.vue';
 import { useTemplatePreview, type ConfigFormData } from '../hooks/useTemplatePreview';
@@ -46,6 +47,9 @@ import { useConfigGenerator } from '../hooks/useConfigGenerator';
 import { ErrorHandler } from '../utils/errorHandler';
 import { applyTemplate } from '@/api/system/pageTemplate';
 import type { PageTemplate } from '@/api/system/pageTemplate/types';
+import { CACHE_KEY, useCache } from '@/hooks/web/useCache';
+import { usePermissionStoreWithOut } from '@/store/modules/permission';
+import { useUserStoreWithOut } from '@/store/modules/user';
 
 /**
  * 组件属性
@@ -69,6 +73,12 @@ interface Emits {
 
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
+
+// 路由和菜单刷新相关
+const router = useRouter();
+const { wsCache } = useCache();
+const permissionStore = usePermissionStoreWithOut();
+const userStore = useUserStoreWithOut();
 
 // 对话框显示状态
 const dialogVisible = computed({
@@ -153,6 +163,7 @@ const handleApply = async () => {
   try {
     // 1. 验证表单
     const valid = await validate();
+    console.log('[TemplateConfigurator] validate result:', valid);
     if (!valid) {
       ErrorHandler.handle(
         new Error('配置验证失败'),
@@ -187,8 +198,51 @@ const handleApply = async () => {
       fields: formData.value.fields,
     });
 
-    // 5. 显示成功提示并询问是否继续添加
+    // 5. 如果创建了新菜单，刷新本地菜单
     if (response.data.menuCreated) {
+      try {
+        console.log('[TemplateConfigurator] 页面创建成功，开始刷新菜单...');
+        
+        // 删除菜单缓存
+        wsCache.delete(CACHE_KEY.ROLE_ROUTERS);
+        wsCache.delete(CACHE_KEY.USER);
+        
+        // 重新获取用户信息（会更新菜单）
+        await userStore.setUserInfoAction();
+        
+        // 等待后端数据同步完成（确保新创建的菜单已经同步到后端）
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // 验证菜单数据是否包含新创建的菜单
+        const roleRouters = wsCache.get(CACHE_KEY.ROLE_ROUTERS);
+        if (!roleRouters || !Array.isArray(roleRouters)) {
+          console.warn('[TemplateConfigurator] 菜单数据未找到，等待后重试...');
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await userStore.setUserInfoAction();
+        }
+        
+        // 重新生成路由
+        await permissionStore.generateRoutes();
+        
+        // 等待 Vue 更新完成
+        await nextTick();
+        
+        // 动态添加路由
+        const routes = permissionStore.getAddRouters;
+        routes.forEach((route) => {
+          router.addRoute(route as any);
+        });
+        
+        // 等待路由注册完成
+        await nextTick();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        
+        console.log('[TemplateConfigurator] 菜单刷新完成');
+      } catch (error: any) {
+        console.warn('[TemplateConfigurator] 刷新菜单时出错:', error);
+        // 即使刷新菜单失败，也继续执行后续流程
+      }
+      
       // 使用 ElMessageBox 询问用户是否继续添加页面
       const { ElMessageBox } = await import('element-plus');
       const menuPath = response.data.menuPath || '';
@@ -213,11 +267,13 @@ const handleApply = async () => {
         });
       } catch (action) {
         // 用户选择进入新页面或关闭
-        emit('success', {
-          menuId: response.data.menuId,
-          path: menuPath,
-          continue: false,
-        });
+
+        router.push(menuPath);
+        // emit('success', {
+        //   menuId: response.data.menuId,
+        //   path: menuPath,
+        //   continue: false,
+        // });
       }
     } else {
       ErrorHandler.showSuccess('页面配置更新成功！');

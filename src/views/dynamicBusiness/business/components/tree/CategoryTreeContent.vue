@@ -191,7 +191,7 @@ const isCurrentBusiness = computed(() => {
   return activeBusinessTypeCode.value === props.currentBusinessType
 })
 
-// 监听业务类型切换，重置首次加载状态
+// 监听业务类型切换，重置首次加载状态并触发事件
 watch(() => activeBusinessTypeCode.value, (newCode, oldCode) => {
   if (newCode !== oldCode && oldCode) {
     // 业务类型切换时，重置首次加载状态（新业务类型需要首次加载策略）
@@ -200,6 +200,8 @@ watch(() => activeBusinessTypeCode.value, (newCode, oldCode) => {
       from: oldCode,
       to: newCode
     })
+    // 触发业务类型变化事件，让父组件知道需要重新加载分类树
+    emit('business-type-change', newCode)
   }
 })
 
@@ -349,6 +351,10 @@ provide('isScrolling', isScrolling)
 
 // 性能监控：监听树数据变化
 watch(() => props.treeData, (newData, oldData) => {
+  console.log('[CategoryTreeContent] 树数据变化:', {
+    newData,
+    oldData
+  })
   if (newData && newData.length > 0) {
     const currentBusinessType = activeBusinessTypeCode.value
     const hasSavedState = userExpandedKeysMap.value.has(currentBusinessType)

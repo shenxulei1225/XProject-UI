@@ -1,6 +1,12 @@
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import { getBusinessList, createBusiness, updateBusiness, getBusinessPages, deleteBusiness, type BusinessPortalRespVO, type BusinessPortalCreateReqVO, type BusinessPortalCreateRespVO, type BusinessPortalUpdateReqVO, type PageInfo } from '@/api/system/businessPortal'
 import { ElMessage } from 'element-plus'
+import * as MenuApi from '@/api/system/menu'
+import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
+import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
+import { usePermissionStoreWithOut } from '@/store/modules/permission'
+import { useUserStoreWithOut } from '@/store/modules/user'
+import da from 'dist-prod/assets/index-DJLCMpmQ'
 
 /**
  * 业务管理 Hook
@@ -8,6 +14,9 @@ import { ElMessage } from 'element-plus'
 export function useBusinessManage() {
   const businessList = ref<BusinessPortalRespVO[]>([])
   const loading = ref(false)
+  const { wsCache } = useCache()
+  const permissionStore = usePermissionStoreWithOut()
+  const userStore = useUserStoreWithOut()
 
   /**
    * 加载业务列表
@@ -46,7 +55,54 @@ export function useBusinessManage() {
    */
   async function handleCreateBusiness(data: BusinessPortalCreateReqVO): Promise<BusinessPortalCreateRespVO> {
     try {
+      // 1. 创建业务
       const res = await createBusiness(data)
+      
+      // // 2. 创建业务目录菜单（在根目录下）
+      // try {
+      //   if (data.code) {
+      //     // 在根目录（parentId = 0）下创建业务目录
+      //     await MenuApi.createMenu({
+      //       name: data.name,
+      //       permission: '',
+      //       type: SystemMenuTypeEnum.DIR,
+      //       sort: 1,
+      //       parentId: 0, // 根目录
+      //       path: `/${data.code}`, // 根路径
+      //       icon: data.icon || 'ep:folder-opened',
+      //       component: '',
+      //       componentName: '',
+      //       status: CommonStatusEnum.ENABLE,
+      //       visible: true,
+      //       keepAlive: false,
+      //       alwaysShow: true
+      //     } as unknown as MenuApi.MenuVO)
+          
+      //     // 3. 刷新菜单数据
+      //     // 删除菜单缓存
+      //     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
+      //     wsCache.delete(CACHE_KEY.USER)
+          
+      //     // 重新获取用户信息（会更新菜单）
+      //     await userStore.setUserInfoAction()
+          
+      //     // 等待一小段时间，确保数据更新完成
+      //     await new Promise(resolve => setTimeout(resolve, 300))
+          
+      //     // 重新生成路由
+      //     await permissionStore.generateRoutes()
+          
+      //     // 等待 Vue 更新完成
+      //     await nextTick()
+          
+      //     // 注意：路由会在下次导航时自动更新，这里已经刷新了菜单数据
+      //   }
+      // } catch (menuError: any) {
+      //   console.error('创建业务目录菜单失败:', menuError)
+      //   // 菜单创建失败不影响业务创建，只记录错误
+      //   ElMessage.warning('业务创建成功，但创建目录菜单失败：' + (menuError?.message || '未知错误'))
+      // }
+      
       await loadBusinessList()
       return res
     } catch (error: any) {

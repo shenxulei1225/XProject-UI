@@ -1,10 +1,10 @@
 <template>
-  <Dialog v-model="visible" title="创建业务" width="500px" @close="handleClose">
+  <Dialog v-model="visible" title="创建业务" width="35%" @close="handleClose">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="rules"
-      label-width="100px"
+      label-width="120px"
     >
       <el-form-item label="业务名称" prop="name">
         <el-input

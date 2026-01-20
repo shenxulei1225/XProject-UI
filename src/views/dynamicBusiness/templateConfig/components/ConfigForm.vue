@@ -260,8 +260,8 @@ const formData = reactive<ConfigFormData>({
 
 // 业务类型选项
 const businessTypes = [
-  { label: '设备', value: 'equipment' },
-  { label: '区域', value: 'region' },
+  { label: '设备', value: 'Equipment' },
+  { label: '区域', value: 'Region' },
   { label: '人员', value: 'personnel' }
 ]
 

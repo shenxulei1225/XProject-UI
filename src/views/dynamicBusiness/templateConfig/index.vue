@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { PageTemplate } from '@/api/system/pageTemplate'
@@ -123,9 +123,29 @@ const handleTemplateSelect = (template: PageTemplate) => {
 }
 
 /**
+ * 验证路由是否存在
+ */
+const checkRouteExists = (targetPath: string): boolean => {
+  const allRoutes = router.getRoutes()
+  // 移除路径中的查询参数
+  const pathWithoutQuery = targetPath.split('?')[0]
+  
+  // 查找匹配的路由
+  const targetRoute = allRoutes.find(r => {
+    const routePath = typeof r.path === 'string' ? r.path : ''
+    // 精确匹配或路径包含目标路径
+    return routePath === pathWithoutQuery || 
+           routePath === targetPath ||
+           (routePath && pathWithoutQuery.startsWith(routePath))
+  })
+  
+  return !!targetRoute
+}
+
+/**
  * 处理配置成功
  */
-const handleConfigSuccess = (data: { menuId: number; path: string; continue?: boolean }) => {
+const handleConfigSuccess = async (data: { menuId: number; path: string; continue?: boolean }) => {
   configuratorVisible.value = false
   
   if (isEditMode.value) {
@@ -162,7 +182,86 @@ const handleConfigSuccess = (data: { menuId: number; path: string; continue?: bo
           router.push('/dynamicBusiness/portal')
         }
       } else {
-        router.push(data.path)
+        // 跳转到新创建的页面
+        if (!data.path) {
+          console.warn('[templateConfig] 菜单路径为空，无法跳转')
+          ElMessage.warning('菜单路径为空，返回首页')
+          router.push('/dynamicBusiness/portal')
+          return
+        }
+        
+        // 等待路由系统完全准备好
+        await nextTick()
+        await new Promise(resolve => setTimeout(resolve, 300))
+        
+        // 验证路由是否存在
+        const routeExists = checkRouteExists(data.path)
+        console.log('[templateConfig] 准备跳转到:', data.path, '路由是否存在:', routeExists)
+        
+        if (!routeExists) {
+          console.warn('[templateConfig] 路由未找到，等待后重试...')
+          // 再等待一段时间，可能路由还在注册中
+          await new Promise(resolve => setTimeout(resolve, 500))
+          const routeExistsRetry = checkRouteExists(data.path)
+          
+          if (!routeExistsRetry) {
+            console.warn('[templateConfig] 路由仍未找到，刷新页面...')
+            ElMessage.warning('路由未找到，正在刷新页面...')
+            setTimeout(() => {
+              location.reload()
+            }, 1000)
+            return
+          }
+        }
+        
+        // 执行跳转
+        try {
+          // 解析路径和查询参数
+          const pathParts = data.path.split('?')
+          const path = pathParts[0]
+          const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+          
+          await router.push({
+            path: path,
+            query: query
+          })
+          console.log('[templateConfig] 跳转成功')
+        } catch (err: any) {
+          console.error('[templateConfig] 路由跳转失败:', err)
+          // 检查路由是否已经注册
+          const allRoutes = router.getRoutes()
+          const targetRoute = allRoutes.find(r => {
+            const routePath = typeof r.path === 'string' ? r.path : ''
+            return routePath === data.path || data.path.startsWith(routePath)
+          })
+          
+          if (!targetRoute) {
+            ElMessage.warning('路由未找到，正在刷新页面...')
+            setTimeout(() => {
+              location.reload()
+            }, 1500)
+          } else {
+            // 路由存在，再次尝试跳转
+            setTimeout(async () => {
+              try {
+                const pathParts = data.path.split('?')
+                const path = pathParts[0]
+                const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+                
+                await router.push({
+                  path: path,
+                  query: query
+                })
+              } catch (e) {
+                console.error('[templateConfig] 二次跳转失败:', e)
+                ElMessage.warning('跳转失败，正在刷新页面...')
+                setTimeout(() => {
+                  location.reload()
+                }, 1000)
+              }
+            }, 500)
+          }
+        }
       }
     }
   }

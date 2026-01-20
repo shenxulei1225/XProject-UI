@@ -11,7 +11,7 @@
   >
     <div class="device-type-select-content">
       <!-- 已有模型 -->
-       <el-button type="primary" :icon="Plus" @click="handleSelectType('custom')" style="margin-bottom: 10px;">创建模型</el-button>
+       <el-button type="primary" :icon="Plus" @click="handleCreateModel" style="margin-bottom: 10px;">创建模型</el-button>
       <div class="type-section" >
         <div class="section-title-wrapper">
           <span class="section-title">已有模型</span>
@@ -202,7 +202,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue', 'select', 'cancel'])
+const emit = defineEmits(['update:modelValue', 'select', 'cancel', 'create-model'])
 
 const dialogRef = ref()
 const internalVisible = ref(false)
@@ -443,6 +443,12 @@ const handleSelectType = (type: string | number) => {
   selectedType.value = type
   emit('select', type)
   // 选择后可以自动关闭或继续其他操作
+}
+
+// 点击创建模型按钮
+const handleCreateModel = () => {
+  emit('create-model')
+  // 不关闭对话框，等模型创建完成后刷新列表
 }
 
 // 取消

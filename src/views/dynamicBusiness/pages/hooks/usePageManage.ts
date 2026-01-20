@@ -58,7 +58,7 @@ export function usePageManage() {
 
       loading.value = true
       try {
-        await PageConfigApi.deletePageConfig(pageConfigId)
+        await PageConfigApi.deletePageWithMenu(pageConfigId)
         ElMessage.success('删除成功')
         // 重新加载页面列表
         if (businessInfo.value) {

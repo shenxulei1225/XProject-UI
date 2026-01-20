@@ -11,6 +11,8 @@ import type { ViewConfig } from '@/types/view-config'
  * @see .kiro/specs/multi-view-architecture/design.md
  */
 export interface DataManagementConfig {
+  /** 本页面右侧列表使用的业务类型编码 */
+  businessType?: string
   /** 架构模式 (A/B/C/D) */
   pattern: 'A' | 'B' | 'C' | 'D'
   /** 左侧树类型 */
@@ -188,6 +190,17 @@ export const PageConfigApi = {
     return await request.delete({
       url: '/system/page-config/delete',
       params: { id }
+    })
+  },
+
+  /**
+   * 删除页面（配置 + 菜单）
+   * @param pageConfigId 页面配置ID
+   */
+  deletePageWithMenu: async (pageConfigId: number): Promise<boolean> => {
+    return await request.delete({
+      url: '/system/page-config/delete-page',
+      params: { pageConfigId }
     })
   },
 

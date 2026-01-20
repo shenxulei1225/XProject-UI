@@ -11,7 +11,7 @@
  * @see XProject/.kiro/specs/multi-view-architecture/design.md
  */
 
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as CategoryApi from '@/api/system/category'
@@ -168,6 +168,15 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     showCategoryTree,
     onNodeClick
   } = options
+  console.log('[useCategoryTree] activeBusinessTypeCode (init):', activeBusinessTypeCode.value)
+  // 追踪后续变化，便于定位初始为空的情况
+  watch(
+    () => activeBusinessTypeCode.value,
+    (val, oldVal) => {
+      console.log('[useCategoryTree] activeBusinessTypeCode changed:', { oldVal, val })
+    },
+    { immediate: false }
+  )
 
   const message = useMessage()
 
@@ -662,6 +671,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    * @param forceRefresh 是否强制刷新（忽略缓存）
    */
   const loadCategoryTree = async (forceRefresh: boolean = false) => {
+    console.log('[loadCategoryTree] 🔒 开始加载分类树:', {
+      forceRefresh,
+      activeBusinessTypeCode: activeBusinessTypeCode.value,
+      currentBusinessType: currentBusinessType.value,
+      shouldMergeModel: patternStrategy.shouldMergeModelToTree.value
+    })
     if (!activeBusinessTypeCode.value) {
       categoryTree.value = []
       return
@@ -840,11 +855,15 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
             params: paramsString,
             businessTypeCode,
             timestamp: new Date().toISOString(),
+            apiUrl: '/system/category/tree',  // 明确显示应该调用的接口
             callStack: new Error().stack?.split('\n').slice(0, 8).join('\n')
           })
+          // 确保使用正确的分类树接口，而不是实体树接口
           // eslint-disable-next-line prefer-const
           apiStartTime = performance.now()
+          console.log('[loadCategoryTree] 🎯 调用分类树接口 CategoryApi.getCategoryTree，应该请求: /system/category/tree')
           const res = await CategoryApi.getCategoryTree(params)
+          console.log('[loadCategoryTree] ✅ 分类树接口调用完成，响应:', res)
           // eslint-disable-next-line prefer-const
           apiEndTime = performance.now()
           
@@ -1120,11 +1139,24 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    */
   const handleAddCategory = () => {
     if (categoryDrawerRef.value) {
+      // 业务类型选择规则：
+      // - 多视图：默认使用左侧树对应业务类型 activeBusinessTypeCode
+      // - 特殊：当处于“当前业务分类”tab（左侧树=当前业务）时，新增分类要用后端配置的 configBusinessType
+      //   这里对应 patternStrategy.dmBusinessType（来自数据管理配置 businessType）
+      const isCurrentBusinessTree =
+        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+      const businessTypeCode = isCurrentBusinessTree
+        ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
+        : (activeBusinessTypeCode.value || currentBusinessType.value)
+      if (!businessTypeCode) {
+        console.warn('[handleAddCategory] businessTypeCode 为空，无法新增分类')
+        return
+      }
       const action = patternStrategy.getAddChildAction()
       if (action === 'entity-category') {
-        categoryDrawerRef.value.open('create', undefined, currentBusinessType.value, null, 0, true)
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode, null, 0, true)
       } else {
-        categoryDrawerRef.value.open('create', undefined, currentBusinessType.value)
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode)
       }
     }
   }
@@ -1143,11 +1175,23 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     const nextSort = maxSort + 1
 
     if (categoryDrawerRef.value) {
+      // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
+      const isCurrentBusinessTree =
+        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+      const businessTypeCode =
+        row.businessTypeCode ||
+        (isCurrentBusinessTree
+          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
+          : (activeBusinessTypeCode.value || currentBusinessType.value))
+      if (!businessTypeCode) {
+        console.warn('[handleAddChildCategory] businessTypeCode 为空，无法新增子分类')
+        return
+      }
       const action = patternStrategy.getAddChildAction()
       if (action === 'entity-category') {
-        categoryDrawerRef.value.open('create', undefined, currentBusinessType.value, row.id ?? null, nextSort, true)
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode, row.id ?? null, nextSort, true)
       } else {
-        categoryDrawerRef.value.open('create', undefined, currentBusinessType.value, row.id ?? null, nextSort)
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode, row.id ?? null, nextSort)
       }
     }
   }
@@ -1157,7 +1201,19 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    */
   const handleEditCategory = (row: CategoryTreeNode) => {
     if (categoryDrawerRef.value && row.id) {
-      categoryDrawerRef.value.open('update', row.id, currentBusinessType.value)
+      // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
+      const isCurrentBusinessTree =
+        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+      const businessTypeCode =
+        row.businessTypeCode ||
+        (isCurrentBusinessTree
+          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
+          : (activeBusinessTypeCode.value || currentBusinessType.value))
+      if (!businessTypeCode) {
+        console.warn('[handleEditCategory] businessTypeCode 为空，无法编辑分类')
+        return
+      }
+      categoryDrawerRef.value.open('update', row.id, businessTypeCode)
     }
   }
 
@@ -1182,9 +1238,21 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       }
 
       await message.delConfirm(content)
+      // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
+      const isCurrentBusinessTree =
+        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+      const businessTypeCode =
+        row.businessTypeCode ||
+        (isCurrentBusinessTree
+          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
+          : (activeBusinessTypeCode.value || currentBusinessType.value))
+      if (!businessTypeCode) {
+        console.warn('[handleDeleteCategory] businessTypeCode 为空，无法删除分类')
+        return
+      }
       const obj = {
         id: row.id,
-        businessTypeCode: currentBusinessType.value,
+        businessTypeCode: businessTypeCode,
         cascade: hasChildCategories || hasModelRelations ? true : false
       }
       await CategoryApi.deleteCategory(obj)

@@ -17,7 +17,7 @@
         :key="template.templateId"
         :template="template"
         :selected="selectedTemplate?.templateId === template.templateId"
-        @select="handleSelectTemplate"
+        @select="handleViewDetail"
         @view-detail="handleViewDetail"
       />
     </div>

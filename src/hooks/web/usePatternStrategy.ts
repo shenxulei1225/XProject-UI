@@ -20,9 +20,9 @@ import type { Ref, ComputedRef } from 'vue'
 import type { PatternConfig, ArchitecturePattern } from '@/types/pattern-config'
 import type { ViewConfig } from '@/types/view-config'
 import type { DataManagementConfig } from '@/api/system/pageConfig'
-import { 
-  getPatternConfig, 
-  getPatternConfigByMenuId,
+import type { BusinessTypeRelationRespVO } from '@/api/system/businessType'
+import {
+  getPatternConfig,
   getDataManagementConfigByMenuId,
   getPatternDefaults,
   DEFAULT_PATTERN_CONFIG,
@@ -113,6 +113,8 @@ export interface UsePatternStrategyReturn {
   effectiveDragBehavior: ComputedRef<'model-category' | 'entity-category' | 'none'>
   /** 实体来源业务类型（模式C特有） */
   entitySourceBusinessType: ComputedRef<string | undefined>
+  /** 数据管理配置里的业务类型（右侧列表业务类型） */
+  dmBusinessType: ComputedRef<string | undefined>
   /** 刷新配置（从后端重新获取） */
   refreshConfig: () => Promise<void>
   
@@ -181,6 +183,11 @@ export interface UsePatternStrategyOptions {
    * @deprecated 请使用 menuId 替代
    */
   businessTypeCode?: Ref<string>
+  /**
+   * 关联业务关系列表（可选）
+   * 用于自动生成关联业务的视图 tab
+   */
+  relatedBusinessRelations?: Ref<BusinessTypeRelationRespVO[]>
 }
 
 /**
@@ -212,6 +219,9 @@ export const usePatternStrategy = (
   // 多视图状态
   const dataManagementConfigRef = ref<DataManagementConfig | null>(null)
   const activeViewId = ref<string>('')
+  
+  // 关联业务关系（从选项获取）
+  const relatedBusinessRelations = options?.relatedBusinessRelations || ref<BusinessTypeRelationRespVO[]>([])
 
   // 从后端加载配置
   const loadConfigFromBackend = async (menuId: number) => {
@@ -220,6 +230,10 @@ export const usePatternStrategy = (
       // 只调用一次 API，获取完整配置
       const dmConfig = await getDataManagementConfigByMenuId(menuId)
       dataManagementConfigRef.value = dmConfig
+
+      // if (dmConfig) {
+      //   console.log('[loadConfigFromBackend] dmConfig.businessType:', dmConfig.businessType)
+      // }
       
       // 从完整配置中提取 PatternConfig
       if (dmConfig?.pattern) {
@@ -240,12 +254,12 @@ export const usePatternStrategy = (
         configRef.value = { ...DEFAULT_PATTERN_CONFIG }
       }
       
-      // 设置默认激活视图
-      if (dmConfig?.views && dmConfig.views.length > 0) {
-        activeViewId.value = dmConfig.defaultView || dmConfig.views[0].id
-      } else {
-        activeViewId.value = ''
-      }
+      // 设置默认激活视图（会在 views computed 的 watch 中自动设置）
+      // 先设置为空，等待 views computed 计算完成后再设置默认值
+      activeViewId.value = ''
+      
+      // 确保关联业务关系正确传递（从外部传入的）
+      // relatedBusinessRelations 会通过 options 参数传入，不需要在这里设置
     } catch (error) {
       console.error('[PatternStrategy] 加载配置失败:', error)
       configRef.value = { ...DEFAULT_PATTERN_CONFIG }
@@ -315,11 +329,87 @@ export const usePatternStrategy = (
    * 视图列表
    * 
    * 返回当前页面配置的所有视图
-   * 如果没有配置视图，返回空数组
+   * 确保至少包含：
+   * 1. 当前业务本身的分类树视图（如果后端未配置，自动生成）
+   * 2. 配置的关联业务视图（如果有关联业务关系）
    */
   const views = computed<ViewConfig[]>(() => {
-    return dataManagementConfigRef.value?.views || []
+    const configViews = dataManagementConfigRef.value?.views || []
+    const relations = relatedBusinessRelations.value || []
+
+    const normalizeCode = (code?: string | null) =>
+      typeof code === 'string' ? code.toLowerCase() : code || ''
+
+    const existingRelatedBusinessCodes = new Set(
+      configViews
+        .map(v => normalizeCode(v.leftTreeBusinessType))
+        .filter((code): code is string => !!code)
+    )
+
+    const relatedViews: ViewConfig[] = relations
+      .filter(rel => {
+        const targetCode = normalizeCode(rel.targetBusinessTypeCode)
+        return targetCode && !existingRelatedBusinessCodes.has(targetCode)
+      })
+      .map(rel => ({
+        id: `related-${rel.targetBusinessTypeCode}`,
+        name: (rel as any).targetBusinessTypeName || rel.targetBusinessTypeCode || '关联业务',
+        leftTreeBusinessType: rel.targetBusinessTypeCode,
+        pattern: 'C' as ArchitecturePattern
+      }))
+
+    if (configViews.length > 0) {
+      return [...configViews, ...relatedViews]
+    }
+
+    if (relations.length > 0) {
+      return relatedViews
+    }
+
+    return []
   })
+
+  /**
+   * 自动设置默认激活视图为当前业务的视图
+   * 
+   * 监听 views 变化，当视图列表更新且 activeViewId 为空时，
+   * 自动选择当前业务的视图（leftTreeBusinessType 为 null 或等于当前业务类型）
+   */
+  watch(
+    () => views.value,
+    (newViews) => {
+      // 如果已经有激活的视图，且该视图在列表中仍然存在，则不更改
+      if (activeViewId.value && newViews.some(v => v.id === activeViewId.value)) {
+        return
+      }
+      
+      // 如果没有激活的视图或激活的视图不存在了，则查找当前业务的视图
+      if (newViews.length > 0) {
+        const currentBusinessCode = businessTypeCode.value
+        
+        // 优先查找当前业务的视图（leftTreeBusinessType 为 null 或等于当前业务类型）
+        const currentBusinessView = newViews.find(v => 
+          !v.leftTreeBusinessType || v.leftTreeBusinessType === currentBusinessCode
+        )
+        
+        if (currentBusinessView) {
+          activeViewId.value = currentBusinessView.id
+          return
+        }
+        
+        // 如果没有找到当前业务的视图，使用后端配置的 defaultView 或第一个视图
+        const defaultViewId = dataManagementConfigRef.value?.defaultView
+        if (defaultViewId && newViews.some(v => v.id === defaultViewId)) {
+          activeViewId.value = defaultViewId
+        } else {
+          activeViewId.value = newViews[0].id
+        }
+      } else {
+        activeViewId.value = ''
+      }
+    },
+    { immediate: true }
+  )
 
   /**
    * 当前激活的视图配置
@@ -367,7 +457,7 @@ export const usePatternStrategy = (
   const effectivePatternConfig = computed(() => {
     // 如果视图配置了独立的 pattern，使用该 pattern 的默认配置
     if (activeView.value?.pattern) {
-      const viewPatternDefaults = getPatternDefaults(activeView.pattern)
+      const viewPatternDefaults = getPatternDefaults(activeView.value.pattern)
       // 合并：视图 pattern 的默认配置 + 页面级别的自定义配置
       return {
         ...viewPatternDefaults,
@@ -401,12 +491,12 @@ export const usePatternStrategy = (
 
   // 是否显示分类详情面板（模式C）
   const showCategoryDetail = computed(() => 
-    isPatternC.value || effectivePatternConfig.value.rightContentType === 'category-detail'
+    isPatternC.value || effectivePatternConfig.value.rightContentType === 'entity-list-with-detail'
   )
 
   // 是否显示双Tab（实体列表 + 分类详情）- 模式C特有
   const showDualTabs = computed(() => 
-    isPatternC.value || effectivePatternConfig.value.rightContentType === 'category-detail'
+    isPatternC.value || effectivePatternConfig.value.rightContentType === 'entity-list-with-detail'
   )
 
   // 是否支持拖拽（根据当前视图的有效配置）
@@ -423,6 +513,12 @@ export const usePatternStrategy = (
   const entitySourceBusinessType = computed(() => 
     patternConfig.value.entitySourceBusinessType
   )
+
+  // 数据管理配置里的业务类型（右侧列表业务类型）
+  const dmBusinessType = computed<string | undefined>(() => {
+    console.log('[dmBusinessType] dataManagementConfigRef.value:', dataManagementConfigRef.value?.businessType)
+    return dataManagementConfigRef.value?.businessType || businessTypeCode.value || undefined
+  })
 
   // ==================== 多视图支持（其他方法） ====================
 
@@ -543,6 +639,7 @@ export const usePatternStrategy = (
     isDragEnabled,
     effectiveDragBehavior,
     entitySourceBusinessType,
+    dmBusinessType,
     refreshConfig,
     // 多视图支持
     views,
