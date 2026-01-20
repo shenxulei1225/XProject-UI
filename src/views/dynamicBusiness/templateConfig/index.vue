@@ -32,15 +32,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { PageTemplate } from '@/api/system/pageTemplate'
 import TemplateSelector from './components/TemplateSelector.vue'
 import TemplateConfigurator from './components/TemplateConfigurator.vue'
+import { usePermissionStoreWithOut } from '@/store/modules/permission'
+import { useUserStoreWithOut } from '@/store/modules/user'
 
 const route = useRoute()
 const router = useRouter()
+const permissionStore = usePermissionStoreWithOut()
+const userStore = useUserStoreWithOut()
 
 // 从 URL 参数获取父菜单ID、业务类型和配置ID
 const parentMenuId = ref<number | null>(null)
@@ -150,20 +154,44 @@ const handleConfigSuccess = (data: { menuId: number; path: string; continue?: bo
       ElMessage.success('页面创建成功，继续添加新页面')
       selectorVisible.value = true
     } else {
+      const navigateToNewPage = async () => {
+        // 重新拉取用户信息并生成路由，确保新菜单路由已注册
+        await userStore.setUserInfoAction()
+        await permissionStore.generateRoutes()
+        permissionStore.getAddRouters.forEach((r) => router.addRoute(r as any))
+        await nextTick()
+        
       ElMessage.success('页面创建成功')
-      // 跳转到新创建的页面或返回来源页面
+        const targetPath = data.path || ''
+        if (!targetPath) {
+          console.warn('[templateConfig] 新页面跳转失败：返回的 menuPath 为空，回退到门户', data)
+          router.push('/dynamicBusiness/portal')
+          return
+        }
+
       const fromParam = route.query.from
       if (fromParam === 'pages') {
         // 从 pages 页面来的，返回 pages 页面
         const businessCode = route.query.businessCode as string
         if (businessCode) {
           router.push(`/dynamicBusiness/${businessCode}/pages`)
-        } else {
+            return
+          }
+          router.push('/dynamicBusiness/portal')
+          return
+        }
+        try {
+          await router.push(targetPath)
+        } catch (err) {
+          console.error('[templateConfig] 跳转新页面失败，尝试回退到门户', err)
           router.push('/dynamicBusiness/portal')
         }
-      } else {
-        router.push(data.path)
       }
+      
+      navigateToNewPage().catch((err) => {
+        console.error('[templateConfig] 跳转新页面失败，尝试回退到门户', err)
+        router.push('/dynamicBusiness/portal')
+      })
     }
   }
 }

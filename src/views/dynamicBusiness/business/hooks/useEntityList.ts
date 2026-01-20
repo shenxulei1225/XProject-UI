@@ -99,8 +99,8 @@ export interface UseEntityListReturn {
 export interface UseEntityListOptions {
   /** 当前业务类型代码 */
   currentBusinessType: Ref<string | undefined>
-  /** 激活的业务类型代码 */
-  activeBusinessTypeCode: Ref<string>
+  /** 视图的业务类型代码（用于左侧树，支持多视图切换） */
+  viewBusinessTypeCode: Ref<string>
   /** 模式策略 */
   patternStrategy: UsePatternStrategyReturn
   /** 是否显示分类树 */
@@ -125,7 +125,7 @@ export interface UseEntityListOptions {
 export function useEntityList(options: UseEntityListOptions): UseEntityListReturn {
   const {
     currentBusinessType,
-    activeBusinessTypeCode,
+    viewBusinessTypeCode,
     patternStrategy,
     showCategoryTree,
     businessEntityDrawerRef,
@@ -975,7 +975,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         cancelButtonText: '取消',
         type: 'warning'
       })
-      await BusinessEntityApi.deleteBusinessEntity(entity.id, activeBusinessTypeCode.value, false)
+      await BusinessEntityApi.deleteBusinessEntity(entity.id, viewBusinessTypeCode.value, false)
       ElMessage.success('删除成功')
       await loadEntityList(selectedModelId.value, selectedCategoryId.value)
     } catch (error) {

@@ -92,7 +92,7 @@ export function useBusinessManage() {
       } else if (error?.message) {
         errorMessage = error.message
       }
-
+      
       ElMessage.error(errorMessage)
       throw error
     }

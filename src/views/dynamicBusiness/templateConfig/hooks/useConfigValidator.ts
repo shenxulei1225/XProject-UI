@@ -28,7 +28,9 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
     const fieldErrors: ValidationError[] = []
 
     // 必填验证
-    if (rules.required && !value) {
+    const isEmptyArray = Array.isArray(value) && value.length === 0
+    const isEmptyString = typeof value === 'string' && value.trim() === ''
+    if (rules.required && (!value || isEmptyArray || isEmptyString)) {
       fieldErrors.push({
         field: fieldName,
         rule: 'required',
@@ -94,7 +96,7 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
       return [{
         field: 'businessType',
         rule: 'required',
-        message: VALIDATION_RULES.businessType.messages.required,
+        message: VALIDATION_RULES.businessType.messages.required || '业务类型不能为空',
         value
       }]
     }
@@ -106,7 +108,7 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
         return [{
           field: 'businessType',
           rule: 'notExists',
-          message: VALIDATION_RULES.businessType.messages.notExists.replace('{value}', value),
+          message: (VALIDATION_RULES.businessType.messages.notExists || '业务类型不存在: {value}').replace('{value}', value),
           value
         }]
       }
@@ -125,7 +127,7 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
         return [{
           field: 'businessType',
           rule: 'notExists',
-          message: VALIDATION_RULES.businessType.messages.notExists.replace('{value}', value),
+          message: (VALIDATION_RULES.businessType.messages.notExists || '业务类型不存在: {value}').replace('{value}', value),
           value
         }]
       }
@@ -159,7 +161,7 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
       fieldErrors.push({
         field: 'tabs',
         rule: 'required',
-        message: VALIDATION_RULES.tabs.messages.required
+        message: VALIDATION_RULES.tabs.messages.required || '至少需要配置一个 Tab'
       })
       return fieldErrors
     }
@@ -174,7 +176,7 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
         fieldErrors.push({
           field: 'tabs',
           rule: 'duplicate',
-          message: VALIDATION_RULES.tabs.messages.duplicate.replace('{value}', name),
+          message: (VALIDATION_RULES.tabs.messages.duplicate || 'Tab 名称重复: {value}').replace('{value}', name),
           value: name
         })
       })

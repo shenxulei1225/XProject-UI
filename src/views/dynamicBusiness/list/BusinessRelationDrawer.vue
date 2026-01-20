@@ -27,12 +27,12 @@
         >
           <el-table-column prop="targetBusinessTypeName" label="目标业务类型" min-width="150" />
           <el-table-column prop="relationName" label="关联名称" min-width="120" />
-          <el-table-column prop="modelRelationCount" label="Model关联数" width="150" align="center">
+          <el-table-column prop="modelRelationCount" label="Model双向关联数" width="150" align="center">
             <template #default="{ row }">
               {{ row.modelRelationCount || 0 }}
             </template>
           </el-table-column>
-          <el-table-column prop="autoCreateField" label="自动创建字段" width="120" align="center">
+          <el-table-column prop="autoCreateField" label="自动创建双向字段" width="140" align="center">
             <template #default="{ row }">
               <el-tag :type="row.autoCreateField ? 'success' : 'info'" size="small">
                 {{ row.autoCreateField ? '是' : '否' }}
@@ -113,7 +113,7 @@
         <el-form-item label="自动创建字段">
           <el-switch v-model="addFormData.autoCreateField" />
           <span style="margin-left: 10px; color: #909399; font-size: 12px">
-            是否自动为源 Model 创建关联字段
+            是否自动创建双向关联字段（为源 Model 和目标 Model 都创建关联字段）
           </span>
         </el-form-item>
       </el-form>
@@ -274,7 +274,7 @@ const handleSubmitAdd = async () => {
 const handleDeleteRelation = async (row: BusinessTypeRelationRespVO) => {
   try {
     await ElMessageBox.confirm(
-      `确定要删除与"${row.targetBusinessTypeName}"的关联关系吗？删除后，所有展开的 Model 关联也会被删除。`,
+      `确定要删除与"${row.targetBusinessTypeName}"的关联关系吗？删除后，所有展开的 Model 双向关联也会被删除，相关的字段分配记录会被级联删除。`,
       '确认删除',
       {
         confirmButtonText: '确定',

@@ -136,7 +136,7 @@ const handleBusinessClick = async (business: BusinessPortalRespVO) => {
 onMounted(() => {
   // 如果列表为空才加载，避免重复加载
   if (businessList.value.length === 0) {
-    loadBusinessList()
+  loadBusinessList()
   }
 })
 </script>

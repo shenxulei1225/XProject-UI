@@ -827,7 +827,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
           icon: 'ep:menu',
           hidden: true
         },
-        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+        component: () => import('@/engine/components/TemplateRenderer.vue')
       },
       {
         path: ':code/pages',
@@ -859,7 +859,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
           hidden: true,
           query: { query: 'equipment' }
         },
-        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+        component: () => import('@/engine/components/TemplateRenderer.vue')
       },
       {
         path: 'classIndexV2/region',
@@ -870,7 +870,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
           hidden: true,
           query: { query: 'region' }
         },
-        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+        component: () => import('@/engine/components/TemplateRenderer.vue')
       },
       {
         path: 'classIndexV2/personnel',
@@ -881,7 +881,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
           hidden: true,
           query: { query: 'personnel' }
         },
-        component: () => import('@/views/dynamicBusiness/business/classIndex.vue')
+        component: () => import('@/engine/components/TemplateRenderer.vue')
       }
     ]
   }

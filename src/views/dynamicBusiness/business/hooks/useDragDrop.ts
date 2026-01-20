@@ -13,7 +13,6 @@ import * as BusinessModelApi from '@/api/businessModels'
 import { EntityCategoryRelationApi } from '@/api/system/entityCategoryRelation'
 import type { UsePatternStrategyReturn } from '@/hooks/web/usePatternStrategy'
 import { getPatternConfig } from '@/config/pattern-config-map'
-import type { CategoryTreeNode } from './useCategoryTree'
 
 /**
  * useDragDrop 返回值类型
@@ -375,11 +374,14 @@ export function useDragDrop(options: UseDragDropOptions): UseDragDropReturn {
         
         // 模式B：关联模型后，需要先重新加载模型列表，确保获取最新的categoryIds
         // 然后再刷新分类树，这样模型才能正确显示在分类树下
+        // 先刷新模型列表，确保数据是最新的
+        await loadModelList()
+        // 然后刷新分类树（清除缓存并强制刷新），确保显示最新的关联关系
         if (onCategoryRefresh) {
-          // 等待一小段时间，确保后端数据已更新
-          await new Promise(resolve => setTimeout(resolve, 100))
           await onCategoryRefresh()
         }
+        // 最后刷新实体列表
+        await loadEntityList(selectedModelId.value, selectedCategoryId.value)
       } else if (dragResult.type === 'entity-category') {
         // 模式A/C：关联实体到分类
         // 注意：只有拖拽实体时才能进入此分支，拖拽模型节点不应该进入（已在上面检查）
@@ -420,15 +422,13 @@ export function useDragDrop(options: UseDragDropOptions): UseDragDropReturn {
           dragOverCategoryId.value = null
           return
         }
-      }
 
-      // 模式A/C：关联实体后刷新
-      if (dragResult.type === 'entity-category') {
-        await loadModelList()
-        await onCategoryRefresh?.()
-        await loadEntityList(selectedModelId.value, selectedCategoryId.value)
-      } else {
-        // 模式B：关联模型已在上面处理，这里只需要刷新实体列表
+        // 模式A/C：关联实体后刷新
+        // 先刷新分类树（清除缓存并强制刷新），确保显示最新的关联关系
+        if (onCategoryRefresh) {
+          await onCategoryRefresh()
+        }
+        // 然后刷新模型列表和实体列表
         await loadModelList()
         await loadEntityList(selectedModelId.value, selectedCategoryId.value)
       }
@@ -648,13 +648,16 @@ export function useDragDrop(options: UseDragDropOptions): UseDragDropReturn {
       await BusinessModelApi.updateBusinessModel(updateData)
       ElMessage.success(`已解除模型"${modelData.name}"与分类的绑定`)
 
+      // 先刷新模型列表，确保数据是最新的
       await loadModelList()
-      await onCategoryRefresh?.()
-
+      // 然后刷新分类树（清除缓存并强制刷新），确保显示最新的关联关系
+      if (onCategoryRefresh) {
+        await onCategoryRefresh()
+      }
+      // 最后刷新实体列表
       if (selectedModelId.value === modelData.originalModelId) {
         selectedModelId.value = null
       }
-
       await loadEntityList(selectedModelId.value, selectedCategoryId.value)
     } catch (error: any) {
       if (error !== 'cancel') {
@@ -691,16 +694,12 @@ export function useDragDrop(options: UseDragDropOptions): UseDragDropReturn {
 
       ElMessage.success('解除关联成功')
 
-      // 重新加载当前分类下的实体列表
-      if (patternStrategy.showDualTabs.value && patternStrategy.entitySourceBusinessType.value) {
-        const { getEntitiesByCategoryCrossBusiness } = await import('@/api/businessEntities')
-        const res = await getEntitiesByCategoryCrossBusiness(
-          selectedCategoryId.value,
-          patternStrategy.entitySourceBusinessType.value
-        )
-        // 这里需要通过回调更新实体列表
-        await loadEntityList(null, selectedCategoryId.value)
+      // 先刷新分类树，确保显示最新的关联关系
+      if (onCategoryRefresh) {
+        await onCategoryRefresh()
       }
+      // 然后刷新实体列表
+      await loadEntityList(null, selectedCategoryId.value)
     } catch (error) {
       if (error !== 'cancel') {
         console.error('解除关联失败:', error)

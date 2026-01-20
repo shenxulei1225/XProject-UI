@@ -3,19 +3,19 @@
     class="business-card"
     @click="handleClick"
   >
-    <div class="business-card-content">
-      <div class="business-card-icon">
-        <el-icon v-if="business.icon" :size="48">
-          <component :is="business.icon" />
-        </el-icon>
-        <span v-else class="icon-placeholder">{{ business.icon || '📦' }}</span>
-      </div>
-      <div class="business-card-name">
-        {{ business.name }}
-      </div>
-      <div class="business-card-pages">
+      <div class="business-card-content">
+        <div class="business-card-icon">
+          <el-icon v-if="business.icon" :size="48">
+            <component :is="business.icon" />
+          </el-icon>
+          <span v-else class="icon-placeholder">{{ business.icon || '📦' }}</span>
+        </div>
+        <div class="business-card-name">
+          {{ business.name }}
+        </div>
+        <div class="business-card-pages">
         {{ pageCountText }}
-      </div>
+          </div>
       <div class="business-card-hint">
         点击管理
       </div>
@@ -104,7 +104,7 @@ const handleClick = () => {
 
   .business-card-hint {
     font-size: 12px;
-    color: #c0c4cc;
+        color: #c0c4cc;
   }
 }
 </style>

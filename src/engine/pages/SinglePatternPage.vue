@@ -7,7 +7,7 @@
 -->
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import ProTable from '@/components/ProTable/index.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
@@ -23,8 +23,8 @@ interface Props {
 
 const props = defineProps<Props>()
 
-// 当前视图配置（单模式页面只有一个视图）
-const currentView = computed(() => props.config.views[0])
+// 当前激活的视图配置（单模式页面只有一个视图）
+const activeView = computed(() => props.config.views[0])
 
 // 当前业务类型（从配置中获取，可能需要从路由或菜单中获取）
 const currentBusinessType = ref<string>('')
@@ -41,14 +41,25 @@ const {
   error: dataError,
   loadViewData,
   reload
-} = useDataLoader(currentView, currentBusinessType)
+} = useDataLoader(activeView, currentBusinessType)
 
 // 分类树相关
 const categoryDrawerRef = ref()
 const categoryTreeRef = ref()
+/**
+ * 是否显示左侧分类树
+ * 
+ * 当前设计：所有模式都显示分类树
+ * 
+ * 预留扩展：
+ * - 此函数保留，以便将来根据业务需求动态控制是否显示分类树
+ * 
+ * @returns {boolean} true-显示分类树，false-不显示分类树
+ */
 const showCategoryTree = computed(() => {
-  const pattern = currentView.value?.pattern || 'A'
-  return pattern !== 'D'
+  // 当前实现：所有模式都显示分类树
+  // 预留扩展：可以根据 pattern、配置或其他条件动态控制
+  return true
 })
 
 // 使用分类树Hook
@@ -68,7 +79,7 @@ const {
   categoryTreeExpanded
 } = useCategoryTree({
   currentBusinessType: computed(() => currentBusinessType.value),
-  activeBusinessTypeCode: computed(() => currentView.value?.leftTreeBusinessType || currentBusinessType.value),
+    viewBusinessTypeCode: computed(() => activeView.value?.leftTreeBusinessType || currentBusinessType.value),
   patternStrategy,
   categoryDrawerRef,
   categoryTreeRef,
@@ -101,7 +112,7 @@ const {
   handleEntityPageSizeChange
 } = useEntityList({
   currentBusinessType: computed(() => currentBusinessType.value),
-  activeBusinessTypeCode: computed(() => currentView.value?.leftTreeBusinessType || currentBusinessType.value),
+    viewBusinessTypeCode: computed(() => activeView.value?.leftTreeBusinessType || currentBusinessType.value),
   patternStrategy,
   showCategoryTree,
   businessEntityDrawerRef,
@@ -179,7 +190,7 @@ onMounted(async () => {
           <!-- 左侧树面板内容区域 -->
           <template v-if="showCategoryTree" #left-panel>
             <CategoryTreeContent
-              v-model:active-business-type-code="currentView.leftTreeBusinessType"
+              v-model:active-business-type-code="activeView.leftTreeBusinessType"
               :tree-data="filteredCategoryTree"
               :current-business-type="currentBusinessType"
               :has-related-business="false"
