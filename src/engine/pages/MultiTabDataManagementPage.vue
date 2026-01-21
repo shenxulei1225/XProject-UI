@@ -644,6 +644,7 @@ watch(() => activeView.value, async () => {
       :default-business-type-code="currentBusinessType"
       :model-list="leftTreeModelList"
       :showCategoryTree="showCategoryTree"
+      :views="config.views"
       @success="handleEntitySaveSuccess"
     />
 

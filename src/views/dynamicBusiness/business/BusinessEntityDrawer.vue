@@ -257,7 +257,33 @@
           <el-radio :label="0">禁用</el-radio>
         </el-radio-group>
       </el-form-item>
+
+      <!-- 关联业务按钮 -->
+      <el-form-item 
+        v-for="view in relatedBusinessList" 
+        :key="view.id"
+        :label="getRelatedBusinessLabel(view)"
+      >
+        <el-button 
+          type="primary" 
+          @click="handleOpenRelatedBusinessDialog(view)"
+        >
+          {{ getRelatedBusinessButtonText(view) }}
+        </el-button>
+      </el-form-item>
     </el-form>
+
+    <!-- 关联业务弹窗 -->
+    <el-dialog
+      v-model="relatedBusinessDialogVisible"
+      :title="currentRelatedBusinessDialogTitle"
+      width="600px"
+    >
+      <div>选择分类？---->选择实体？</div>
+      <template #footer>
+        <el-button @click="relatedBusinessDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
 
     <template #footer>
       <div style="padding: 10px 20px">
@@ -278,6 +304,7 @@ import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
+import type { ParsedViewConfig } from '@/engine/types'
 
 
 defineOptions({ name: 'BusinessEntityDrawer' })
@@ -322,11 +349,14 @@ const props = withDefaults(
     showCategoryTree?: boolean
     // 是否是easyindex的分类及实体
     isEasyIndex?: boolean
+    // 视图配置列表（用于获取关联业务）
+    views?: ParsedViewConfig[]
   }>(),
   {
     showCategory: true,
     showCategoryTree: true,
-    isEasyIndex: false
+    isEasyIndex: false,
+    views: () => []
   }
 )
 
@@ -358,6 +388,12 @@ const categoryTreePopoverVisible = ref(false)
 const entityRefOptions = ref<Record<number, any[]>>({})
 // 关联字段选项加载状态
 const entityRefOptionsLoading = ref<Record<number, boolean>>({})
+
+// ========== 关联业务相关状态 ==========
+// 关联业务弹窗显示状态
+const relatedBusinessDialogVisible = ref(false)
+// 当前打开的关联业务
+const currentRelatedBusiness = ref<ParsedViewConfig | null>(null)
 
 // 统一控制是否展示分类相关内容：
 // - 优先使用 showCategoryTree
@@ -673,6 +709,54 @@ const getFieldUnit = (field: any) => {
   return unit
 }
 
+// ========== 关联业务相关方法 ==========
+
+/**
+ * 获取关联业务列表（从 views 配置中获取）
+ * 关联业务是指 leftTreeBusinessType 与当前业务类型不同的视图
+ */
+const relatedBusinessList = computed(() => {
+  if (!props.views || !formData.value.businessTypeCode) {
+    return []
+  }
+  const currentBusinessType = String(formData.value.businessTypeCode)
+  // 过滤出 leftTreeBusinessType 与当前业务类型不同且不为空的视图
+  return props.views.filter(view => 
+    view.leftTreeBusinessType && 
+    view.leftTreeBusinessType !== currentBusinessType
+  )
+})
+
+/**
+ * 获取关联业务的标签文本
+ */
+const getRelatedBusinessLabel = (view: ParsedViewConfig) => {
+  return view.name || view.leftTreeBusinessType || ''
+}
+
+/**
+ * 获取关联业务按钮文本
+ */
+const getRelatedBusinessButtonText = (view: ParsedViewConfig) => {
+  return `关联${view.name || view.leftTreeBusinessType || ''}`
+}
+
+/**
+ * 获取关联业务弹窗标题
+ */
+const currentRelatedBusinessDialogTitle = computed(() => {
+  if (!currentRelatedBusiness.value) return '关联业务'
+  return `关联${currentRelatedBusiness.value.name || currentRelatedBusiness.value.leftTreeBusinessType || ''}`
+})
+
+/**
+ * 打开关联业务弹窗
+ */
+const handleOpenRelatedBusinessDialog = (view: ParsedViewConfig) => {
+  currentRelatedBusiness.value = view
+  relatedBusinessDialogVisible.value = true
+}
+
 // 处理树节点点击
 const handleModelTreeNodeClick = async (data: any) => {
   // 只处理模型节点（isTemplate不为true）
@@ -879,6 +963,9 @@ const resetForm = () => {
   categoryTreePopoverVisible.value = false
   // 清除关联字段选项缓存
   clearEntityRefOptions()
+  // 关闭关联业务弹窗
+  relatedBusinessDialogVisible.value = false
+  currentRelatedBusiness.value = null
   // 清除字段相关的验证规则
   Object.keys(formRules).forEach(key => {
     if (key.startsWith('customFields.')) {

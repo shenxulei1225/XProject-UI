@@ -23,7 +23,7 @@
               <span style="font-size: 12px; color: #909399; margin-left: 10px;">在此修改当前业务的基础信息，包括名称和图标。</span>
             </span>
           </template>
-        <el-form :model="businessForm" label-width="100px">
+        <el-form :model="businessForm" label-width="100px" style="display: flex; align-items: center;">
           <el-form-item label="业务名称">
             <el-input
               v-model="businessForm.name"
@@ -31,7 +31,7 @@
               style="width: 300px;"
             />
           </el-form-item>
-          <el-form-item label="业务图标">
+          <el-form-item label="设置图标">
             <IconSelect v-model="businessForm.icon" clearable style="width: 300px;" />
           </el-form-item>
           <el-form-item>
@@ -40,6 +40,73 @@
             </el-button>
           </el-form-item>
         </el-form>
+      </el-card>
+
+      <!-- 关联关系配置 -->
+      <el-card class="relation-config-card" style="margin-bottom: 20px;">
+        <template #header>
+          <span>关联关系配置
+            <span style="font-size: 12px; color: #909399; margin-left: 10px;">管理当前业务与其他业务的关联关系</span>
+          </span>
+          <el-button
+            type="primary"
+            @click="handleAddRelation"
+            :disabled="!businessInfo?.code"
+            style="margin-left: 16px;"
+            size="small"
+          >
+            <el-icon><Plus /></el-icon>
+            添加关联
+          </el-button>
+        </template>
+
+        <el-table
+          :data="relationList"
+          style="width: 100%"
+          v-loading="relationLoading"
+        >
+          <el-table-column prop="targetBusinessTypeName" label="目标业务类型" min-width="150">
+            <template #default="{ row }">
+              {{ (row as any).targetBusinessTypeName || row.targetBusinessTypeCode }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="relationName" label="关联名称" min-width="120">
+            <template #default="{ row }">
+              {{ (row as any).relationName || '默认关联' }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="modelRelationCount" label="Model双向关联数" width="150" align="center">
+            <template #default="{ row }">
+              {{ (row as any).modelRelationCount || 0 }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="autoCreateField" label="自动创建双向字段" width="140" align="center">
+            <template #default="{ row }">
+              <el-tag :type="(row as any).autoCreateField ? 'success' : 'info'" size="small">
+                {{ (row as any).autoCreateField ? '是' : '否' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <!-- <el-table-column prop="createTime" label="创建时间" width="180" /> -->
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                type="danger"
+                link
+                :loading="deletingRelation"
+                @click="handleDeleteRelation(row)"
+              >
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <!-- <el-empty
+          v-if="!relationLoading && relationList.length === 0"
+          description="暂无关联关系配置"
+          style="padding: 20px 0;"
+        /> -->
       </el-card>
 
       <!-- 功能页面列表 -->
@@ -51,6 +118,7 @@
           @click="handleAddPage"
           :disabled="!businessInfo?.menuId"
           style="margin-left: 16px;"
+          size="small"
         >
           <el-icon><Plus /></el-icon>
           添加页面
@@ -115,17 +183,88 @@
         </div>
       </el-card>
     </div>
+
+    <!-- 添加关联关系对话框 -->
+    <el-dialog
+      v-model="addRelationDialogVisible"
+      title="添加关联关系"
+      width="500px"
+      :close-on-click-modal="false"
+    >
+      <el-form
+        ref="addRelationFormRef"
+        :model="addRelationFormData"
+        :rules="addRelationFormRules"
+        label-width="120px"
+      >
+        <el-form-item label="目标业务类型" prop="targetBusinessTypeCode">
+          <el-select
+            v-model="addRelationFormData.targetBusinessTypeCode"
+            placeholder="请选择目标业务类型"
+            style="width: 100%"
+            filterable
+            @change="handleTargetChange"
+          >
+            <el-option
+              v-for="target in availableTargets"
+              :key="(target as any).businessTypeCode"
+              :label="`${(target as any).businessTypeName} (${(target as any).businessTypeCode})`"
+              :value="(target as any).businessTypeCode"
+            >
+              <div style="display: flex; justify-content: space-between">
+                <span>{{ (target as any).businessTypeName }}</span>
+                <span style="color: #909399; font-size: 12px">
+                  {{ (target as any).modelCount }} 个Model
+                </span>
+              </div>
+            </el-option>
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="关联名称" prop="relationName">
+          <el-input
+            v-model="addRelationFormData.relationName"
+            placeholder="留空则自动生成"
+            clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="默认字段名称" prop="defaultFieldName">
+          <el-input
+            v-model="addRelationFormData.defaultFieldName"
+            placeholder="留空则自动生成"
+            clearable
+          />
+        </el-form-item>
+
+        <el-form-item label="自动创建字段">
+          <el-switch v-model="addRelationFormData.autoCreateField" />
+          <span style="margin-left: 10px; color: #909399; font-size: 12px">
+            是否自动创建双向关联字段（为源 Model 和目标 Model 都创建关联字段）
+          </span>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="addRelationDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="addRelationLoading" @click="handleSubmitAddRelation">
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { IconSelect } from '@/components/Icon'
 import { usePageManage } from './hooks/usePageManage'
 import type { BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
+import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO, type BusinessTypeRelationCreateReqVO, type AvailableTarget } from '@/api/system/businessType'
+import { useMessage } from '@/hooks/web/useMessage'
 import { useUserStoreWithOut } from '@/store/modules/user'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
@@ -145,6 +284,7 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStoreWithOut()
 const permissionStore = usePermissionStoreWithOut()
+const message = useMessage()
 
 const { loading, businessInfo, pageList, loadBusinessPages, deletePage, deleteBusinessType, updateBusinessSettings } = usePageManage()
 
@@ -152,10 +292,34 @@ const { loading, businessInfo, pageList, loadBusinessPages, deletePage, deleteBu
 const deletingPage = ref(false)
 const deletingBusiness = ref(false)
 
+// 关联关系相关状态
+const relationList = ref<BusinessTypeRelationRespVO[]>([])
+const relationLoading = ref(false)
+const addRelationLoading = ref(false)
+const addRelationDialogVisible = ref(false)
+const deletingRelation = ref(false)
+const availableTargets = ref<AvailableTarget[]>([])
+
 const businessForm = ref({
   name: '',
   icon: ''
 })
+
+// 关联关系表单相关
+const addRelationFormRef = ref()
+const addRelationFormData = reactive<BusinessTypeRelationCreateReqVO>({
+  sourceBusinessTypeCode: '',
+  targetBusinessTypeCode: '',
+  relationName: '',
+  defaultFieldName: '',
+  autoCreateField: true
+})
+
+const addRelationFormRules = {
+  targetBusinessTypeCode: [
+    { required: true, message: '请选择目标业务类型', trigger: 'change' }
+  ]
+}
 
 /**
  * 返回业务管理Portal页面
@@ -274,6 +438,9 @@ const handleSaveSettings = async () => {
     // 保存后重新加载业务页面，确保获取最新的菜单信息
     if (businessInfo.value?.code) {
       await loadBusinessPages(businessInfo.value.code)
+      // 重新加载关联关系数据
+      await loadRelationList()
+      await loadAvailableTargets()
     }
   }
 }
@@ -298,6 +465,146 @@ const handleDeleteBusiness = async () => {
 }
 
 /**
+ * 加载关联关系列表
+ */
+const loadRelationList = async () => {
+  if (!businessInfo.value?.code) return
+
+  relationLoading.value = true
+  try {
+    const data = await BusinessTypeRelationApi.getRelationsBySourceCode(businessInfo.value.code)
+    relationList.value = Array.isArray(data) ? data : []
+  } catch (error: any) {
+    console.error('加载关联关系列表失败:', error)
+    message.error('加载关联关系列表失败：' + (error?.message || '未知错误'))
+    relationList.value = []
+  } finally {
+    relationLoading.value = false
+  }
+}
+
+/**
+ * 加载可关联的目标业务类型列表
+ */
+const loadAvailableTargets = async () => {
+  if (!businessInfo.value?.code) return
+
+  try {
+    const data = await BusinessTypeRelationApi.getAvailableTargets(businessInfo.value.code)
+    availableTargets.value = Array.isArray(data) ? data : []
+  } catch (error: any) {
+    console.error('加载可关联目标列表失败:', error)
+    message.error('加载可关联目标列表失败：' + (error?.message || '未知错误'))
+    availableTargets.value = []
+  }
+}
+
+/**
+ * 打开添加关联对话框
+ */
+const handleAddRelation = () => {
+  resetAddRelationForm()
+  addRelationFormData.sourceBusinessTypeCode = businessInfo.value?.code || ''
+  addRelationDialogVisible.value = true
+}
+
+/**
+ * 目标业务类型变化
+ */
+const handleTargetChange = (_targetCode: string) => {
+  // 根据目标业务类型编码获取目标业务类型名称
+  // const target = availableTargets.value.find(t => (t as any).businessTypeCode === targetCode)
+
+  // if (target && !addRelationFormData.relationName) {
+  //   // 自动生成关联名称
+  //   addRelationFormData.relationName = `关联${(target as any).businessTypeName}`
+  // }
+  // if (target && !addRelationFormData.defaultFieldName) {
+  //   // 自动生成默认字段名称
+  //   addRelationFormData.defaultFieldName = `关联${(target as any).businessTypeName}`
+  // }
+}
+
+/**
+ * 提交添加关联关系
+ */
+const handleSubmitAddRelation = async () => {
+  if (!addRelationFormRef.value) return
+
+  try {
+    await addRelationFormRef.value.validate()
+  } catch {
+    return
+  }
+
+  addRelationLoading.value = true
+  try {
+    const createData: BusinessTypeRelationCreateReqVO = {
+      sourceBusinessTypeCode: addRelationFormData.sourceBusinessTypeCode,
+      targetBusinessTypeCode: addRelationFormData.targetBusinessTypeCode,
+      relationName: addRelationFormData.relationName || undefined,
+      defaultFieldName: addRelationFormData.defaultFieldName || undefined,
+      autoCreateField: addRelationFormData.autoCreateField !== false
+    }
+
+    await BusinessTypeRelationApi.create(createData)
+    message.success('添加关联关系成功')
+    addRelationDialogVisible.value = false
+    resetAddRelationForm()
+    await loadRelationList()
+    await loadAvailableTargets()
+  } catch (error: any) {
+    console.error('添加关联关系失败:', error)
+    message.error('添加关联关系失败：' + (error?.message || '未知错误'))
+  } finally {
+    addRelationLoading.value = false
+  }
+}
+
+/**
+ * 删除关联关系
+ */
+const handleDeleteRelation = async (row: BusinessTypeRelationRespVO) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除与"${(row as any).targetBusinessTypeName}"的关联关系吗？删除后，所有展开的 Model 双向关联也会被删除，相关的字段分配记录会被级联删除。`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    deletingRelation.value = true
+    try {
+      await BusinessTypeRelationApi.delete(row.id)
+      message.success('删除关联关系成功')
+      await loadRelationList()
+      await loadAvailableTargets()
+    } catch (error: any) {
+      console.error('删除关联关系失败:', error)
+      message.error('删除关联关系失败：' + (error?.message || '未知错误'))
+    } finally {
+      deletingRelation.value = false
+    }
+  } catch {
+    // 用户取消
+  }
+}
+
+/**
+ * 重置添加关联表单
+ */
+const resetAddRelationForm = () => {
+  addRelationFormData.targetBusinessTypeCode = ''
+  addRelationFormData.relationName = ''
+  addRelationFormData.defaultFieldName = ''
+  addRelationFormData.autoCreateField = true
+  addRelationFormRef.value?.resetFields()
+}
+
+/**
  * 初始化
  */
 onMounted(async () => {
@@ -307,9 +614,9 @@ onMounted(async () => {
     router.push('/dynamicBusiness/portal')
     return
   }
-  
+
   await loadBusinessPages(businessCode)
-  
+
   console.log('[index.vue] onMounted after loadBusinessPages. businessInfo.value:', businessInfo.value); // 新增日志
   console.log('[index.vue] onMounted after loadBusinessPages. businessInfo.value?.menuId:', businessInfo.value?.menuId); // 新增日志
 
@@ -318,6 +625,10 @@ onMounted(async () => {
     businessForm.value.name = businessInfo.value.name
     businessForm.value.icon = businessInfo.value.icon || ''
   }
+
+  // 加载关联关系数据
+  await loadRelationList()
+  await loadAvailableTargets()
 })
 
 // 监听 businessInfo 的变化，同步更新 businessForm
@@ -360,11 +671,21 @@ watch(
 
   .page-content {
     .business-settings-card {
-      // 业务设置卡片样式
+      .el-form-item {
+        margin-bottom: 16px;
+      }
+    }
+
+    .relation-config-card {
+      .el-table {
+        margin-top: 16px;
+      }
     }
 
     .pages-list-card {
-      // 页面列表卡片样式
+      .el-table {
+        margin-top: 16px;
+      }
     }
 
     .danger-zone-card {
