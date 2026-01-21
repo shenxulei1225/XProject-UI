@@ -182,9 +182,12 @@
             <el-option
               v-for="type in businessTypes"
               :key="type.value"
-              :label="type.label"
               :value="type.value"
-            />
+              :disabled="isBusinessTypeSelected(type.value)"
+            >
+              <span style="flex: 1">{{ type.label }}</span>
+              <span v-if="isBusinessTypeSelected(type.value)" class="selected-tag">已选择</span>
+            </el-option>
           </el-select>
           <div class="form-item-tip">
             左侧树显示的分类类型。如果不选择，将使用页面的数据业务类型
@@ -525,6 +528,23 @@ const initSortable = async () => {
 }
 
 /**
+ * 判断业务类型是否已被其他Tab选择
+ */
+const isBusinessTypeSelected = (businessType: string): boolean => {
+  if (!businessType) return false
+  
+  // 检查所有已存在的Tab（排除当前正在编辑的Tab）
+  return formData.tabs.some((tab, index) => {
+    // 如果是编辑模式，排除当前正在编辑的Tab
+    if (editingTabIndex.value !== -1 && index === editingTabIndex.value) {
+      return false
+    }
+    // 检查该Tab是否选择了该业务类型
+    return tab.leftTreeBusinessType === businessType
+  })
+}
+
+/**
  * 处理保存Tab
  */
 const handleSaveTab = async () => {
@@ -679,6 +699,27 @@ defineExpose({
     margin-top: 4px;
     font-size: 12px;
     color: #909399;
+  }
+
+  // 已选择标签样式
+  :deep(.el-select-dropdown__item) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .selected-tag {
+      font-size: 12px;
+      color: #909399;
+        margin-left: 8px;
+    }
+
+    &.is-disabled {
+      .selected-tag {
+        font-size: 10px;
+        color: #c0c4cc;
+        margin-left: 8px;
+      }
+    }
   }
 }
 </style>

@@ -133,7 +133,21 @@ async function loadPageConfig(id: number) {
     configId.value = config.id
     currentMenuId.value = config.menuId
     
-    // 5. 打开配置器
+    // 5. 编辑模式下，从菜单信息中获取parentMenuId
+    if (config.menuId) {
+      try {
+        const { getMenu } = await import('@/api/system/menu')
+        const menuInfo = await getMenu(config.menuId)
+        if (menuInfo && menuInfo.parentId) {
+          parentMenuId.value = menuInfo.parentId
+          console.log('[templateConfig] 编辑模式 - 从菜单信息获取parentMenuId:', menuInfo.parentId)
+        }
+      } catch (error) {
+        console.warn('[templateConfig] 获取菜单信息失败，无法获取parentMenuId:', error)
+      }
+    }
+    
+    // 6. 打开配置器
     configuratorVisible.value = true
     
     ElMessage.success('配置加载成功')

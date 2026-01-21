@@ -270,10 +270,13 @@ const handleApply = async () => {
     // 4. 应用模板
     applying.value = true;
 
-    // 编辑模式：使用现有的 menuId；创建模式：使用 0 表示自动创建菜单
-    const menuId = props.configId ? (props.menuId || 0) : 0;
+    // 判断是否为编辑模式
+    const isEditMode = !!(props.configId && props.menuId);
     
-    console.log('[TemplateConfigurator] 应用模板 - 编辑模式:', !!props.configId, 'menuId:', menuId);
+    // 编辑模式：使用现有的 menuId；创建模式：使用 0 表示自动创建菜单
+    const menuId = isEditMode ? props.menuId! : 0;
+    
+    console.log('[TemplateConfigurator] 应用模板 - 编辑模式:', isEditMode, 'configId:', props.configId, 'menuId:', menuId, 'parentMenuId:', props.parentMenuId);
     
     const response = await applyTemplate({
       menuId: menuId, // 编辑模式时使用现有 menuId，创建模式时使用 0 表示自动创建菜单
