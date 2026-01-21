@@ -138,8 +138,8 @@
         </el-popover>
       </el-form-item>
 
-      <el-form-item 
-        v-for="field in modelFields" 
+      <el-form-item
+        v-for="field in modelFields"
         :key="field?.field?.id"
         :label="field?.field?.name"
         :prop="`customFields.${field?.field?.id}`"
@@ -207,8 +207,8 @@
         </div>
         <!-- 枚举类型 -->
         <div v-else-if="field.field.type === 'ENUM'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-select
-            v-model="formData.customFields[field.field.id]"
+        <el-select
+          v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
           >
@@ -223,8 +223,8 @@
         </div>
         <!-- 关联字段类型（ENTITY_REF） -->
         <div v-else-if="field.field.type === 'ENTITY_REF'" class="field-input-wrapper">
-          <el-select
-            v-model="formData.customFields[field.field.id]"
+        <el-select
+          v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             filterable
             clearable
@@ -232,13 +232,47 @@
             style="width: 100%"
             @focus="loadEntityRefOptions(field)"
           >
-            <el-option
-              v-for="option in entityRefOptions[field.field.id] || []"
-              :key="option.id"
-              :label="option.displayName || option.name"
-              :value="option.id"
-            />
+            <template v-for="group in getGroupedEntityRefOptions(field.field.id)" :key="group.label">
+              <el-option-group :label="group.label">
+                <el-option
+                  v-for="option in group.options"
+                  :key="option.id"  
+                  :label="option.displayName || option.name"
+                  :value="option.id"
+                />
+              </el-option-group>
+            </template>
           </el-select>
+        </div>
+        <div v-else-if="field.field.type === 'ENTITY_REF_MULTI'" class="field-input-wrapper">
+        <el-select
+          v-model="formData.customFields[field.field.id]"
+            :placeholder="`请选择${field.field.name}`"
+            multiple
+            filterable
+            clearable
+            :loading="entityRefOptionsLoading[field.field.id]"
+            style="width: 100%"
+            @focus="loadEntityRefOptions(field)"
+          >
+            <template v-for="group in getGroupedEntityRefOptions(field.field.id)" :key="group.label">
+              <el-option-group :label="group.label">
+                <el-option
+                  v-for="option in group.options"
+                  :key="option.id" 
+                  :label="option.displayName || option.name"
+                  :value="option.id"
+                />
+              </el-option-group>
+            </template>
+          </el-select>
+        </div>
+        <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
+          <FileUpload
+            v-model="formData.customFields[field.field.id]"
+            :limit="field.field.options?.limit || 1"
+            :file-type="field.field.options?.fileType || []"
+          />
         </div>
         <!-- 其他类型 -->
         <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
@@ -269,7 +303,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed, nextTick } from 'vue'
+import { ref, reactive, watch, computed, nextTick, defineEmits } from 'vue'
 import type { FormRules } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
@@ -278,9 +312,16 @@ import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
-
+// 字段类型判断函数
+const isEntityRef = (fieldType: string) => {
+  return fieldType === 'ENTITY_REF' || fieldType === 'ENTITY_REF_MULTI'
+}
 
 defineOptions({ name: 'BusinessEntityDrawer' })
+
+const emit = defineEmits<{
+  success: []
+}>()
 
 interface BusinessModel {
   id: number
@@ -339,7 +380,7 @@ interface BusinessEntityFormModel {
   categoryId?: number | null
   businessTypeCode: string | number
   modelId: number | null
-  customFields: Record<number, any>
+  customFields: Record<string, any> // 将这里的类型从 number 改为 string
   status: number
 }
 
@@ -354,10 +395,25 @@ const modelTreePopoverVisible = ref(false)
 const categoryTreePopoverVisible = ref(false)
 
 // ========== 关联字段（ENTITY_REF）相关状态 ==========
-// 关联字段选项缓存：key 为字段 ID，value 为可选实体列表
-const entityRefOptions = ref<Record<number, any[]>>({})
-// 关联字段选项加载状态
-const entityRefOptionsLoading = ref<Record<number, boolean>>({})
+// 关联字段选项缓存：key 为字段编码 (fieldCode)，value 为可选实体列表
+const entityRefOptions = ref<Record<string, any[]>>({})
+// 关联字段选项加载状态：key 为字段编码 (fieldCode)
+const entityRefOptionsLoading = ref<Record<string, boolean>>({})
+
+// 将关联实体选项按“分类”分组展示（如果没有分类则归为“未分类”）
+const getGroupedEntityRefOptions = (fieldId: number) => {
+  const options = entityRefOptions.value[fieldId] || []
+  const groupsMap = new Map<string, any[]>()
+  options.forEach((opt: any) => {
+    const label = (opt.categoryName && String(opt.categoryName).trim()) || '未分类'
+    if (!groupsMap.has(label)) groupsMap.set(label, [])
+    groupsMap.get(label)!.push(opt)
+  })
+  return Array.from(groupsMap.entries()).map(([label, opts]) => ({
+    label,
+    options: opts
+  }))
+}
 
 // 统一控制是否展示分类相关内容：
 // - 优先使用 showCategoryTree
@@ -543,8 +599,14 @@ const getEnumOptions = (field: any) => {
  */
 const loadEntityRefOptions = async (fieldAssignment: any) => {
   const fieldId = fieldAssignment.field?.id
+  if (!fieldId) {
+    console.warn('关联字段缺少 fieldId:', fieldAssignment)
+    return
+  }
+  const fieldCode = fieldAssignment.field?.code
   console.log('loadEntityRefOptions 被调用:', {
     fieldId,
+    fieldCode,
     fieldAssignment: JSON.stringify(fieldAssignment, null, 2),
     targetBusinessType: fieldAssignment.targetBusinessType,
     targetModelCode: fieldAssignment.targetModelCode,
@@ -552,15 +614,14 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     fieldTargetBusinessType: fieldAssignment.field?.targetBusinessType,
     fieldRefModelCodes: fieldAssignment.field?.refModelCodes
   })
-  if (!fieldId) return
-  
+
   // 如果已经加载过且有数据，不重复加载
   // 注意：如果之前加载返回空数组，允许重新加载
   if (entityRefOptions.value[fieldId] !== undefined && entityRefOptions.value[fieldId]?.length > 0) {
     console.log('已有缓存数据，跳过加载')
     return
   }
-  
+
   // 如果正在加载中，不重复请求
   if (entityRefOptionsLoading.value[fieldId]) {
     console.log('正在加载中，跳过重复请求')
@@ -577,7 +638,7 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     return
   }
   
-  entityRefOptionsLoading.value[fieldId] = true
+    entityRefOptionsLoading.value[fieldId] = true
   
   try {
     // 调用 API 获取目标业务类型下的实体列表
@@ -638,6 +699,7 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
       return {
         id: entity.id,
         name: entity.name,
+        categoryName: entity.categoryName,
         displayName: displayName
       }
     })
@@ -756,7 +818,7 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
     console.log('有效的字段数量:', validFields.length)
     modelFields.value = validFields
     
-    // 初始化自定义字段对象，并设置默认值
+    // 初始化自定义字段对象，使用 fieldId 作为键
     const customFields: Record<number, any> = preserveExisting ? { ...formData.value.customFields } : {}
     // 清除旧的字段验证规则
     Object.keys(formRules).forEach(key => {
@@ -764,20 +826,21 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
         delete formRules[key]
       }
     })
-    
+
     validFields.forEach((field: ModelField) => {
       // 确保字段数据结构正确
       if (!field || !field.field || !field.field.id) {
-        console.warn('跳过无效字段:', field)
+        console.warn('跳过无效字段或缺少 field.id:', field)
         return
       }
-      
+
       const fieldId = field.field.id
       const fieldType = field.field.type
-      
+
       // 如果保留已有值且该字段已有值，则跳过设置默认值
       if (preserveExisting && customFields[fieldId] !== undefined && customFields[fieldId] !== null && customFields[fieldId] !== '') {
         // 只添加验证规则，不修改值
+        // 注意：验证规则基于 fieldId
       } else {
         // 如果有默认值，设置默认值
         if (field.defaultValue !== null && field.defaultValue !== undefined && field.defaultValue !== '') {
@@ -815,15 +878,15 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
           }
         }
       }
-      
+
       // 如果是必填字段，添加验证规则
       if (field.required) {
         const ruleKey = `customFields.${fieldId}`
         formRules[ruleKey] = [
-          { 
-            required: true, 
-            message: `${field.field.name}不能为空`, 
-            trigger: fieldType === 'BOOLEAN' ? 'change' : 'blur' 
+          {
+            required: true,
+            message: `${field.field.name}不能为空`,
+            trigger: fieldType === 'BOOLEAN' ? 'change' : 'blur'
           }
         ]
       }
@@ -862,6 +925,93 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
     message.error('加载模型字段失败')
     modelFields.value = []
   }
+}
+
+// 从实体详情响应中设置模型字段信息（优化：减少API调用）
+const setModelFieldsFromResponse = async (fields: any[], preserveExisting = false) => {
+  console.log('[setModelFieldsFromResponse] 使用响应中的字段信息:', fields)
+
+  // 过滤并验证字段数据，确保数据结构正确
+  const validFields = fields.filter((field: any) => {
+    // 确保字段有必要的属性
+    if (!field || !field.id || !field.name || !field.code) {
+      console.warn('响应中的字段数据无效:', field)
+      return false
+    }
+    return true
+  })
+
+  console.log('响应中的有效字段数量:', validFields.length)
+
+  // 建立 fieldCode -> fieldId 的映射关系（用于处理后端返回的customFields）
+  const fieldCodeToIdMap: Record<string, number> = {}
+  validFields.forEach(field => {
+    fieldCodeToIdMap[field.code] = field.id
+  })
+
+  // 将FieldRespVO转换为ModelField格式（添加field包装）
+  const modelFieldsData = validFields.map(field => ({
+    field: field, // 直接使用field对象
+    required: false, // 默认非必填，后续可以根据业务需要调整
+    isSearchable: true,
+    isSortable: false,
+    defaultValue: null,
+    validationRules: null,
+    sort: 0,
+    fieldSource: 'CUSTOM',
+    editable: true,
+    removable: true
+  }))
+
+  modelFields.value = modelFieldsData
+
+  // 初始化自定义字段对象，使用 fieldId 作为键
+  const customFields: Record<number, any> = preserveExisting ? { ...formData.value.customFields } : {}
+
+  // 清除旧的字段验证规则
+  Object.keys(formRules).forEach(key => {
+    if (key.startsWith('customFields.')) {
+      delete formRules[key]
+    }
+  })
+
+  modelFieldsData.forEach((field: ModelField) => {
+    // 确保字段数据结构正确
+    if (!field || !field.field || !field.field.id) {
+      console.warn('跳过无效字段或缺少 field.id:', field)
+      return
+    }
+
+    const fieldId = field.field.id
+    const fieldType = field.field.type
+
+    // 如果是必填字段，添加验证规则
+    if (field.required) {
+      const ruleKey = `customFields.${fieldId}`
+      formRules[ruleKey] = [
+        {
+          required: true,
+          message: `${field.field.name}不能为空`,
+          trigger: fieldType === 'BOOLEAN' ? 'change' : 'blur'
+        }
+      ]
+    }
+  })
+
+  formData.value.customFields = customFields
+
+  // 清除新添加字段的验证状态
+  await nextTick()
+  modelFieldsData.forEach((field: ModelField) => {
+    if (field.required && field.field && field.field.id) {
+      const fieldId = field.field.id
+      const ruleKey = `customFields.${fieldId}`
+      formRef.value?.clearValidate(ruleKey)
+    }
+  })
+
+  // 返回映射关系，供后续使用
+  return { modelFieldsData, fieldCodeToIdMap }
 }
 
 const resetForm = () => {
@@ -966,458 +1116,128 @@ const openForEdit = async (entity: any) => {
     // 先加载模型列表，再加载模型树和分类树
     await loadModelList()
     await Promise.all([loadModelTree(), loadCategoryTree()])
-    
+
     // 如果有模型ID，加载模型字段（保留已有值）
     if (formData.value.modelId) {
-      await handleModelChange(formData.value.modelId, true)
-      // 恢复自定义字段值（类型转换）
+      // 优先使用实体详情响应中的字段信息，避免额外API调用
+      if (entityData.fields && Array.isArray(entityData.fields) && entityData.fields.length > 0) {
+        // 直接使用响应中的字段信息
+        await setModelFieldsFromResponse(entityData.fields, true)
+      } else {
+        // 降级：调用原有的API获取字段信息
+        await handleModelChange(formData.value.modelId, true)
+      }
+      // 恢复自定义字段值（类型转换），后端返回fieldCode键，前端需要转换为fieldId键
       if (formData.value.customFields) {
-        Object.keys(formData.value.customFields).forEach(key => {
-          const fieldId = parseInt(key)
-          const field = modelFields.value.find(f => f.field.id === fieldId)
-          if (field) {
-            // 根据字段类型转换值
-            const value = formData.value.customFields[fieldId]
-            if (field.field.type === 'BOOLEAN' && typeof value === 'string') {
-              formData.value.customFields[fieldId] = value === 'true'
-            } else if ((field.field.type === 'INTEGER' || field.field.type === 'NUMBER') && typeof value === 'string') {
-              formData.value.customFields[fieldId] = parseInt(value)
-            } else if (field.field.type === 'FLOAT' && typeof value === 'string') {
-              formData.value.customFields[fieldId] = parseFloat(value)
-            } else if (field.field.type === 'ENTITY_REF' && value !== null && value !== undefined && value !== '') {
-              // 关联字段类型：确保ID是数字类型，与选项的ID类型一致
-              const numValue = typeof value === 'string' ? parseInt(value) : Number(value)
-              formData.value.customFields[fieldId] = isNaN(numValue) ? value : numValue
+        const restoredCustomFields: Record<number, any> = {}
+
+        // 获取fieldCode到fieldId的映射关系
+        let fieldCodeToIdMap: Record<string, number> = {}
+        if (entityData.fields && Array.isArray(entityData.fields)) {
+          entityData.fields.forEach((field: any) => {
+            if (field.code && field.id) {
+              fieldCodeToIdMap[field.code] = field.id
+            }
+          })
+        }
+
+        // 遍历后端返回的customFields（fieldCode作为键）
+        Object.keys(formData.value.customFields).forEach(fieldCodeKey => {
+          const value = formData.value.customFields[fieldCodeKey]
+          // 通过映射关系找到对应的fieldId
+          const fieldId = fieldCodeToIdMap[fieldCodeKey]
+
+          if (fieldId !== undefined) {
+            // 找到了对应的fieldId，使用fieldId作为键
+            const modelField = modelFields.value.find(f => f.field.id === fieldId)
+
+            // 根据字段类型转换值，保持 fieldId 作为键
+            if (modelField) {
+              if (modelField.field.type === 'BOOLEAN' && typeof value === 'string') {
+                restoredCustomFields[fieldId] = value === 'true'
+              } else if ((modelField.field.type === 'INTEGER' || modelField.field.type === 'NUMBER') && typeof value === 'string') {
+                restoredCustomFields[fieldId] = parseInt(value)
+              } else if (modelField.field.type === 'FLOAT' && typeof value === 'string') {
+                restoredCustomFields[fieldId] = parseFloat(value)
+              } else if (modelField.field.type === 'ENTITY_REF' && value !== null && value !== undefined && value !== '') {
+                // 关联字段类型：确保ID是数字类型，与选项的ID类型一致
+                const numValue = typeof value === 'string' ? parseInt(value) : Number(value)
+                restoredCustomFields[fieldId] = isNaN(numValue) ? value : numValue
+              } else if (modelField.field.type === 'ENTITY_REF_MULTI' && Array.isArray(value)) {
+                // 多选关联字段：确保ID是数字数组
+                restoredCustomFields[fieldId] = value.map(item => typeof item === 'string' ? parseInt(item) : Number(item)).filter(item => !isNaN(item))
+              } else if (modelField.field.type === 'FILE' && typeof value === 'string') {
+                try {
+                  // 文件类型，尝试解析 JSON 数组
+                  restoredCustomFields[fieldId] = JSON.parse(value)
+                } catch (e) {
+                  restoredCustomFields[fieldId] = value // 解析失败保留原值
+                }
+              } else {
+                restoredCustomFields[fieldId] = value
+              }
+            } else {
+              // 如果找不到字段定义，使用fieldId作为键保留原值
+              restoredCustomFields[fieldId] = value
+            }
+          } else {
+            // 如果找不到映射关系，尝试作为fieldId处理（向后兼容）
+            const possibleFieldId = parseInt(fieldCodeKey)
+            if (!isNaN(possibleFieldId)) {
+              restoredCustomFields[possibleFieldId] = value
+            } else {
+              console.warn(`无法映射字段键: ${fieldCodeKey}`)
             }
           }
         })
-        
-        // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签）
-        const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF')
+
+        formData.value.customFields = restoredCustomFields
+
+        // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签，key为fieldId）
+        const entityRefFields = modelFields.value.filter(f => isEntityRef(f.field.type))
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
-      }
-    }
-    
-    // 数据加载完成后，再次清除验证状态，确保没有残留的验证提示
-    await nextTick()
-    formRef.value?.clearValidate?.()
-  } catch (error) {
-    console.error('加载实体详情失败', error)
-    message.error('加载实体详情失败')
-    // 使用传入的实体数据作为后备
-    const categoryId = entity.categoryId || null
-    formData.value = {
-      id: entity.id,
-      name: entity.name || '',
-      categoryId: categoryId,
-      businessTypeCode: entity.businessTypeCode || props.defaultBusinessTypeCode || '',
-      modelId: entity.modelId || null,
-      customFields: entity.customFields ? (typeof entity.customFields === 'string' ? JSON.parse(entity.customFields) : entity.customFields) : {},
-      status: entity.status ?? 1
-    }
-    
-    // 保存原始分类ID，用于判断分类是否被修改
-    originalCategoryId.value = categoryId
-  }
-}
-
-defineExpose({ open, openForEdit })
-
-watch(
-  () => props.defaultBusinessTypeCode,
-  (val) => {
-    if (val !== undefined && val !== null && !formData.value.businessTypeCode) {
-      formData.value.businessTypeCode = val
-    }
-  }
-)
-
-// 当业务类型变化时，重新加载分类树并清空已选分类
-watch(
-  () => formData.value.businessTypeCode,
-  async (val, oldVal) => {
-    if (val === oldVal || !visible.value) return
-    formData.value.categoryId = null
-    await Promise.all([loadCategoryTree(), loadModelTree()])
-  }
-)
-
-// modelList watch 已移除，因为现在直接使用模板树数据
-
-// 监听抽屉关闭，清除验证状态
-watch(
-  () => visible.value,
-  (newVal) => {
-    if (!newVal) {
-      // 抽屉关闭时清除所有验证状态
-      nextTick(() => {
-        formRef.value?.clearValidate?.()
-      })
-    }
-  }
-)
-
-const emit = defineEmits<{
-  (e: 'success'): void
-}>()
-
-// 同步关联关系
-const syncEntityRelations = async (entityId: number, businessTypeCode: string) => {
-  try {
-    // 获取当前实体的所有关联关系（作为源实体）
-    const existingRelationsRes = await BusinessEntityApi.getEntityRelationsBySource(entityId, businessTypeCode)
-    const existingRelations = (Array.isArray(existingRelationsRes) && existingRelationsRes) || 
-      existingRelationsRes?.list || existingRelationsRes?.data || []
-    
-    // 创建一个Map，以targetEntityId为key，方便查找
-    const existingRelationsMap = new Map<number, any>()
-    existingRelations.forEach((rel: any) => {
-      existingRelationsMap.set(rel.targetEntityId, rel)
-    })
-    
-    // 找出所有关联字段（ENTITY_REF类型）
-    const entityRefFields = modelFields.value.filter(field => field.field.type === 'ENTITY_REF')
-    
-    // 需要创建的关联关系
-    const relationsToCreate: Array<{ targetEntityId: number; targetBusinessType: string; relationName: string }> = []
-    // 需要删除的关联关系ID
-    const relationsToDelete: Array<{ id: number; sourceBusinessTypeCode: string; targetBusinessTypeCode: string }> = []
-    // 当前表单中的关联实体ID集合
-    const currentTargetIds = new Set<number>()
-    
-    // 遍历关联字段，检查需要创建的关联关系
-    for (const field of entityRefFields) {
-      const fieldId = field.field.id
-      const targetEntityId = formData.value.customFields[fieldId]
-      
-      if (targetEntityId !== undefined && targetEntityId !== null && targetEntityId !== '') {
-        const targetId = typeof targetEntityId === 'number' ? targetEntityId : parseInt(String(targetEntityId))
-        if (isNaN(targetId)) continue
-        
-        currentTargetIds.add(targetId)
-        
-        // 检查是否已存在关联关系
-        if (!existingRelationsMap.has(targetId)) {
-          // 需要创建关联关系
-          if (field.targetBusinessType) {
-            relationsToCreate.push({
-              targetEntityId: targetId,
-              targetBusinessType: field.targetBusinessType,
-              relationName: field.field.name || '关联'
-            })
-          }
-        }
-      }
-    }
-    
-    // 找出需要删除的关联关系（之前存在但现在表单中没有的）
-    existingRelations.forEach((rel: any) => {
-      if (!currentTargetIds.has(rel.targetEntityId)) {
-        relationsToDelete.push({
-          id: rel.id,
-          sourceBusinessTypeCode: businessTypeCode,
-          targetBusinessTypeCode: rel.targetBusinessTypeCode
-        })
-      }
-    })
-    
-    // 删除不再需要的关联关系
-    for (const rel of relationsToDelete) {
-      try {
-        await BusinessEntityApi.deleteEntityRelation(rel.id, rel.sourceBusinessTypeCode, rel.targetBusinessTypeCode)
-      } catch (error) {
-        console.error('删除关联关系失败:', error)
-      }
-    }
-    
-    // 创建新的关联关系
-    for (const rel of relationsToCreate) {
-      try {
-        await BusinessEntityApi.createEntityRelation({
-          sourceEntityId: entityId,
-          sourceBusinessTypeCode: businessTypeCode,
-          targetEntityId: rel.targetEntityId,
-          targetBusinessTypeCode: rel.targetBusinessType,
-          relationType: 'ONE_TO_MANY',
-          relationName: rel.relationName
-        })
-      } catch (error: any) {
-        // 如果关联关系已存在，忽略错误
-        if (error?.message?.includes('已存在') || error?.message?.includes('exists')) {
-          console.log('关联关系已存在，跳过创建')
-        } else {
-          console.error('创建关联关系失败:', error)
-        }
-      }
-    }
-  } catch (error) {
-    console.error('同步关联关系失败:', error)
-    // 不阻止流程继续，只记录错误
-  }
-}
-
+// 提交表单
 const submitForm = async () => {
-  if (!formRef.value) return
-  const valid = await formRef.value.validate()
-  if (!valid) return
-
-  formLoading.value = true
   try {
-    // 清理空值
-    const customFields: Record<number, any> = {}
-    Object.keys(formData.value.customFields).forEach(key => {
-      const fieldId = parseInt(key)
-      const value = formData.value.customFields[fieldId]
-      if (value !== undefined && value !== null && value !== '') {
-        customFields[fieldId] = value
+    await formRef.value?.validate()
+    formLoading.value = true
+
+    // 转换自定义字段：前端 fieldId -> 后端 fieldCode
+    const convertedCustomFields: Record<string, any> = {}
+
+    // 遍历前端使用的 fieldId 键，转换为后端的 fieldCode 键
+    Object.entries(formData.value.customFields).forEach(([fieldIdStr, value]) => {
+      const fieldId = parseInt(fieldIdStr)
+      const field = modelFields.value.find(f => f.field.id === fieldId)
+      if (field && field.field.code) {
+        convertedCustomFields[field.field.code] = value
+      } else {
+        console.warn(`找不到字段定义: fieldId=${fieldId}`)
       }
     })
 
-    const submitData: any = {
-      name: formData.value.name,
-      categoryId: formData.value.categoryId,
-      businessTypeCode: String(formData.value.businessTypeCode),
-      modelId: formData.value.modelId,
-      customFields: Object.keys(customFields).length > 0 ? JSON.stringify(customFields) : undefined,
-      status: formData.value.status
+    // 使用转换后的数据提交
+    const submitData = {
+      ...formData.value,
+      customFields: convertedCustomFields // 发送 fieldCode 键给后端
     }
-    
-    // 如果是添加子实体，传递parentId
-    if (!isEditMode.value && parentId.value) {
-      submitData.parentId = parentId.value
-    }
-    
-    let savedEntityId: number | null = null
-    
-    if (isEditMode.value && formData.value.id) {
-      savedEntityId = formData.value.id
-      await BusinessEntityApi.updateBusinessEntity({ ...submitData, id: formData.value.id })
-      message.success(t('common.updateSuccess'))
-      
-      // 编辑实体时，如果分类被修改了，需要更新模型的分类ID
-      if (formData.value.modelId && formData.value.categoryId !== originalCategoryId.value) {
-        try {
-          // 获取模型的完整信息
-          const modelDetailRes = await BusinessModelApi.getBusinessModel(formData.value.modelId)
-          const modelDetail = (Array.isArray(modelDetailRes) && modelDetailRes) || modelDetailRes?.data || modelDetailRes || {}
-          
-          // 构建更新数据，将模型的分类ID设置为新的分类ID
-          const updateModelData = {
-            id: formData.value.modelId,
-            name: modelDetail.name || '',
-            businessTypeCode: modelDetail.businessTypeCode || formData.value.businessTypeCode,
-            description: modelDetail.description || '',
-            status: modelDetail.status !== undefined ? modelDetail.status : 1,
-            categoryId: formData.value.categoryId
-          }
-          
-          // 调用接口更新模型的分类ID
-          await BusinessModelApi.updateBusinessModel(updateModelData)
-        } catch (error) {
-          console.error('更新模型分类ID失败', error)
-          // 不阻止流程继续，只记录错误
-        }
-      }
+
+    if (isEditMode.value) {
+      await BusinessEntityApi.updateBusinessEntity(submitData)
+      message.success('更新成功')
     } else {
-      const createRes: any = await BusinessEntityApi.createBusinessEntity(submitData)
-      // 获取创建的实体ID（后端返回的是实体ID，可能是数字或包含在响应对象中）
-      if (typeof createRes === 'number') {
-        savedEntityId = createRes
-      } else {
-        const resData = createRes?.data || createRes?.id || createRes
-        // 如果返回的是对象，尝试获取id字段
-        if (resData && typeof resData === 'object') {
-          savedEntityId = resData.id || resData.data || null
-        } else if (typeof resData === 'number') {
-          savedEntityId = resData
-        } else {
-          savedEntityId = null
-        }
-      }
-      message.success(t('common.createSuccess'))
-      
-      // 新增实体时，如果选中了分类，需要更新模型的分类ID
-      if (formData.value.categoryId && formData.value.modelId) {
-        try {
-          // 获取模型的完整信息
-          const modelDetailRes = await BusinessModelApi.getBusinessModel(formData.value.modelId)
-          const modelDetail = (Array.isArray(modelDetailRes) && modelDetailRes) || modelDetailRes?.data || modelDetailRes || {}
-          
-          // 构建更新数据，将模型的分类ID设置为选中的分类ID
-          const updateModelData = {
-            id: formData.value.modelId,
-            name: modelDetail.name || '',
-            businessTypeCode: modelDetail.businessTypeCode || formData.value.businessTypeCode,
-            description: modelDetail.description || '',
-            status: modelDetail.status !== undefined ? modelDetail.status : 1,
-            categoryId: formData.value.categoryId
-          }
-          
-          // 调用接口更新模型的分类ID
-          await BusinessModelApi.updateBusinessModel(updateModelData)
-        } catch (error) {
-          console.error('更新模型分类ID失败', error)
-          // 不阻止流程继续，只记录错误
-        }
-      }
-    }
-    
-    // 同步关联关系
-    if (savedEntityId && formData.value.modelId) {
-      await syncEntityRelations(savedEntityId, String(formData.value.businessTypeCode))
+      await BusinessEntityApi.createBusinessEntity(submitData)
+      message.success('创建成功')
     }
 
     visible.value = false
     emit('success')
   } catch (error) {
-    console.error('保存业务实体失败', error)
-    message.error(isEditMode.value ? '更新失败' : '创建失败')
+    console.error('提交失败:', error)
+    message.error('操作失败')
   } finally {
     formLoading.value = false
   }
 }
-</script>
-
-<style scoped>
-.w-100 {
-  width: 100%;
-}
-
-.custom-drawer :deep(.el-drawer__header) {
-  margin-bottom: 8px;
-}
-
-.model-tree-input {
-  width: 100%;
-}
-
-.model-select-tree {
-  max-height: 400px;
-  overflow-y: auto;
-  
-  .tree-node-content {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding-right: 8px;
-    flex: 1;
-    
-    .node-label {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      display: flex;
-      align-items: center;
-    }
-    
-    .node-description {
-      color: #8492a6;
-      font-size: 12px;
-      margin-left: 8px;
-      flex-shrink: 0;
-    }
-    
-    &.is-model {
-      .node-label {
-        color: var(--el-color-primary);
-      }
-    }
-    
-    &.is-template {
-      cursor: not-allowed;
-      opacity: 0.6;
-      
-      .node-label {
-        color: #909399;
-      }
-    }
-    
-    &.is-selected {
-      background-color: #f0f9ff;
-      border-radius: 4px;
-    }
-  }
-}
-
-.category-tree-input {
-  width: 100%;
-}
-
-.category-select-tree {
-  max-height: 400px;
-  overflow-y: auto;
-
-  .tree-node-content {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding-right: 8px;
-    flex: 1;
-
-    .node-label {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &.is-selected {
-      background-color: #f0f9ff;
-      border-radius: 4px;
-    }
-
-  }
-}
-
-:deep(.el-tree-node__content) {
-  &:hover {
-    background-color: #f5f7fa;
-  }
-  
-  .tree-node-content.is-selected {
-    background-color: #f0f9ff;
-  }
-  
-  /* 模板节点不可点击 */
-  .tree-node-content.is-template {
-    cursor: not-allowed;
-    
-    &:hover {
-      background-color: transparent;
-    }
-  }
-}
-
-.field-input-wrapper {
-  width: 100%;
-  
-  &.has-unit {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  
-  .unit-text {
-    font-size: 14px;
-    color: #606266;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-}
-</style>
-
-<style>
-.model-tree-popover {
-  padding: 8px;
-}
-
-.category-tree-popover {
-  padding: 8px;
-}
-</style>
-
