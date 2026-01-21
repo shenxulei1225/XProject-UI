@@ -156,11 +156,11 @@
             </template>
           </el-table-column>
         </el-table>
-        <el-empty
+        <!-- <el-empty
           v-if="!loading && pageList.length === 0"
           description="暂无页面配置"
           style="padding: 40px 0;"
-        />
+        /> -->
       </el-card>
 
       <!-- 危险操作 -->

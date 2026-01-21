@@ -75,9 +75,9 @@
                   @dragend="handleModelDragEnd"
                 >
                   <span class="tree-node-main">
-                    <el-tag type="info" size="small" class="model-tag">
+                    <!-- <el-tag type="info" size="small" class="model-tag">
                       模型
-                    </el-tag>
+                    </el-tag> -->
                     <span class="node-label">{{ node.label }}</span>
                   </span>
                   <div class="tree-node-actions" @click.stop>
@@ -253,7 +253,7 @@
             <!-- 下：字段绑定（左绑定区 + 右字段池） -->
             <div class="field-binding-section">
               <div class="section-title">字段绑定
-                <span style="font-size: 12px; color: #909399; margin-left: 10px;">可将模板或模型拖动至此处快速绑定字段</span>
+                <span style="font-size: 12px; color: #909399; margin-left: 10px;">可将模型拖动至此处快速绑定字段</span>
               </div>
               <div class="field-binding-content">
                 <!-- 左侧：字段绑定区域 -->
@@ -543,378 +543,6 @@
                   </div>
                 </div>
 
-                <!-- 右侧：字段池 -->
-                <div class="template-model-field-pool">
-                  <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
-                    <template #header>
-                      <div class="card-header">
-                        <div class="card-title">字段池</div>
-                        <div class="card-actions">
-                          <el-button type="primary" size="small" @click="handleCreateField">
-                            创建字段
-                          </el-button>
-                          <div
-                            class="model-search-wrapper"
-                            :class="{ 'is-expanded': fieldSearchExpanded }"
-                          >
-                            <el-input
-                              v-model="fieldSearchKeyword"
-                              placeholder="搜索字段"
-                              clearable
-                              size="small"
-                              class="model-search-input"
-                              @input="handleFieldSearch"
-                              @keyup.enter="handleFieldSearch"
-                              @blur="handleFieldSearchBlur"
-                              style="max-width: 150px"
-                            >
-                              <template #prefix>
-                                <el-icon><Search /></el-icon>
-                              </template>
-                            </el-input>
-                            <el-button
-                              class="model-search-toggle"
-                              circle
-                              size="small"
-                              @click="toggleFieldSearch"
-                            >
-                              <el-icon><Search /></el-icon>
-                            </el-button>
-                          </div>
-                        </div>
-                      </div>
-                    </template>
-
-                    <div 
-                      class="field-pool-container"
-                      @dragover="handleFieldPoolDragOver"
-                    >
-                      <!-- 分组列表 -->
-                      <div
-                        v-for="group in fieldGroupList"
-                        :key="group.id"
-                        class="field-item group-item"
-                        :class="{ 'is-drag-over': draggedOverGroupId === group.id }"
-                        @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                        @dragleave="handleGroupDragLeave(group.id, $event)"
-                        @drop="handleGroupDrop(group.id, $event)"
-                      >
-                        <div 
-                          class="field-info"
-                          @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                          @dragleave="handleGroupDragLeave(group.id, $event)"
-                          @drop="handleGroupDrop(group.id, $event)"
-                        >
-                          <div class="field-header">
-                            <!-- <el-icon class="folder-icon"><Folder /></el-icon> -->
-                            📁
-                            <div class="field-name">{{ group.name }}</div>
-                            <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
-                              ({{ fieldGroupFieldsMap[group.id].length }})
-                            </span>
-                          </div>
-                        </div>
-                        <!-- 分组下的字段列表 -->
-                        <div 
-                          v-if="fieldGroupFieldsMap[group.id]?.length" 
-                          class="group-fields"
-                          @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                          @dragleave="handleGroupDragLeave(group.id, $event)"
-                          @drop="handleGroupDrop(group.id, $event)"
-                        >
-                          <div
-                            v-for="field in fieldGroupFieldsMap[group.id]"
-                            :key="field.id"
-                            class="field-item group-field-item"
-                            :draggable="true"
-                            @dragstart.stop="handleFieldDragStart(field, $event)"
-                            @dragend="handleFieldDragEnd"
-                            @click="handleEditFieldFromPool(field)"
-                            @dragover="handleGroupFieldDragOver(group.id, $event)"
-                            @drop="handleGroupFieldDrop(group.id, $event)"
-                          >
-                            <el-button
-                              type="danger"
-                              link
-                              size="small"
-                              :icon="Delete"
-                              class="field-delete-btn"
-                              title="从分组中移除"
-                              @click.stop="handleRemoveFieldFromGroup(field.id, group.id)"
-                            >
-                              移除
-                            </el-button>
-                            <div class="field-info">
-                              <div class="field-header">
-                                <div class="field-name">
-                                  {{ field.name || field.fieldName }}
-                                </div>
-                                <div class="field-preview">
-                                  <!-- 字符串类型 -->
-                                  <el-input
-                                    v-if="field.type === 'STRING'"
-                                    v-model="field.previewValue"
-                                    placeholder="请输入"
-                                    size="small"
-                                    @click.stop
-                                  />
-                                  <!-- 整数类型 -->
-                                  <el-input-number
-                                    v-else-if="field.type === 'INTEGER'"
-                                    v-model="field.previewValue"
-                                    :min="0"
-                                    placeholder="请输入"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  />
-                                  <!-- 浮点数类型 -->
-                                  <el-input-number
-                                    v-else-if="field.type === 'FLOAT'"
-                                    v-model="field.previewValue"
-                                    :precision="2"
-                                    :min="0"
-                                    placeholder="请输入"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  />
-                                  <!-- 布尔值类型 -->
-                                  <el-switch
-                                    v-else-if="field.type === 'BOOLEAN'"
-                                    v-model="field.previewValue"
-                                    @click.stop
-                                  />
-                                  <!-- 日期类型 -->
-                                  <el-date-picker
-                                    v-else-if="field.type === 'DATE'"
-                                    v-model="field.previewValue"
-                                    type="date"
-                                    placeholder="选择日期"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  />
-                                  <!-- 日期时间类型 -->
-                                  <el-date-picker
-                                    v-else-if="field.type === 'DATETIME'"
-                                    v-model="field.previewValue"
-                                    type="datetime"
-                                    placeholder="选择日期时间"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  />
-                                  <!-- 文本类型 -->
-                                  <el-input
-                                    v-else-if="field.type === 'TEXT'"
-                                    v-model="field.previewValue"
-                                    type="textarea"
-                                    :rows="2"
-                                    placeholder="请输入"
-                                    size="small"
-                                    @click.stop
-                                  />
-                                  <!-- 枚举类型 -->
-                                  <el-select
-                                    v-else-if="field.type === 'ENUM'"
-                                    v-model="field.previewValue"
-                                    placeholder="请选择"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  >
-                                    <el-option
-                                      v-for="option in getEnumOptions(field)"
-                                      :key="option.value"
-                                      :label="option.label"
-                                      :value="option.value"
-                                    />
-                                  </el-select>
-                                  <!-- 数字类型 -->
-                                  <el-input-number
-                                    v-else-if="field.type === 'NUMBER'"
-                                    v-model="field.previewValue"
-                                    :min="0"
-                                    placeholder="请输入"
-                                    size="small"
-                                    style="width: 100%"
-                                    @click.stop
-                                  />
-                                  <!-- 默认输入框 -->
-                                  <el-input
-                                    v-else
-                                    v-model="field.previewValue"
-                                    placeholder="请输入"
-                                    size="small"
-                                    @click.stop
-                                  />
-                                </div>
-                                {{ field.unit || '' }}
-                              </div>
-                              <div class="field-desc" v-if="field.description">
-                                {{ field.description }}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <!-- 添加分组块 -->
-                      <div class="field-item add-group-item" @click="handleAddFieldGroup">
-                        <div class="field-info">
-                          <div class="field-header">
-                            <el-icon class="folder-icon"><Plus /></el-icon>
-                            <div class="field-name">添加分组
-                              <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段进行分组</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <!-- 分割线 -->
-                      <el-divider >未分组
-                        
-                      </el-divider>
-                      
-                      <div
-                        v-for="field in filteredFields"
-                        :key="field.id"
-                        class="field-item"
-                        :draggable="true"
-                        @dragstart="handleFieldDragStart(field, $event)"
-                        @dragend="handleFieldDragEnd"
-                        @click="handleEditFieldFromPool(field)"
-                        @dragover="handleFieldPoolDragOver"
-                      >
-                        <el-button
-                          type="danger"
-                          link
-                          size="small"
-                          :icon="Delete"
-                          class="field-delete-btn"
-                          title="删除字段"
-                          @click.stop="handleDeleteFieldFromPool(field)"
-                        >
-                          删除
-                        </el-button>
-                        <div class="field-info">
-                          <div class="field-header">
-                            <div class="field-name">
-                              {{ field.name || field.fieldName }}
-                            </div>
-                            <div class="field-preview">
-                              <!-- 字符串类型 -->
-                              <el-input
-                                v-if="field.type === 'STRING'"
-                                v-model="field.previewValue"
-                                placeholder="请输入"
-                                size="small"
-                                @click.stop
-                              />
-                              <!-- 整数类型 -->
-                              <el-input-number
-                                v-else-if="field.type === 'INTEGER'"
-                                v-model="field.previewValue"
-                                :min="0"
-                                placeholder="请输入"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              />
-                              <!-- 浮点数类型 -->
-                              <el-input-number
-                                v-else-if="field.type === 'FLOAT'"
-                                v-model="field.previewValue"
-                                :precision="2"
-                                :min="0"
-                                placeholder="请输入"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              />
-                              <!-- 布尔值类型 -->
-                              <el-switch
-                                v-else-if="field.type === 'BOOLEAN'"
-                                v-model="field.previewValue"
-                                @click.stop
-                              />
-                              <!-- 日期类型 -->
-                              <el-date-picker
-                                v-else-if="field.type === 'DATE'"
-                                v-model="field.previewValue"
-                                type="date"
-                                placeholder="选择日期"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              />
-                              <!-- 日期时间类型 -->
-                              <el-date-picker
-                                v-else-if="field.type === 'DATETIME'"
-                                v-model="field.previewValue"
-                                type="datetime"
-                                placeholder="选择日期时间"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              />
-                              <!-- 文本类型 -->
-                              <el-input
-                                v-else-if="field.type === 'TEXT'"
-                                v-model="field.previewValue"
-                                type="textarea"
-                                :rows="2"
-                                placeholder="请输入"
-                                size="small"
-                                @click.stop
-                              />
-                              <!-- 枚举类型 -->
-                              <el-select
-                                v-else-if="field.type === 'ENUM'"
-                                v-model="field.previewValue"
-                                placeholder="请选择"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              >
-                                <el-option
-                                  v-for="option in getEnumOptions(field)"
-                                  :key="option.value"
-                                  :label="option.label"
-                                  :value="option.value"
-                                />
-                              </el-select>
-                              <!-- 数字类型 -->
-                              <el-input-number
-                                v-else-if="field.type === 'NUMBER'"
-                                v-model="field.previewValue"
-                                :min="0"
-                                placeholder="请输入"
-                                size="small"
-                                style="width: 100%"
-                                @click.stop
-                              />
-                              <!-- 默认输入框 -->
-                              <el-input
-                                v-else
-                                v-model="field.previewValue"
-                                placeholder="请输入"
-                                size="small"
-                                @click.stop
-                              />
-                            </div>
-                            {{ field.unit || '' }}
-                          </div>
-                          <div class="field-desc" v-if="field.description">
-                            {{ field.description }}
-                          </div>
-                        </div>
-                      </div>
-                      <el-empty v-if="filteredFields.length === 0" description="暂无字段数据" />
-                    </div>
-                  </el-card>
-                </div>
               </div>
             </div>
           </div>
@@ -922,11 +550,384 @@
         <!-- 底部固定按钮 -->
         <div class="form-footer">
           <div class="form-actions">
-            <el-button @click="closeDrawer">取消</el-button>
+            <el-button @click="closeDrawer">关 闭</el-button>
             <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-            <el-button @click="handleResetForm">重 置</el-button>
+            <el-button v-if="formType === 'update'" @click="handleRestoreForm">恢 复</el-button>
           </div>
         </div>
+      </div>
+
+      <!-- 右侧：字段池 -->
+      <div class="template-model-field-pool">
+        <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
+          <template #header>
+            <div class="card-header">
+              <div class="card-title">字段池</div>
+              <div class="card-actions">
+                <el-button type="primary" size="small" @click="handleCreateField">
+                  创建字段
+                </el-button>
+                <div
+                  class="model-search-wrapper"
+                  :class="{ 'is-expanded': fieldSearchExpanded }"
+                >
+                  <el-input
+                    v-model="fieldSearchKeyword"
+                    placeholder="搜索字段"
+                    clearable
+                    size="small"
+                    class="model-search-input"
+                    @input="handleFieldSearch"
+                    @keyup.enter="handleFieldSearch"
+                    @blur="handleFieldSearchBlur"
+                    style="max-width: 150px"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button
+                    class="model-search-toggle"
+                    circle
+                    size="small"
+                    @click="toggleFieldSearch"
+                  >
+                    <el-icon><Search /></el-icon>
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <div
+            class="field-pool-container"
+            @dragover="handleFieldPoolDragOver"
+          >
+            <!-- 分组列表 -->
+            <div
+              v-for="group in fieldGroupList"
+              :key="group.id"
+              class="field-item group-item"
+              :class="{ 'is-drag-over': draggedOverGroupId === group.id }"
+              @dragover.prevent="handleGroupDragOver(group.id, $event)"
+              @dragleave="handleGroupDragLeave(group.id, $event)"
+              @drop="handleGroupDrop(group.id, $event)"
+            >
+              <div
+                class="field-info"
+                @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                @dragleave="handleGroupDragLeave(group.id, $event)"
+                @drop="handleGroupDrop(group.id, $event)"
+              >
+                <div class="field-header">
+                  <!-- <el-icon class="folder-icon"><Folder /></el-icon> -->
+                  📁
+                  <div class="field-name">{{ group.name }}</div>
+                  <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
+                    ({{ fieldGroupFieldsMap[group.id].length }})
+                  </span>
+                </div>
+              </div>
+              <!-- 分组下的字段列表 -->
+              <div
+                v-if="fieldGroupFieldsMap[group.id]?.length"
+                class="group-fields"
+                @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                @dragleave="handleGroupDragLeave(group.id, $event)"
+                @drop="handleGroupDrop(group.id, $event)"
+              >
+                <div
+                  v-for="field in fieldGroupFieldsMap[group.id]"
+                  :key="field.id"
+                  class="field-item group-field-item"
+                  :draggable="true"
+                  @dragstart.stop="handleFieldDragStart(field, $event)"
+                  @dragend="handleFieldDragEnd"
+                  @click="handleEditFieldFromPool(field)"
+                  @dragover="handleGroupFieldDragOver(group.id, $event)"
+                  @drop="handleGroupFieldDrop(group.id, $event)"
+                >
+                  <el-button
+                    type="danger"
+                    link
+                    size="small"
+                    :icon="Delete"
+                    class="field-delete-btn"
+                    title="从分组中移除"
+                    @click.stop="handleRemoveFieldFromGroup(field.id, group.id)"
+                  >
+                    移除
+                  </el-button>
+                  <div class="field-info">
+                    <div class="field-header">
+                      <div class="field-name">
+                        {{ field.name || field.fieldName }}
+                      </div>
+                      <div class="field-preview">
+                        <!-- 字符串类型 -->
+                        <el-input
+                          v-if="field.type === 'STRING'"
+                          v-model="field.previewValue"
+                          placeholder="请输入"
+                          size="small"
+                          @click.stop
+                        />
+                        <!-- 整数类型 -->
+                        <el-input-number
+                          v-else-if="field.type === 'INTEGER'"
+                          v-model="field.previewValue"
+                          :min="0"
+                          placeholder="请输入"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        />
+                        <!-- 浮点数类型 -->
+                        <el-input-number
+                          v-else-if="field.type === 'FLOAT'"
+                          v-model="field.previewValue"
+                          :precision="2"
+                          :min="0"
+                          placeholder="请输入"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        />
+                        <!-- 布尔值类型 -->
+                        <el-switch
+                          v-else-if="field.type === 'BOOLEAN'"
+                          v-model="field.previewValue"
+                          @click.stop
+                        />
+                        <!-- 日期类型 -->
+                        <el-date-picker
+                          v-else-if="field.type === 'DATE'"
+                          v-model="field.previewValue"
+                          type="date"
+                          placeholder="选择日期"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        />
+                        <!-- 日期时间类型 -->
+                        <el-date-picker
+                          v-else-if="field.type === 'DATETIME'"
+                          v-model="field.previewValue"
+                          type="datetime"
+                          placeholder="选择日期时间"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        />
+                        <!-- 文本类型 -->
+                        <el-input
+                          v-else-if="field.type === 'TEXT'"
+                          v-model="field.previewValue"
+                          type="textarea"
+                          :rows="2"
+                          placeholder="请输入"
+                          size="small"
+                          @click.stop
+                        />
+                        <!-- 枚举类型 -->
+                        <el-select
+                          v-else-if="field.type === 'ENUM'"
+                          v-model="field.previewValue"
+                          placeholder="请选择"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        >
+                          <el-option
+                            v-for="option in getEnumOptions(field)"
+                            :key="option.value"
+                            :label="option.label"
+                            :value="option.value"
+                          />
+                        </el-select>
+                        <!-- 数字类型 -->
+                        <el-input-number
+                          v-else-if="field.type === 'NUMBER'"
+                          v-model="field.previewValue"
+                          :min="0"
+                          placeholder="请输入"
+                          size="small"
+                          style="width: 100%"
+                          @click.stop
+                        />
+                        <!-- 默认输入框 -->
+                        <el-input
+                          v-else
+                          v-model="field.previewValue"
+                          placeholder="请输入"
+                          size="small"
+                          @click.stop
+                        />
+                      </div>
+                      {{ field.unit || '' }}
+                    </div>
+                    <div class="field-desc" v-if="field.description">
+                      {{ field.description }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 添加分组块 -->
+            <div class="field-item add-group-item" @click="handleAddFieldGroup">
+              <div class="field-info">
+                <div class="field-header">
+                  <el-icon class="folder-icon"><Plus /></el-icon>
+                  <div class="field-name">添加分组
+                    <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段进行分组</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 分割线 -->
+            <el-divider >未分组
+
+            </el-divider>
+
+            <div
+              v-for="field in filteredFields"
+              :key="field.id"
+              class="field-item"
+              :draggable="true"
+              @dragstart="handleFieldDragStart(field, $event)"
+              @dragend="handleFieldDragEnd"
+              @click="handleEditFieldFromPool(field)"
+              @dragover="handleFieldPoolDragOver"
+            >
+              <el-button
+                type="danger"
+                link
+                size="small"
+                :icon="Delete"
+                class="field-delete-btn"
+                title="删除字段"
+                @click.stop="handleDeleteFieldFromPool(field)"
+              >
+                删除
+              </el-button>
+              <div class="field-info">
+                <div class="field-header">
+                  <div class="field-name">
+                    {{ field.name || field.fieldName }}
+                  </div>
+                  <div class="field-preview">
+                    <!-- 字符串类型 -->
+                    <el-input
+                      v-if="field.type === 'STRING'"
+                      v-model="field.previewValue"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                    <!-- 整数类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'INTEGER'"
+                      v-model="field.previewValue"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 浮点数类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'FLOAT'"
+                      v-model="field.previewValue"
+                      :precision="2"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 布尔值类型 -->
+                    <el-switch
+                      v-else-if="field.type === 'BOOLEAN'"
+                      v-model="field.previewValue"
+                      @click.stop
+                    />
+                    <!-- 日期类型 -->
+                    <el-date-picker
+                      v-else-if="field.type === 'DATE'"
+                      v-model="field.previewValue"
+                      type="date"
+                      placeholder="选择日期"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 日期时间类型 -->
+                    <el-date-picker
+                      v-else-if="field.type === 'DATETIME'"
+                      v-model="field.previewValue"
+                      type="datetime"
+                      placeholder="选择日期时间"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 文本类型 -->
+                    <el-input
+                      v-else-if="field.type === 'TEXT'"
+                      v-model="field.previewValue"
+                      type="textarea"
+                      :rows="2"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                    <!-- 枚举类型 -->
+                    <el-select
+                      v-else-if="field.type === 'ENUM'"
+                      v-model="field.previewValue"
+                      placeholder="请选择"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    >
+                      <el-option
+                        v-for="option in getEnumOptions(field)"
+                        :key="option.value"
+                        :label="option.label"
+                        :value="option.value"
+                      />
+                    </el-select>
+                    <!-- 数字类型 -->
+                    <el-input-number
+                      v-else-if="field.type === 'NUMBER'"
+                      v-model="field.previewValue"
+                      :min="0"
+                      placeholder="请输入"
+                      size="small"
+                      style="width: 100%"
+                      @click.stop
+                    />
+                    <!-- 默认输入框 -->
+                    <el-input
+                      v-else
+                      v-model="field.previewValue"
+                      placeholder="请输入"
+                      size="small"
+                      @click.stop
+                    />
+                  </div>
+                  {{ field.unit || '' }}
+                </div>
+                <div class="field-desc" v-if="field.description">
+                  {{ field.description }}
+                </div>
+              </div>
+            </div>
+            <el-empty v-if="filteredFields.length === 0" description="暂无字段数据" />
+          </div>
+        </el-card>
       </div>
     </div>
 
@@ -1055,6 +1056,11 @@ const isDraggingModel = ref(false)
 const boundFields = ref<any[]>([])
 const isBindingDragOver = ref(false)
 const boundFieldsFormData = ref<Record<string, any>>({})
+
+// 编辑前的原始数据（用于恢复功能）
+const originalFormData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO | null>(null)
+const originalBoundFields = ref<any[]>([])
+const originalBoundFieldsFormData = ref<Record<string, any>>({})
 
 // 树节点悬浮预览
 const hoverPreview = reactive({
@@ -2093,6 +2099,13 @@ const handleTemplateDragEnd = () => {
 
 // 模型拖拽开始
 const handleModelDragStart = (model: any, event: DragEvent) => {
+  // 隐藏悬浮预览框，避免挡住拖拽操作
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+  hoverPreview.visible = false
+
   draggedModel.value = model
   isDraggingModel.value = true
   if (event.dataTransfer) {
@@ -2526,6 +2539,11 @@ const loadModelForEdit = async (id: number) => {
       console.error('获取模型字段失败:', fieldError)
       boundFields.value = []
     }
+
+    // 保存原始数据用于恢复功能
+    originalFormData.value = JSON.parse(JSON.stringify(formData.value))
+    originalBoundFields.value = JSON.parse(JSON.stringify(boundFields.value))
+    originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(boundFieldsFormData.value))
   } catch (error) {
     console.error('获取模型详情失败:', error)
   } finally {
@@ -2696,6 +2714,21 @@ const handleResetForm = () => {
     categoryId: undefined,
     nameFieldCode: ''
   }
+
+  // 清除原始数据
+  originalFormData.value = null
+  originalBoundFields.value = []
+  originalBoundFieldsFormData.value = {}
+}
+
+// 恢复表单到编辑前的原始数据
+const handleRestoreForm = () => {
+  if (originalFormData.value) {
+    formData.value = JSON.parse(JSON.stringify(originalFormData.value))
+    boundFields.value = JSON.parse(JSON.stringify(originalBoundFields.value))
+    boundFieldsFormData.value = JSON.parse(JSON.stringify(originalBoundFieldsFormData.value))
+    formRef.value?.clearValidate()
+  }
 }
 
 // 绑定字段到模板
@@ -2810,7 +2843,7 @@ const submitForm = async () => {
       templateId = updateData.id
       await TemplateModelApi.updateTemplate(updateData)
       message.success('更新成功')
-      
+
       if (boundFields.value && boundFields.value.length > 0 && templateId) {
         try {
           await bindFieldsToTemplate(templateId)
@@ -2819,6 +2852,11 @@ const submitForm = async () => {
           message.warning('模板更新成功，但字段绑定失败，请稍后手动添加字段')
         }
       }
+
+      // 更新原始数据为提交的数据，用于下次恢复
+      originalFormData.value = JSON.parse(JSON.stringify(formData.value))
+      originalBoundFields.value = JSON.parse(JSON.stringify(boundFields.value))
+      originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(boundFieldsFormData.value))
     } 
     // 模型相关操作
     else if (formType.value === 'create') {
@@ -2865,7 +2903,7 @@ const submitForm = async () => {
       modelId = updateData.id
       await TemplateModelApi.updateModel(updateData)
       message.success('更新成功')
-      
+
       if (boundFields.value && boundFields.value.length > 0) {
         try {
           await bindFieldsToModel(modelId)
@@ -2874,6 +2912,11 @@ const submitForm = async () => {
           message.warning('模型更新成功，但字段绑定失败，请稍后手动添加字段')
         }
       }
+
+      // 更新原始数据为提交的数据，用于下次恢复
+      originalFormData.value = JSON.parse(JSON.stringify(formData.value))
+      originalBoundFields.value = JSON.parse(JSON.stringify(boundFields.value))
+      originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(boundFieldsFormData.value))
     }
     
     // 刷新列表
@@ -3132,8 +3175,6 @@ defineExpose({ open })
 
 .field-binding-content {
   flex: 1;
-  display: flex;
-  gap: 16px;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -3150,6 +3191,7 @@ defineExpose({ open })
   transition: all 0.2s ease;
   overflow-y: auto;
   min-height: 0;
+  height: 100%;
 }
 
 .field-binding-left.is-drag-over {
