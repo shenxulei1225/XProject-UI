@@ -26,6 +26,7 @@
       :parent-menu-id="parentMenuId"
       :business-type="businessType"
       :config-id="configId"
+      :menu-id="currentMenuId ?? undefined"
       @success="handleConfigSuccess"
     />
   </div>
@@ -50,6 +51,7 @@ const userStore = useUserStoreWithOut()
 const parentMenuId = ref<number | null>(null)
 const businessType = ref<string>('')
 const configId = ref<number | null>(null)
+const currentMenuId = ref<number | null>(null)
 const isEditMode = ref(false)
 
 // 模板选择器显示状态
@@ -96,14 +98,59 @@ onMounted(async () => {
 async function loadPageConfig(id: number) {
   try {
     const { PageConfigApi } = await import('@/api/system/pageConfig')
+    const { useTemplateLoader } = await import('./hooks/useTemplateLoader')
+    
+    // 1. 加载配置数据
     const config = await PageConfigApi.getPageConfig(id)
+    console.log('[templateConfig] 加载页面配置:', config)
     
-    // TODO: 根据配置加载模板和表单数据
-    // 这里需要根据实际的配置结构来加载
-    ElMessage.info('编辑模式功能开发中...')
+    // 2. 根据 pageType 查找对应的模板
+    // pageType 映射关系：data_management -> 多Tab数据管理页面模板
+    const pageTypeToTemplateType: Record<string, string> = {
+      'data_management': 'multi-tab-data-management',
+      'multi-tab-data-management': 'multi-tab-data-management',
+      'single-pattern-page': 'single-pattern-page',
+      'mixed-pattern-dashboard': 'mixed-pattern-dashboard'
+    }
     
-    // 临时：直接打开配置器（需要后续实现加载逻辑）
+    const templateType = pageTypeToTemplateType[config.pageType] || config.pageType
+    
+    // 3. 加载模板列表并查找匹配的模板
+    const templateLoader = useTemplateLoader()
+    await templateLoader.loadTemplates()
+    
+    const matchedTemplate = templateLoader.templates.value.find(
+      (t: any) => t.pageType === templateType || t.templateId === templateType
+    )
+    
+    if (!matchedTemplate) {
+      ElMessage.error(`未找到页面类型 "${config.pageType}" 对应的模板`)
+      return
+    }
+    
+    // 4. 设置模板、配置ID和菜单ID
+    selectedTemplate.value = matchedTemplate
+    configId.value = config.id
+    currentMenuId.value = config.menuId
+    
+    // 5. 编辑模式下，从菜单信息中获取parentMenuId
+    if (config.menuId) {
+      try {
+        const { getMenu } = await import('@/api/system/menu')
+        const menuInfo = await getMenu(config.menuId)
+        if (menuInfo && menuInfo.parentId) {
+          parentMenuId.value = menuInfo.parentId
+          console.log('[templateConfig] 编辑模式 - 从菜单信息获取parentMenuId:', menuInfo.parentId)
+        }
+      } catch (error) {
+        console.warn('[templateConfig] 获取菜单信息失败，无法获取parentMenuId:', error)
+      }
+    }
+    
+    // 6. 打开配置器
     configuratorVisible.value = true
+    
+    ElMessage.success('配置加载成功')
   } catch (error: any) {
     console.error('[templateConfig] 加载页面配置失败:', error)
     ElMessage.error(error.message || '加载页面配置失败')
@@ -127,9 +174,29 @@ const handleTemplateSelect = (template: PageTemplate) => {
 }
 
 /**
+ * 验证路由是否存在
+ */
+const checkRouteExists = (targetPath: string): boolean => {
+  const allRoutes = router.getRoutes()
+  // 移除路径中的查询参数
+  const pathWithoutQuery = targetPath.split('?')[0]
+  
+  // 查找匹配的路由
+  const targetRoute = allRoutes.find(r => {
+    const routePath = typeof r.path === 'string' ? r.path : ''
+    // 精确匹配或路径包含目标路径
+    return routePath === pathWithoutQuery || 
+           routePath === targetPath ||
+           (routePath && pathWithoutQuery.startsWith(routePath))
+  })
+  
+  return !!targetRoute
+}
+
+/**
  * 处理配置成功
  */
-const handleConfigSuccess = (data: { menuId: number; path: string; continue?: boolean }) => {
+const handleConfigSuccess = async (data: { menuId: number; path: string; continue?: boolean }) => {
   configuratorVisible.value = false
   
   if (isEditMode.value) {
@@ -161,7 +228,7 @@ const handleConfigSuccess = (data: { menuId: number; path: string; continue?: bo
         permissionStore.getAddRouters.forEach((r) => router.addRoute(r as any))
         await nextTick()
         
-      ElMessage.success('页面创建成功')
+        ElMessage.success('页面创建成功')
         const targetPath = data.path || ''
         if (!targetPath) {
           console.warn('[templateConfig] 新页面跳转失败：返回的 menuPath 为空，回退到门户', data)
@@ -169,22 +236,97 @@ const handleConfigSuccess = (data: { menuId: number; path: string; continue?: bo
           return
         }
 
-      const fromParam = route.query.from
-      if (fromParam === 'pages') {
-        // 从 pages 页面来的，返回 pages 页面
-        const businessCode = route.query.businessCode as string
-        if (businessCode) {
-          router.push(`/dynamicBusiness/${businessCode}/pages`)
+        const fromParam = route.query.from
+        if (fromParam === 'pages') {
+          // 从 pages 页面来的，返回 pages 页面
+          const businessCode = route.query.businessCode as string
+          if (businessCode) {
+            router.push(`/dynamicBusiness/${businessCode}/pages`)
             return
           }
           router.push('/dynamicBusiness/portal')
           return
         }
-        try {
-          await router.push(targetPath)
-        } catch (err) {
-          console.error('[templateConfig] 跳转新页面失败，尝试回退到门户', err)
+        
+        // 跳转到新创建的页面
+        if (!data.path) {
+          console.warn('[templateConfig] 菜单路径为空，无法跳转')
+          ElMessage.warning('菜单路径为空，返回首页')
           router.push('/dynamicBusiness/portal')
+          return
+        }
+        
+        // 等待路由系统完全准备好
+        await nextTick()
+        await new Promise(resolve => setTimeout(resolve, 300))
+        
+        // 验证路由是否存在
+        const routeExists = checkRouteExists(data.path)
+        console.log('[templateConfig] 准备跳转到:', data.path, '路由是否存在:', routeExists)
+        
+        if (!routeExists) {
+          console.warn('[templateConfig] 路由未找到，等待后重试...')
+          // 再等待一段时间，可能路由还在注册中
+          await new Promise(resolve => setTimeout(resolve, 500))
+          const routeExistsRetry = checkRouteExists(data.path)
+          
+          if (!routeExistsRetry) {
+            console.warn('[templateConfig] 路由仍未找到，刷新页面...')
+            ElMessage.warning('路由未找到，正在刷新页面...')
+            setTimeout(() => {
+              location.reload()
+            }, 1000)
+            return
+          }
+        }
+        
+        // 执行跳转
+        try {
+          // 解析路径和查询参数
+          const pathParts = data.path.split('?')
+          const path = pathParts[0]
+          const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+          
+          await router.push({
+            path: path,
+            query: query
+          })
+          console.log('[templateConfig] 跳转成功')
+        } catch (err: any) {
+          console.error('[templateConfig] 路由跳转失败:', err)
+          // 检查路由是否已经注册
+          const allRoutes = router.getRoutes()
+          const targetRoute = allRoutes.find(r => {
+            const routePath = typeof r.path === 'string' ? r.path : ''
+            return routePath === data.path || data.path.startsWith(routePath)
+          })
+          
+          if (!targetRoute) {
+            ElMessage.warning('路由未找到，正在刷新页面...')
+            setTimeout(() => {
+              location.reload()
+            }, 1500)
+          } else {
+            // 路由存在，再次尝试跳转
+            setTimeout(async () => {
+              try {
+                const pathParts = data.path.split('?')
+                const path = pathParts[0]
+                const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+                
+                await router.push({
+                  path: path,
+                  query: query
+                })
+              } catch (e) {
+                console.error('[templateConfig] 二次跳转失败:', e)
+                ElMessage.warning('跳转失败，正在刷新页面...')
+                setTimeout(() => {
+                  location.reload()
+                }, 1000)
+              }
+            }, 500)
+          }
         }
       }
       

@@ -149,6 +149,6 @@ const handleRenderError = (error: Error) => {
 <style scoped>
 .template-renderer {
   width: 100%;
-  height: 100%;
+  height: calc(100vh - var(--top-tool-height, 50px) - var(--tags-view-height, 35px) - var(--app-content-padding, 10px) * 2);
 }
 </style>

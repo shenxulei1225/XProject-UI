@@ -47,7 +47,8 @@
         </el-button>
       </template>
       <template #status="{ row }">
-        <dict-tag :type=" DICT_TYPE.COMMON_STATUS" :value="row.status" />
+        <!-- <dict-tag :type=" DICT_TYPE.COMMON_STATUS" :value="row.status" /> -->
+         <el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
       </template>
     </ProTable>
   </div>

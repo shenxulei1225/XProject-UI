@@ -26,7 +26,7 @@
  * - 使用 el-tabs 实现 Tab 切换
  * - 接收 views 数组和 activeView 属性
  * - 触发 view-change 事件（仅在用户主动切换时触发）
- * - 支持单视图时隐藏 Tab 栏
+ * - 至少有一个视图时显示 Tab 栏（确保当前业务的分类tab始终显示）
  * 
  * @see .kiro/specs/multi-view-architecture/design.md
  * @see FR-003 多视图支持
@@ -57,8 +57,8 @@ const emit = defineEmits<{
 /** 当前激活的视图ID（内部状态） */
 const activeViewId = ref(props.activeView || (props.views.length > 0 ? props.views[0].id : ''))
 
-/** 是否显示 Tab 栏（单视图时隐藏） */
-const showTabs = computed(() => props.views.length > 1)
+/** 是否显示 Tab 栏（至少有一个视图就显示） */
+const showTabs = computed(() => props.views.length > 0)
 
 // 监听外部 activeView 变化，同步内部状态
 watch(() => props.activeView, (newVal) => {

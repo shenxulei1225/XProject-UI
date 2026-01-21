@@ -31,6 +31,7 @@
           placeholder="请选择业务类型"
           clearable
           filterable
+          :loading="businessTypesLoading"
           style="width: 100%"
         >
           <el-option
@@ -50,7 +51,7 @@
         <span class="section-title">Tab配置</span>
       </el-divider>
 
-      <el-form-item label="Tab列表" prop="tabs">
+      <el-form-item label="Tab列表" prop="tabs" style="margin: 20px 0 40px 0;">
         <div ref="tabListRef" class="tab-list">
           <div
             v-for="(tab, index) in formData.tabs"
@@ -114,7 +115,7 @@
       </el-form-item>
 
       <!-- 字段配置 -->
-      <el-divider content-position="left">
+      <el-divider content-position="left" >
         <span class="section-title">字段配置</span>
       </el-divider>
 
@@ -174,14 +175,19 @@
             v-model="editingTab.leftTreeBusinessType"
             placeholder="请选择业务类型（可选）"
             clearable
+            filterable
+            :loading="businessTypesLoading"
             style="width: 100%"
           >
             <el-option
               v-for="type in businessTypes"
               :key="type.value"
-              :label="type.label"
               :value="type.value"
-            />
+              :disabled="isBusinessTypeSelected(type.value)"
+            >
+              <span style="flex: 1">{{ type.label }}</span>
+              <span v-if="isBusinessTypeSelected(type.value)" class="selected-tag">已选择</span>
+            </el-option>
           </el-select>
           <div class="form-item-tip">
             左侧树显示的分类类型。如果不选择，将使用页面的数据业务类型
@@ -204,6 +210,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
+import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
 
 /**
  * 配置表单数据
@@ -259,11 +266,28 @@ const formData = reactive<ConfigFormData>({
 })
 
 // 业务类型选项
-const businessTypes = [
-  { label: '设备', value: 'equipment' },
-  { label: '区域', value: 'region' },
-  { label: '人员', value: 'personnel' }
-]
+const businessTypes = ref<{ label: string; value: string }[]>([])
+// 业务类型加载状态
+const businessTypesLoading = ref(false)
+
+/**
+ * 加载业务类型列表
+ */
+const loadBusinessTypes = async () => {
+  businessTypesLoading.value = true
+  try {
+    const list: BusinessTypeRespVO[] = await BusinessTypeApi.getList()
+    businessTypes.value = list.map(item => ({
+      label: item.label,
+      value: item.value
+    }))
+  } catch (error) {
+    console.error('加载业务类型列表失败:', error)
+    ElMessage.error('加载业务类型列表失败')
+  } finally {
+    businessTypesLoading.value = false
+  }
+}
 
 // 可用字段选项
 const availableFields = [
@@ -373,8 +397,11 @@ watch(
   }
 )
 
-// 组件挂载后初始化拖拽
+// 组件挂载后初始化拖拽和加载业务类型
 onMounted(() => {
+  // 加载业务类型列表
+  loadBusinessTypes()
+  
   if (formData.tabs.length > 0) {
     initSortable()
   }
@@ -497,6 +524,23 @@ const initSortable = async () => {
 
       ElMessage.success('Tab顺序已更新')
     }
+  })
+}
+
+/**
+ * 判断业务类型是否已被其他Tab选择
+ */
+const isBusinessTypeSelected = (businessType: string): boolean => {
+  if (!businessType) return false
+  
+  // 检查所有已存在的Tab（排除当前正在编辑的Tab）
+  return formData.tabs.some((tab, index) => {
+    // 如果是编辑模式，排除当前正在编辑的Tab
+    if (editingTabIndex.value !== -1 && index === editingTabIndex.value) {
+      return false
+    }
+    // 检查该Tab是否选择了该业务类型
+    return tab.leftTreeBusinessType === businessType
   })
 }
 
@@ -655,6 +699,27 @@ defineExpose({
     margin-top: 4px;
     font-size: 12px;
     color: #909399;
+  }
+
+  // 已选择标签样式
+  :deep(.el-select-dropdown__item) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .selected-tag {
+      font-size: 12px;
+      color: #909399;
+        margin-left: 8px;
+    }
+
+    &.is-disabled {
+      .selected-tag {
+        font-size: 10px;
+        color: #c0c4cc;
+        margin-left: 8px;
+      }
+    }
   }
 }
 </style>

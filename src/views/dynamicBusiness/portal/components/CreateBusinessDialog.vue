@@ -1,10 +1,10 @@
 <template>
-  <Dialog v-model="visible" title="创建业务" width="500px" @close="handleClose">
+  <Dialog v-model="visible" title="创建业务" width="35%" @close="handleClose">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="rules"
-      label-width="100px"
+      label-width="120px"
     >
       <el-form-item label="业务名称" prop="name">
         <el-input
@@ -25,10 +25,7 @@
       </el-form-item>
 
       <el-form-item label="业务图标" prop="icon">
-        <el-input
-          v-model="formData.icon"
-          placeholder="可选，如：📦"
-        />
+        <IconSelect v-model="formData.icon" clearable />
       </el-form-item>
 
       <el-form-item label="业务描述" prop="description">
@@ -54,6 +51,7 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { ElForm, ElMessage } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
+import { IconSelect } from '@/components/Icon'
 import { pinyin } from 'pinyin-pro'
 import type { BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
 import { checkBusinessCodeExists, checkBusinessNameExists } from '@/api/system/businessPortal'

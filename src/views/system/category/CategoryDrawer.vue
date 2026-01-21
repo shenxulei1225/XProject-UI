@@ -134,7 +134,12 @@ const formRef = ref()
 const formData = ref<CategoryFormModel>({
   name: '',
   parentId: null,
-  businessTypeCode: props.fixedBusinessTypeCode ?? (props.defaultBusinessType || ''),
+  // 注意：fixedBusinessTypeCode 可能会被父组件以空字符串传入（例如路由尚未就绪）
+  // 空字符串不应当视为“固定业务类型”，否则会覆盖 open() 传入的 businessTypeCode
+  businessTypeCode:
+    (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== ''
+      ? props.fixedBusinessTypeCode
+      : (props.defaultBusinessType || '')),
   sort: 1,
   description: '',
   status: 1
@@ -184,7 +189,10 @@ const resetForm = () => {
     id: undefined,
     name: '',
     parentId: null,
-    businessTypeCode: props.fixedBusinessTypeCode ?? (props.defaultBusinessType ?? ''),
+    businessTypeCode:
+      (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== ''
+        ? props.fixedBusinessTypeCode
+        : (props.defaultBusinessType ?? '')),
     sort: 1,
     description: '',
     status: 1
@@ -219,7 +227,7 @@ const open = async (
     await loadParentTree(id, formData.value.businessTypeCode)
   } else {
     // 如果设置了固定业务类型代码，优先使用固定的值
-    if (props.fixedBusinessTypeCode !== undefined) {
+    if (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== '') {
       formData.value.businessTypeCode = props.fixedBusinessTypeCode
     } else if (businessTypeCode !== undefined) {
       formData.value.businessTypeCode = businessTypeCode
@@ -248,7 +256,8 @@ watch(
 watch(
   () => props.fixedBusinessTypeCode,
   (val) => {
-    if (val !== undefined) {
+    // 空字符串不应覆盖 open() 传入的 businessTypeCode
+    if (val !== undefined && val !== null && val !== '') {
       formData.value.businessTypeCode = val
     }
   },

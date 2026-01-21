@@ -5,10 +5,8 @@
   >
       <div class="business-card-content">
         <div class="business-card-icon">
-          <el-icon v-if="business.icon" :size="48">
-            <component :is="business.icon" />
-          </el-icon>
-          <span v-else class="icon-placeholder">{{ business.icon || '📦' }}</span>
+          <Icon v-if="business.icon" :icon="business.icon" :size="48" />
+          <span v-else class="icon-placeholder">📦</span>
         </div>
         <div class="business-card-name">
           {{ business.name }}
@@ -25,6 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Icon } from '@/components/Icon'
 import type { BusinessPortalRespVO } from '@/api/system/businessPortal'
 
 const props = defineProps<{

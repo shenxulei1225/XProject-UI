@@ -118,15 +118,14 @@
           :style="{ width: sidebarCollapsed ? '0px' : sidebarWidth }"
         >
           <aside class="table-sidebar">
-            <!-- 左侧面板头部：收起按钮 -->
-            <div class="table-sidebar-header">
+            <!-- <div class="table-sidebar-header">
               <el-button size="default" @click="toggleSidebar">
                 <el-icon class="mr-4px">
                   <Fold />
                 </el-icon>
                 收起侧栏
               </el-button>
-            </div>
+            </div> -->
             <!-- 左侧面板顶部自定义区域（例如业务类型字典切换） -->
             <slot name="left-panel-top"></slot>
             <!-- 左侧面板内容区域（可滚动） -->
@@ -190,6 +189,12 @@
           <!-- 右侧内容区工具栏：仅在有左侧面板且未收起时显示 -->
           <div v-if="hasLeftPanel && !sidebarCollapsed" class="table-toolbar content-toolbar">
             <div class="toolbar-left">
+              <el-button size="default" @click="toggleSidebar">
+                <el-icon class="mr-4px">
+                  <Fold />
+                </el-icon>
+                收起侧栏
+              </el-button>
               <el-button v-if="!hideToolbarAddButton" type="primary" @click="handleAdd" class="btnAnimation">
                 <img :src="add_light" class="button-icon mr-4px" />
                 {{ addButtonText }}
