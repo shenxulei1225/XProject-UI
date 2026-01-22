@@ -1330,4 +1330,10 @@ const submitForm = async () => {
     formLoading.value = false
   }
 }
+
+// 暴露方法给父组件
+defineExpose({
+  open,
+  openForEdit
+})
 </script>
