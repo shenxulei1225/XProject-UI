@@ -279,7 +279,7 @@
       :title="currentRelatedBusinessDialogTitle"
       width="600px"
     >
-      <div>选择分类？---->选择实体？</div>
+      <div>填写字段名----选择实体</div> 
       <template #footer>
         <el-button @click="relatedBusinessDialogVisible = false">关闭</el-button>
       </template>
