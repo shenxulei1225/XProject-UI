@@ -106,10 +106,10 @@
                     </div>
                   </div>
                 </template>
-                <el-empty 
+                <!-- <el-empty 
                   v-else-if="!businessType.loading" 
                   description="暂无关联实体" 
-                />
+                /> -->
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -130,7 +130,6 @@ import { ref, computed, triggerRef } from 'vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
-import { BusinessTypeRelationApi } from '@/api/system/businessType'
 import * as CategoryApi from '@/api/categories'
 
 defineOptions({ name: 'BusinessEntityDetailDrawer' })
@@ -496,91 +495,64 @@ const currentBusinessTypeCode = ref<string>('')
 // 加载指定业务类型的关联实体
 const loadEntitiesForBusinessType = async (businessType: any) => {
   console.log('loadEntitiesForBusinessType', businessType)
-  console.log('是不是源',businessType.isSource)
   if (!currentEntityId.value || businessType.loading || businessType.entities !== undefined) {
     return
   }
   
   businessType.loading = true
   try {
-    // 根据isSource决定使用哪个API
-    let relatedResult
-    if(businessType.isSource){
-      // 如果当前业务是源业务，使用 list-by-source API 获取实体关联关系
-      relatedResult = await BusinessEntityApi.getEntityRelationsBySource(
-        currentEntityId.value,
-        currentBusinessTypeCode.value
-      )
-    }else{
-      // 如果当前业务不是源业务，使用 list-by-target API 获取业务类型关联关系
-      const businessTypeRelations = await BusinessTypeRelationApi.getRelationsByTargetCode(
-        currentBusinessTypeCode.value
-      )
-      
-      // 如果没有业务类型关联关系，直接返回
-      if (!businessTypeRelations || businessTypeRelations.length === 0) {
-        businessType.entities = null
-        return
-      }
-      
-      // 过滤出与当前业务类型相关的业务类型关联关系
-      const relevantBusinessTypeRelation = businessTypeRelations.find(
-        (relation: any) => relation.sourceBusinessTypeCode === businessType.sourceBusinessTypeCode
-      )
-      
-      if (!relevantBusinessTypeRelation) {
-        businessType.entities = null
-        return
-      }
-      
-      // 使用 getEntityRelationsByTarget 获取实体关联关系
-      relatedResult = await BusinessEntityApi.getEntityRelationsByTarget(
-        currentEntityId.value,
-        currentBusinessTypeCode.value
-      )
-    }
-    console.log('该业务类型的关联实体relatedResult', relatedResult)
-    
-    // 处理返回数据，兼容不同的返回格式
-    let relations = (Array.isArray(relatedResult) && relatedResult) || relatedResult
-    
-    if (!Array.isArray(relations) || relations.length === 0) {
+    // 从实体数据的 customFields 中获取 REF_Multi 字段的值（实体ID数组）
+    if (!entityData.value || !entityData.value.customFields) {
       businessType.entities = null
       return
     }
-    console.log('relations', relations)
     
-    // 根据isSource决定使用哪个业务类型编码和实体ID
-    const targetBusinessTypeCode = businessType.isSource 
-      ? businessType.targetBusinessTypeCode 
-      : businessType.sourceBusinessTypeCode
+    const customFields = typeof entityData.value.customFields === 'string' 
+      ? JSON.parse(entityData.value.customFields) 
+      : entityData.value.customFields
     
-      console.log('targetBusinessTypeCode', targetBusinessTypeCode)
-    // 过滤出与目标业务类型相关的关联关系
-    const filteredRelations = relations.filter((relation: any) => {
-      if (businessType.isSource) {
-        // 如果当前业务是源业务，只保留目标业务类型匹配的关联关系
-        return relation.targetBusinessTypeCode === targetBusinessTypeCode
-      } else {
-        // 如果当前业务不是源业务，只保留源业务类型匹配的关联关系
-        return relation.sourceBusinessTypeCode === targetBusinessTypeCode
-      }
-    })
-    console.log('filteredRelations', filteredRelations)
-    
-    if (filteredRelations.length === 0) {
+    // 获取当前业务类型对应的 REF_Multi 字段
+    const refMultiField = businessType.refMultiField
+    if (!refMultiField) {
       businessType.entities = null
       return
     }
-    console.log('filteredRelations', filteredRelations)
-    // 从关联关系中提取实体ID并加载详细信息
-    const detailPromises = filteredRelations.map((relation: any) => {
-      // 根据isSource决定使用哪个实体ID
-      const entityId = businessType.isSource ? relation.targetEntityId : relation.sourceEntityId
+    
+    // 获取字段的 code 或 id
+    // customFields 中可能使用字段的 code（如 REL_EQUIPMENT）或 id 作为 key
+    // 兼容两种字段结构：
+    // 1. ModelField 结构：refMultiField.field.code/id
+    // 2. 字段对象本身：refMultiField.code/id
+    const fieldCode = refMultiField.field?.code || refMultiField.code
+    const fieldId = refMultiField.field?.id || refMultiField.id
+    
+    // 优先使用 code 从 customFields 中获取值（因为通常使用 code 作为 key）
+    // 如果 code 不存在或对应的值不存在，则使用 id 作为后备
+    let entityIds = null
+    if (fieldCode && customFields[fieldCode] !== undefined) {
+      entityIds = customFields[fieldCode]
+    } else if (fieldId && customFields[fieldId] !== undefined) {
+      entityIds = customFields[fieldId]
+    }
+    
+    // 如果字段值为空或不是数组，返回空列表
+    if (!entityIds || !Array.isArray(entityIds) || entityIds.length === 0) {
+      businessType.entities = null
+      return
+    }
+    
+    console.log('从 REF_Multi 字段获取的实体ID列表:', entityIds)
+    
+    // 获取目标业务类型编码
+    const targetBusinessTypeCode = businessType.targetBusinessType || businessType.businessTypeCode
+    
+    // 批量加载关联实体的详细信息
+    const detailPromises = entityIds.map((entityId: number) => {
       return loadRelatedEntityDetail({ businessTypeCode: targetBusinessTypeCode, id: entityId })
     })
     const entityDetails = await Promise.all(detailPromises)
     console.log('获得的实体entityDetails', entityDetails)
+    
     // 批量加载关联实体的名字（针对关联实体中的关联字段）
     for (const entityDetail of entityDetails) {
       if (entityDetail.modelFields && entityDetail.customFields) {
@@ -592,10 +564,7 @@ const loadEntitiesForBusinessType = async (businessType: any) => {
     businessType.entities = entityDetails.length > 0 ? entityDetails : null
     console.log('更新后的业务类型的实体列表businessType.entities', businessType.entities)
   } catch (error) {
-    const businessTypeCode = businessType.isSource 
-      ? businessType.targetBusinessTypeCode 
-      : businessType.sourceBusinessTypeCode
-    console.error(`加载业务类型 ${businessTypeCode} 的关联实体失败`, error)
+    console.error(`加载业务类型 ${businessType.businessTypeCode} 的关联实体失败`, error)
     businessType.entities = null
   } finally {
     businessType.loading = false
@@ -620,31 +589,52 @@ const loadRelatedEntities = async (entityId: number, businessTypeCode: string) =
   currentBusinessTypeCode.value = businessTypeCode
   
   try {
-    // 1. 获取当前业务类型关联的其他业务类型
-    // const relations = await BusinessTypeRelationApi.getRelationsBySourceCode(businessTypeCode)
-    // if (!relations || relations.length === 0) {
-    //   return
-    // }
-    const relations = await BusinessTypeRelationApi.getAllRelations()
-    if (!relations || relations.length === 0) {
+    // 优先使用实体详情数据中的 fields（如果存在），否则使用 modelFields
+    let fieldsToCheck: any[] = []
+    
+    // 检查实体详情数据中是否包含 fields 数组
+    if (entityData.value && entityData.value.fields && Array.isArray(entityData.value.fields)) {
+      // 使用实体详情数据中的 fields
+      fieldsToCheck = entityData.value.fields
+      console.log('使用实体详情数据中的 fields:', fieldsToCheck)
+    } else if (modelFields.value && modelFields.value.length > 0) {
+      // 使用 modelFields，需要转换为与实体详情数据中 fields 相同的格式
+      fieldsToCheck = modelFields.value.map((field: ModelField) => ({
+        ...field.field,
+        targetBusinessType: field.targetBusinessType || (field.field as any)?.targetBusinessType,
+        targetBusinessTypeName: (field.field as any)?.targetBusinessTypeName || ''
+      }))
+      console.log('使用 modelFields 转换后的字段:', fieldsToCheck)
+    }
+    
+    if (fieldsToCheck.length === 0) {
       return
     }
     
-    console.log('relations', relations)
-    // 2. 初始化业务类型列表，添加loading和entities属性
-    relatedBusinessTypes.value = relations.map((relation: any) => {
-      const isSource = relation.sourceBusinessTypeCode === businessTypeCode
+    // 筛选出 REF_Multi 类型的字段
+    const refMultiFields = fieldsToCheck.filter((field: any) => {
+      return field?.type === 'REF_Multi' && field?.targetBusinessType
+    })
+    
+    if (refMultiFields.length === 0) {
+      return
+    }
+    
+    console.log('找到的 REF_Multi 字段:', refMultiFields)
+    
+    // 根据 REF_Multi 字段构建关联业务类型列表
+    relatedBusinessTypes.value = refMultiFields.map((field: any) => {
       return {
-        ...relation,
+        refMultiField: field, // 保存字段信息，用于后续获取实体ID
+        targetBusinessType: field.targetBusinessType,
+        businessTypeCode: field.targetBusinessType,
+        businessTypeName: field.targetBusinessTypeName || field.targetBusinessType,
         loading: false,
-        entities: undefined, // undefined表示还未加载，null表示已加载但无数据
-        isSource: isSource,
-        businessTypeCode: isSource ? relation.targetBusinessTypeCode : relation.sourceBusinessTypeCode,
-        businessTypeName: isSource ? relation.targetBusinessTypeName : relation.sourceBusinessTypeName
+        entities: undefined // undefined表示还未加载，null表示已加载但无数据
       }
     })
     
-    // 3. 设置默认激活的tab
+    // 设置默认激活的tab
     if (relatedBusinessTypes.value.length > 0) {
       activeRelatedTab.value = relatedBusinessTypes.value[0].businessTypeName
       // 加载第一个tab的关联实体
