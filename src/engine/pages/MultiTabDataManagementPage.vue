@@ -22,6 +22,8 @@ import { useDataLoader } from '../hooks/useDataLoader'
 import { usePatternStrategy } from '@/hooks/web/usePatternStrategy'
 import { useCategoryTree } from '@/views/dynamicBusiness/business/hooks/useCategoryTree'
 import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityList'
+import { ModelCategoryRelationApi } from '@/api/system/modelCategoryRelation'
+import { EntityCategoryRelationApi } from '@/api/system/entityCategoryRelation'
 
 interface Props {
   config: ParsedPageConfig
@@ -282,11 +284,97 @@ const dragOverCategoryId = ref<number | string | null>(null)
  * @param draggedEntity 被拖拽的实体数据
  * @param targetData 放置目标的数据（分类或实体）
  */
-const handleEntityDrop = (draggedEntity: any, targetData: any) => {
+const handleEntityDrop = async (draggedEntity: any, targetData: any) => {
   console.log('========== 实体拖拽放置 ==========')
   console.log('拖动的实体数据:', draggedEntity)
   console.log('放置的目标数据:', targetData)
   console.log('==================================')
+
+  try {
+    // 检查必要的数据
+    if (!draggedEntity) {
+      ElMessage.warning('拖动的实体数据不存在')
+      return
+    }
+
+    if (!targetData || !targetData.id) {
+      ElMessage.warning('放置目标数据无效')
+      return
+    }
+
+    // 获取目标分类ID（如果targetData是分类，直接使用id；如果是实体，可能需要从其他字段获取）
+    const targetCategoryId = targetData.id
+
+    // 获取拖动的实体数据的businessTypeCode
+    const draggedEntityBusinessTypeCode = draggedEntity.businessTypeCode || currentBusinessType.value
+
+    // 获取目标数据的businessTypeCode
+    // 如果targetData是分类，尝试从targetData获取businessTypeCode
+    // 如果targetData没有businessTypeCode，使用当前业务类型
+    const targetBusinessTypeCode = targetData.businessTypeCode || currentBusinessType.value
+
+    console.log('业务类型比较:', {
+      draggedEntityBusinessTypeCode,
+      targetBusinessTypeCode,
+      isSame: draggedEntityBusinessTypeCode === targetBusinessTypeCode
+    })
+
+    // 判断businessTypeCode是否一致
+    if (draggedEntityBusinessTypeCode === targetBusinessTypeCode) {
+      // businessTypeCode一致：使用拖动的实体数据的模型id，与分类id建立关联关系写入system_model_category_relation表
+      const modelId = draggedEntity.modelId
+      
+      if (!modelId) {
+        ElMessage.warning('该实体没有关联模型，无法建立模型-分类关联')
+        return
+      }
+
+      try {
+        // 调用ModelCategoryRelation API建立关联
+        await ModelCategoryRelationApi.associate(modelId, targetCategoryId)
+        ElMessage.success(`已关联到分类`)
+        
+        // 刷新分类树和实体列表
+        if (showCategoryTree.value) {
+          await loadCategoryTree()
+        }
+        await loadEntityList()
+      } catch (error: any) {
+        console.error('建立模型-分类关联失败', error)
+        ElMessage.error('建立关联失败：' + (error?.message || '未知错误'))
+      }
+    } else {
+      // businessTypeCode不同：使用拖动的实体数据的id，与分类建立关联关系写入system_entity_category_relation表
+      const entityId = draggedEntity.id
+      
+      if (!entityId) {
+        ElMessage.warning('无法获取实体ID')
+        return
+      }
+
+      try {
+        // 调用EntityCategoryRelation API建立关联
+        await EntityCategoryRelationApi.batchAssociateEntityToCategories(
+          entityId,
+          [targetCategoryId],
+          draggedEntityBusinessTypeCode
+        )
+        ElMessage.success(`已关联到分类`)
+        
+        // 刷新分类树和实体列表
+        if (showCategoryTree.value) {
+          await loadCategoryTree()
+        }
+        await loadEntityList()
+      } catch (error: any) {
+        console.error('建立实体-分类关联失败', error)
+        ElMessage.error('建立关联失败：' + (error?.message || '未知错误'))
+      }
+    }
+  } catch (error: any) {
+    console.error('处理实体拖拽失败', error)
+    ElMessage.error('处理失败：' + (error?.message || '未知错误'))
+  }
 }
 
 /**

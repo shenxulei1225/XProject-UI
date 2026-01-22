@@ -3,7 +3,7 @@
     v-model="dialogVisible"
     title="模型管理"
     direction="rtl"
-    size="80%"
+    size="60%"
     class="model-manage-drawer"
     :close-on-click-modal="false"
     @close="closeDrawer"
@@ -47,7 +47,11 @@
                   <el-icon><Search /></el-icon>
                 </el-button>
               </div>
-              <el-button type="primary" size="small" @click="handleCreateModel">
+              <el-button 
+                type="primary" 
+                size="small" 
+                @click="handleCreateModel"
+              >
                 <el-icon><Plus /></el-icon>
                 新增模型
               </el-button>
@@ -123,7 +127,7 @@
         >
           <div class="preview-header">
             <div class="preview-title">
-              模型名-
+              模型预览-
               <span class="preview-name">{{ getPreviewModelName }}</span>
             </div>
           </div>
@@ -211,7 +215,7 @@
         <div class="form-container">
           <div class="template-model-content">
             <!-- 上：基础信息表单 -->
-            <div class="template-model-form">
+            <div class="template-model-form" v-if="!isPreviewMode">
               <div class="section-title">{{ formSectionTitle }}</div>
               <el-form
                 ref="formRef"
@@ -252,9 +256,12 @@
 
             <!-- 下：字段预览区域 -->
             <div class="field-preview-section">
-              <div class="section-title">字段预览
+              <div class="section-title">
+                <span v-if="isPreviewMode && selectedNode">模型预览 - {{ selectedNode.name }}</span>
+                <span v-else>字段预览</span>
                 <span style="font-size: 12px; color: #909399; margin-left: 10px;">展示字段绑定效果</span>
                 <el-button
+                  v-if="!isPreviewMode"
                   type="primary"
                   size="small"
                   style="float: right;margin-left: 30px;"
@@ -392,9 +399,22 @@
                           />
                           <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                         </div>
+                        <!-- REF_Multi -->
+                        <div v-else-if="getBoundFieldType(fieldItem) === 'REF_Multi'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                          <el-input
+                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                            placeholder="请输入"
+                            clearable
+                            style="flex: 1"
+                          >
+                            <template #suffix>
+                              <el-button type="primary" link @click="handleOpenRefMultiDialog(fieldItem)">选择</el-button>
+                            </template>
+                        </el-input>
+                        </div>
 
                         <!-- 默认输入框 -->
-                        <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                        <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">{{ getBoundFieldType(fieldItem) }}
                           <el-input
                             v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                             placeholder="请输入"
@@ -405,9 +425,9 @@
                         </div>
 
                         <!-- 字段描述 -->
-                        <div v-if="fieldItem?.description || fieldItem?.field?.description" class="field-description">
+                        <!-- <div v-if="fieldItem?.description || fieldItem?.field?.description" class="field-description">
                           {{ fieldItem?.description || fieldItem?.field?.description }}
-                        </div>
+                        </div> -->
                       </el-form-item>
                     </el-form>
                   </div>
@@ -421,384 +441,13 @@
         <div class="form-footer">
           <div class="form-actions">
             <el-button @click="closeDrawer">关 闭</el-button>
-            <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-            <el-button v-if="formType === 'update'" @click="handleRestoreForm">恢 复</el-button>
+            <el-button v-if="!isPreviewMode" :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
+            <!-- <el-button v-if="!isPreviewMode && formType === 'update'" @click="handleRestoreForm">恢 复</el-button> -->
           </div>
         </div>
       </div>
 
-        <!-- 右侧：字段池 -->
-        <div class="template-model-field-pool" v-if="false">
-          <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
-            <template #header>
-              <div class="card-header">
-                <div class="card-title">字段池</div>
-                <div class="card-actions">
-                  <el-button type="primary" size="small" @click="handleCreateField">
-                    创建字段
-                  </el-button>
-                  <div
-                    class="model-search-wrapper"
-                    :class="{ 'is-expanded': fieldSearchExpanded }"
-                  >
-                    <el-input
-                      v-model="fieldSearchKeyword"
-                      placeholder="搜索字段"
-                      clearable
-                      size="small"
-                      class="model-search-input"
-                      @input="handleFieldSearch"
-                      @keyup.enter="handleFieldSearch"
-                      @blur="handleFieldSearchBlur"
-                      style="max-width: 150px"
-                    >
-                      <template #prefix>
-                        <el-icon><Search /></el-icon>
-                      </template>
-                    </el-input>
-                    <el-button
-                      class="model-search-toggle"
-                      circle
-                      size="small"
-                      @click="toggleFieldSearch"
-                    >
-                      <el-icon><Search /></el-icon>
-                    </el-button>
-                  </div>
-                </div>
-              </div>
-            </template>
-
-            <div
-              class="field-pool-container"
-              @dragover="handleFieldPoolDragOver"
-            >
-              <!-- 分组列表 -->
-              <div
-                v-for="group in fieldGroupList"
-                :key="group.id"
-                class="field-item group-item"
-                :class="{ 'is-drag-over': draggedOverGroupId === group.id }"
-                @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                @dragleave="handleGroupDragLeave(group.id, $event)"
-                @drop="handleGroupDrop(group.id, $event)"
-              >
-                <div
-                  class="field-info"
-                  @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                  @dragleave="handleGroupDragLeave(group.id, $event)"
-                  @drop="handleGroupDrop(group.id, $event)"
-                >
-                  <div class="field-header">
-                    <!-- <el-icon class="folder-icon"><Folder /></el-icon> -->
-                    📁
-                    <div class="field-name">{{ group.name }}</div>
-                    <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
-                      ({{ fieldGroupFieldsMap[group.id].length }})
-                    </span>
-                  </div>
-                </div>
-              <!-- 分组下的字段列表 -->
-              <div
-                v-if="fieldGroupFieldsMap[group.id]?.length"
-                class="group-fields"
-                @dragover.prevent="handleGroupDragOver(group.id, $event)"
-                @dragleave="handleGroupDragLeave(group.id, $event)"
-                @drop="handleGroupDrop(group.id, $event)"
-              >
-                <div
-                  v-for="field in fieldGroupFieldsMap[group.id]"
-                  :key="field.id"
-                  class="field-item group-field-item"
-                  :draggable="true"
-                  @dragstart.stop="handleFieldDragStart(field, $event)"
-                  @dragend="handleFieldDragEnd"
-                  @click="handleEditFieldFromPool(field)"
-                  @dragover="handleGroupFieldDragOver(group.id, $event)"
-                  @drop="handleGroupFieldDrop(group.id, $event)"
-                >
-                  <el-button
-                    type="danger"
-                    link
-                    size="small"
-                    :icon="Delete"
-                    class="field-delete-btn"
-                    title="从分组中移除"
-                    @click.stop="handleRemoveFieldFromGroup(field.id, group.id)"
-                  >
-                    移除
-                  </el-button>
-                  <div class="field-info">
-                    <div class="field-header">
-                      <div class="field-name">
-                        {{ field.name || field.fieldName }}
-                      </div>
-                      <div class="field-preview">
-                        <!-- 字符串类型 -->
-                        <el-input
-                          v-if="field.type === 'STRING'"
-                          v-model="field.previewValue"
-                          placeholder="请输入"
-                          size="small"
-                          @click.stop
-                        />
-                        <!-- 整数类型 -->
-                        <el-input-number
-                          v-else-if="field.type === 'INTEGER'"
-                          v-model="field.previewValue"
-                          :min="0"
-                          placeholder="请输入"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        />
-                        <!-- 浮点数类型 -->
-                        <el-input-number
-                          v-else-if="field.type === 'FLOAT'"
-                          v-model="field.previewValue"
-                          :precision="2"
-                          :min="0"
-                          placeholder="请输入"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        />
-                        <!-- 布尔值类型 -->
-                        <el-switch
-                          v-else-if="field.type === 'BOOLEAN'"
-                          v-model="field.previewValue"
-                          @click.stop
-                        />
-                        <!-- 日期类型 -->
-                        <el-date-picker
-                          v-else-if="field.type === 'DATE'"
-                          v-model="field.previewValue"
-                          type="date"
-                          placeholder="选择日期"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        />
-                        <!-- 日期时间类型 -->
-                        <el-date-picker
-                          v-else-if="field.type === 'DATETIME'"
-                          v-model="field.previewValue"
-                          type="datetime"
-                          placeholder="选择日期时间"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        />
-                        <!-- 文本类型 -->
-                        <el-input
-                          v-else-if="field.type === 'TEXT'"
-                          v-model="field.previewValue"
-                          type="textarea"
-                          :rows="2"
-                          placeholder="请输入"
-                          size="small"
-                          @click.stop
-                        />
-                        <!-- 枚举类型 -->
-                        <el-select
-                          v-else-if="field.type === 'ENUM'"
-                          v-model="field.previewValue"
-                          placeholder="请选择"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        >
-                          <el-option
-                            v-for="option in getEnumOptions(field)"
-                            :key="option.value"
-                            :label="option.label"
-                            :value="option.value"
-                          />
-                        </el-select>
-                        <!-- 数字类型 -->
-                        <el-input-number
-                          v-else-if="field.type === 'NUMBER'"
-                          v-model="field.previewValue"
-                          :min="0"
-                          placeholder="请输入"
-                          size="small"
-                          style="width: 100%"
-                          @click.stop
-                        />
-                        <!-- 默认输入框 -->
-                        <el-input
-                          v-else
-                          v-model="field.previewValue"
-                          placeholder="请输入"
-                          size="small"
-                          @click.stop
-                        />
-                      </div>
-                      {{ field.unit || '' }}
-                    </div>
-                    <div class="field-desc" v-if="field.description">
-                      {{ field.description }}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 添加分组块 -->
-            <div class="field-item add-group-item" @click="handleAddFieldGroup">
-              <div class="field-info">
-                <div class="field-header">
-                  <el-icon class="folder-icon"><Plus /></el-icon>
-                  <div class="field-name">添加分组
-                    <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段进行分组</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 分割线 -->
-            <el-divider >未分组
-
-            </el-divider>
-
-            <div
-              v-for="field in filteredFields"
-              :key="field.id"
-              class="field-item"
-              :draggable="true"
-              @dragstart="handleFieldDragStart(field, $event)"
-              @dragend="handleFieldDragEnd"
-              @click="handleEditFieldFromPool(field)"
-              @dragover="handleFieldPoolDragOver"
-            >
-              <el-button
-                type="danger"
-                link
-                size="small"
-                :icon="Delete"
-                class="field-delete-btn"
-                title="删除字段"
-                @click.stop="handleDeleteFieldFromPool(field)"
-              >
-                删除
-              </el-button>
-              <div class="field-info">
-                <div class="field-header">
-                  <div class="field-name">
-                    {{ field.name || field.fieldName }}
-                  </div>
-                  <div class="field-preview">
-                    <!-- 字符串类型 -->
-                    <el-input
-                      v-if="field.type === 'STRING'"
-                      v-model="field.previewValue"
-                      placeholder="请输入"
-                      size="small"
-                      @click.stop
-                    />
-                    <!-- 整数类型 -->
-                    <el-input-number
-                      v-else-if="field.type === 'INTEGER'"
-                      v-model="field.previewValue"
-                      :min="0"
-                      placeholder="请输入"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    />
-                    <!-- 浮点数类型 -->
-                    <el-input-number
-                      v-else-if="field.type === 'FLOAT'"
-                      v-model="field.previewValue"
-                      :precision="2"
-                      :min="0"
-                      placeholder="请输入"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    />
-                    <!-- 布尔值类型 -->
-                    <el-switch
-                      v-else-if="field.type === 'BOOLEAN'"
-                      v-model="field.previewValue"
-                      @click.stop
-                    />
-                    <!-- 日期类型 -->
-                    <el-date-picker
-                      v-else-if="field.type === 'DATE'"
-                      v-model="field.previewValue"
-                      type="date"
-                      placeholder="选择日期"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    />
-                    <!-- 日期时间类型 -->
-                    <el-date-picker
-                      v-else-if="field.type === 'DATETIME'"
-                      v-model="field.previewValue"
-                      type="datetime"
-                      placeholder="选择日期时间"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    />
-                    <!-- 文本类型 -->
-                    <el-input
-                      v-else-if="field.type === 'TEXT'"
-                      v-model="field.previewValue"
-                      type="textarea"
-                      :rows="2"
-                      placeholder="请输入"
-                      size="small"
-                      @click.stop
-                    />
-                    <!-- 枚举类型 -->
-                    <el-select
-                      v-else-if="field.type === 'ENUM'"
-                      v-model="field.previewValue"
-                      placeholder="请选择"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    >
-                      <el-option
-                        v-for="option in getEnumOptions(field)"
-                        :key="option.value"
-                        :label="option.label"
-                        :value="option.value"
-                      />
-                    </el-select>
-                    <!-- 数字类型 -->
-                    <el-input-number
-                      v-else-if="field.type === 'NUMBER'"
-                      v-model="field.previewValue"
-                      :min="0"
-                      placeholder="请输入"
-                      size="small"
-                      style="width: 100%"
-                      @click.stop
-                    />
-                    <!-- 默认输入框 -->
-                    <el-input
-                      v-else
-                      v-model="field.previewValue"
-                      placeholder="请输入"
-                      size="small"
-                      @click.stop
-                    />
-                  </div>
-                  {{ field.unit || '' }}
-                </div>
-                <div class="field-desc" v-if="field.description">
-                  {{ field.description }}
-                </div>
-              </div>
-            </div>
-            <el-empty v-if="filteredFields.length === 0" description="暂无字段数据" />
-          </div>
-        </el-card>
-      </div>
+   
     </div>
 
     <!-- 字段创建/编辑对话框 -->
@@ -823,16 +472,24 @@
               @dragleave="handleBindingDragLeave"
               @drop="handleBindingDrop"
             >
+              <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px;border-bottom: 1px solid #e4e7ed;margin-bottom: 15px;">
+                <h4 class="section-subtitle" style="margin: 9px;">
+                  已绑定字段
+                  <span v-if="boundFields.length > 0" style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动调整字段顺序</span>
+                </h4>
+                <el-radio-group v-model="boundFieldsViewMode" size="small">
+                  <el-radio-button label="preview">预览模式</el-radio-button>
+                  <el-radio-button label="edit">编辑模式</el-radio-button>
+                </el-radio-group>
+              </div>
+              
               <div v-if="boundFields.length === 0" class="field-binding-empty">
                 <el-empty description="将右侧字段拖拽到此处进行绑定"  />
               </div>
               <div v-else class="bound-fields-form">
-                <h4 class="section-subtitle">已绑定字段
-                  <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动调整字段顺序</span>
-                </h4>
                 <el-form
                   :model="boundFieldsFormData"
-                  label-width="180px"
+                  label-width="auto"
                   class="bound-fields-form-content"
                 >
                   <draggable
@@ -852,247 +509,500 @@
 
                       >
                         <template #label>
-                          <el-checkbox
-                            v-model="fieldItem.required"
-
-                            class="required-checkbox">
-                            是否必填
-                          </el-checkbox>
-                          <span v-if="fieldItem.required" class="required-mark">*</span>
                           <span class="field-name">{{ fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段' }}</span>
                         </template>
 
                         <!-- 字符串类型 -->
                         <div v-if="getBoundFieldType(fieldItem) === 'STRING'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-input
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-
-                            clearable
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                clearable
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                clearable
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 整数类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'INTEGER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-input-number
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            :min="0"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input-number
+                                :min="0"
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input-number
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :min="0"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 浮点数类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'FLOAT'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-input-number
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            :precision="2"
-                            :min="0"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input-number
+                                :precision="2"
+                                :min="0"
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input-number
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :precision="2"
+                                :min="0"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 布尔值类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'BOOLEAN'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-switch
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-switch
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-switch
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 日期类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'DATE'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-date-picker
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            type="date"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
-                            value-format="YYYY-MM-DD"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-date-picker
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="date"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                value-format="YYYY-MM-DD"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-date-picker
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="date"
+                                :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                                value-format="YYYY-MM-DD"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 日期时间类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'DATETIME'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-date-picker
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            type="datetime"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
-                            value-format="YYYY-MM-DD HH:mm:ss"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-date-picker
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="datetime"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                value-format="YYYY-MM-DD HH:mm:ss"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-date-picker
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="datetime"
+                                :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                                value-format="YYYY-MM-DD HH:mm:ss"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 文本类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'TEXT'" style="display: flex; align-items: flex-start; width: 100%; gap: 8px;">
-                          <el-input
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            type="textarea"
-                            :rows="3"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
-                          <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag" style="margin-top: 8px;">继承字段</el-tag>
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            style="margin-top: 8px;"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: flex-start; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="textarea"
+                                :rows="3"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                type="textarea"
+                                :rows="3"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
+                              <el-tag v-if="fieldItem.isInherited" type="info" size="small" class="inherited-tag" style="margin-top: 8px;">继承字段</el-tag>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: flex-start; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                              style="margin-top: 8px;"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              style="margin-top: 8px;"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 枚举类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'ENUM'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-select
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
-                            style="flex: 1"
-                            clearable
-                          >
-                            <el-option
-                              v-for="option in getBoundEnumOptions(fieldItem)"
-                              :key="option.value"
-                              :label="option.label"
-                              :value="option.value"
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-select
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                clearable
+                                style="flex: 1"
+                              >
+                                <el-option
+                                  v-for="option in getBoundEnumOptions(fieldItem)"
+                                  :key="option.value"
+                                  :label="option.label"
+                                  :value="option.value"
+                                />
+                              </el-select>
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-select
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : '点击选择默认值'"
+                                style="flex: 1"
+                                clearable
+                              >
+                                <el-option
+                                  v-for="option in getBoundEnumOptions(fieldItem)"
+                                  :key="option.value"
+                                  :label="option.label"
+                                  :value="option.value"
+                                />
+                              </el-select>
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
                             />
-                          </el-select>
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          </div>
                         </div>
 
                         <!-- 数字类型 -->
                         <div v-else-if="getBoundFieldType(fieldItem) === 'NUMBER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-input-number
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                            :min="0"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input-number
+                                :min="0"
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input-number
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :min="0"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
                         <!-- 默认输入框 -->
                         <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">
-                          <el-input
-                            v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-
-                            :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
-                            clearable
-                            style="flex: 1"
-                          />
-                          <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
-
-                          <el-button
-
-                            circle
-                            size="small"
-                            :icon="Close"
-                            class="field-unbind-btn-circle"
-                            @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
-                            title="解除绑定"
-                          />
+                          <!-- 输入框部分，占据剩余空间 -->
+                          <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                            <!-- 预览模式 -->
+                            <template v-if="boundFieldsViewMode === 'preview'">
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : getPreviewPlaceholder(fieldItem)"
+                                clearable
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                            <!-- 编辑模式 -->
+                            <template v-else>
+                              <el-input
+                                v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :placeholder="fieldItem.isInherited ? '' : '点击输入默认值'"
+                                clearable
+                                style="flex: 1"
+                              />
+                              <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                            </template>
+                          </div>
+                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <!-- 是否必填复选框（仅在编辑模式下显示） -->
+                            <el-checkbox
+                              v-if="boundFieldsViewMode === 'edit'"
+                              v-model="fieldItem.required"
+                              class="required-checkbox"
+                            >
+                              是否必填
+                            </el-checkbox>
+                            <!-- 关闭按钮，始终显示 -->
+                            <el-button
+                              circle
+                              size="small"
+                              :icon="Close"
+                              class="field-unbind-btn-circle"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
                         </div>
 
-                        <!-- 字段描述 -->
-                        <div v-if="fieldItem.description || fieldItem.field?.description" class="field-description">
+                        <!-- 字段描述（仅在编辑模式下显示） -->
+                        <div v-if="boundFieldsViewMode === 'edit' && (fieldItem.description || fieldItem.field?.description)" class="field-description">
                           {{ fieldItem.description || fieldItem.field?.description }}
                         </div>
                       </el-form-item>
@@ -1109,7 +1019,10 @@
           <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
             <template #header>
               <div class="card-header">
-                <div class="card-title">字段池</div>
+                <div class="card-title">字段池
+                  
+                  <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段至左侧进行绑定</span>
+                </div>
                 <div class="card-actions">
                   <el-button type="primary" size="small" @click="handleCreateField">
                     创建字段
@@ -1518,7 +1431,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, reactive, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Search, Close, Folder } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
@@ -1546,6 +1459,7 @@ const modelTree = ref<any[]>([])
 const selectedNode = ref<any>(null)
 const selectedTemplate = ref<any>(null)
 const isTemplateMode = ref(false) // 当前是否为模板模式
+const isPreviewMode = ref(true) // 预览模式：true为预览模式，false为编辑模式
 const formType = ref<'create' | 'update' | 'createTemplate' | 'updateTemplate' | 'createChild'>('create')
 const formLoading = ref(false)
 const parentTemplateName = ref('')
@@ -1613,6 +1527,7 @@ const isDraggingModel = ref(false)
 const boundFields = ref<any[]>([])
 const isBindingDragOver = ref(false)
 const boundFieldsFormData = ref<Record<string, any>>({})
+const boundFieldsViewMode = ref<'edit' | 'preview'>('edit') // 已绑定字段的查看模式：编辑模式或预览模式
 
 // 编辑前的原始数据（用于恢复功能）
 const originalFormData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO | null>(null)
@@ -1648,6 +1563,8 @@ const formSectionTitle = computed(() => {
 })
 const closeDrawer = () => {
   dialogVisible.value = false
+  // 重置为预览模式
+  isPreviewMode.value = true
   emit('close')
 }
 
@@ -1780,29 +1697,42 @@ const getBoundFieldUnit = (fieldItem: any) => {
 
 // 预览时的默认值
 const getPreviewFieldValue = (fieldItem: any) => {
+  const prop = getBoundFieldProp(fieldItem)
+  const currentValue = boundFieldsFormData.value[prop]
   const fieldType = getBoundFieldType(fieldItem)
 
+  // 对于布尔类型，需要特殊处理 false 值
+  if (fieldType === 'BOOLEAN') {
+    if (currentValue !== undefined && currentValue !== null) {
+      return currentValue
+    }
+    if (fieldItem.defaultValue !== undefined && fieldItem.defaultValue !== null) {
+      return fieldItem.defaultValue
+    }
+    return null
+  }
+
+  // 如果有当前值，返回当前值
+  if (currentValue !== undefined && currentValue !== null && currentValue !== '') {
+    return currentValue
+  }
+
+  // 如果有默认值，返回默认值
   if (fieldItem.defaultValue !== undefined && fieldItem.defaultValue !== null) {
     return fieldItem.defaultValue
   }
 
-  switch (fieldType) {
-    case 'BOOLEAN':
-      return false
-    case 'INTEGER':
-    case 'FLOAT':
-    case 'NUMBER':
-      return null
-    case 'DATE':
-    case 'DATETIME':
-      return null
-    case 'ENUM': {
-      const enumOptions = getBoundEnumOptions(fieldItem)
-      return enumOptions.length > 0 ? enumOptions[0].value : ''
-    }
-    default:
-      return ''
+  // 否则返回空
+  return null
+}
+
+// 获取预览模式的占位符文本
+const getPreviewPlaceholder = (fieldItem: any) => {
+  const fieldType = getBoundFieldType(fieldItem)
+  if (['ENUM', 'DATE', 'DATETIME'].includes(fieldType)) {
+    return '请选择'
   }
+  return '请输入'
 }
 
 // 构建悬浮预览字段
@@ -2801,6 +2731,8 @@ const handleCreateTemplate = () => {
 
 // 新增模型
 const handleCreateModel = () => {
+  // 切换到编辑模式
+  isPreviewMode.value = false
   formLoading.value = true
   handleResetForm()
   isTemplateMode.value = false
@@ -2834,6 +2766,76 @@ const handleTemplateNodeClick = async (data: any) => {
   await new Promise(resolve => setTimeout(resolve, 700))
   await loadTemplateForEdit(data.id)
 }
+const handleOpenRefMultiDialog = (fieldItem: any) => {
+  console.log(fieldItem)
+  // 用element-plus的message.warning报警告
+  message.warning('请添加实体时再点击')
+  
+} 
+
+// 加载模型字段预览（预览模式）
+const loadModelPreview = async (id: number) => {
+  formLoading.value = true
+  try {
+    const fieldsRes = await getModelFields(id)
+    const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+    
+    if (fieldsList && fieldsList.length > 0) {
+      boundFields.value = fieldsList.map((item: any, index: number) => {
+        const field = item.field || item
+        const fieldConfig = {
+          ...field,
+          id: field.id,
+          required: item.required || false,
+          defaultValue: item.defaultValue || null,
+          sort: index + 1,
+          isInherited: item.isInherited || false
+        }
+        
+        const prop = getBoundFieldProp(fieldConfig)
+        const fieldType = getBoundFieldType(fieldConfig)
+        
+        if (item.defaultValue !== undefined && item.defaultValue !== null) {
+          boundFieldsFormData.value[prop] = item.defaultValue
+        } else {
+          switch (fieldType) {
+            case 'BOOLEAN':
+              boundFieldsFormData.value[prop] = false
+              break
+            case 'INTEGER':
+            case 'FLOAT':
+            case 'NUMBER':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'STRING':
+            case 'TEXT':
+              boundFieldsFormData.value[prop] = ''
+              break
+            case 'DATE':
+            case 'DATETIME':
+              boundFieldsFormData.value[prop] = null
+              break
+            case 'ENUM':
+              const enumOptions = getBoundEnumOptions(fieldConfig)
+              boundFieldsFormData.value[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+              break
+            default:
+              boundFieldsFormData.value[prop] = ''
+          }
+        }
+        
+        return fieldConfig
+      })
+    } else {
+      boundFields.value = []
+    }
+  } catch (fieldError) {
+    console.error('获取模型字段预览失败:', fieldError)
+    boundFields.value = []
+  } finally {
+    formLoading.value = false
+  }
+}
 
 // 模型节点点击
 const handleModelNodeClick = async (data: any) => {
@@ -2842,12 +2844,14 @@ const handleModelNodeClick = async (data: any) => {
     return
   }
   
+  // 点击模型节点时切换到预览模式
+  isPreviewMode.value = true
   selectedNode.value = data
   selectedTemplate.value = null
   isTemplateMode.value = false
-  formLoading.value = true
-  await new Promise(resolve => setTimeout(resolve, 500))
-  await loadModelForEdit(data.id)
+  
+  // 加载字段预览
+  await loadModelPreview(data.id)
 }
 
 // 模型节点悬浮预览
@@ -2929,13 +2933,14 @@ const getFixedPreviewStyle = computed(() => {
   const formRect = modelFormSectionRef.value.getBoundingClientRect()
   const previewWidth = 420 // 悬浮框宽度
   
-  // right = model-form-section的宽度 - 悬浮框的宽度
-  const right = formRect.width - previewWidth
+  // 计算悬浮框右边贴着 model-tree-section-bottom 左边的位置
+  // right = 窗口宽度 - model-tree-section-bottom 的左边位置
+  const right = window.innerWidth - treeRect.left
   
   return {
     position: 'fixed' as const,
     top: `${treeRect.top + 8}px`,
-    left: `${treeRect.right}px`, // 贴着 model-tree-section-bottom 的右侧
+    right: `${right}px`, // 悬浮框的右边贴着 model-tree-section-bottom 的左侧
     width: `${previewWidth}px`,
     maxHeight: `${treeRect.height - 16}px`,
     zIndex: 2000
@@ -3203,6 +3208,11 @@ const handleEditTemplate = async (data: any) => {
 
 // 编辑模型
 const handleEditModel = async (data: any) => {
+  // 切换到编辑模式
+  isPreviewMode.value = false
+  selectedNode.value = data
+  selectedTemplate.value = null
+  isTemplateMode.value = false
   formLoading.value = true
   await loadModelForEdit(data.id)
 }
@@ -3499,11 +3509,28 @@ const submitForm = async () => {
 // 打开抽屉
 const open = async (_businessType?: string | number) => {
   dialogVisible.value = true
+  // 重置为预览模式
+  isPreviewMode.value = true
   handleResetForm()
   await loadTemplateTree()
   await loadModelTree()
   await loadFieldList()
   await loadFieldGroupList()
+  
+  // 默认加载第一个模型的预览
+  if (modelTree.value && modelTree.value.length > 0) {
+    const firstModel = modelTree.value[0]
+    selectedNode.value = firstModel
+    selectedTemplate.value = null
+    isTemplateMode.value = false
+    await loadModelPreview(firstModel.id)
+    
+    // 选中第一个模型节点
+    await nextTick()
+    if (modelTreeRef.value) {
+      modelTreeRef.value.setCurrentKey(firstModel.id)
+    }
+  }
 }
 
 // 打开字段绑定弹窗
@@ -3558,8 +3585,9 @@ const hasFieldBindingChanges = () => {
 const handleFieldBindingConfirm = async () => {
   try {
     // 调用模型绑定接口，更新绑定的字段信息
-    if (formData.value.id) {
-      await bindFieldsToModel(formData.value.id)
+    const formDataValue = formData.value as any
+    if (formDataValue.id) {
+      await bindFieldsToModel(formDataValue.id)
     }
 
     // 更新原始状态，表示改动已被保存
@@ -3583,7 +3611,7 @@ const handleFieldBindingDialogClose = async () => {
   if (hasFieldBindingChanges()) {
     try {
       await ElMessageBox.confirm(
-        '您有未保存的字段绑定修改，确定要关闭吗？',
+        '字段绑定的修改还未保存，确定要关闭吗？',
         '提示',
         {
           confirmButtonText: '确定',
@@ -3930,7 +3958,7 @@ defineExpose({ open })
       display: flex;
       align-items: center;
       gap: 8px;
-      min-width: 185px !important;
+      // min-width: 185px !important;
       flex-wrap: nowrap;
       overflow: hidden;
       
@@ -4133,7 +4161,7 @@ defineExpose({ open })
 .field-pool-container {
   flex: 1;
   overflow: visible;
-  padding: 4px;
+  // padding: 4px;
   min-height: 0;
 
   .field-item {

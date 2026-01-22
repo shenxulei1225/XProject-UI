@@ -6,7 +6,7 @@
  * @see XProject/.kiro/specs/architecture-pattern-alignment/design.md
  */
 
-import { ref, computed, reactive, watch } from 'vue'
+import { ref, computed, reactive, watch, nextTick } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as BusinessEntityApi from '@/api/businessEntities'
@@ -181,12 +181,12 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     //   minWidth: 150,
     //   showOverflowTooltip: true
     // },
-    {
-      prop: 'customFields',
-      label: '自定义字段',
-      minWidth: 300,
-      showOverflowTooltip: false
-    },
+    // {
+    //   prop: 'customFields',
+    //   label: '自定义字段',
+    //   minWidth: 300,
+    //   showOverflowTooltip: false
+    // },
     {
       prop: 'action',
       label: '操作',
@@ -843,7 +843,10 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     // 创建加载 Promise（先设置锁，再执行，避免并发问题）
     // console.log('[loadEntityList] 🔒 设置锁并开始加载:', lockKey)
     const loadPromise = (async () => {
-      entityLoading.value = true
+      // 只在这是当前最新请求时设置 loading 状态
+      if (currentSequence === loadSequence) {
+        entityLoading.value = true
+      }
       try {
         // console.log('[loadEntityList] 📡 发起 API 请求:', {
         //   lockKey,
@@ -937,15 +940,43 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           sample: Array.isArray(list) ? list.slice(0, 10) : list
         })
         
+        // 在 enrichEntityTree 之前检查序号，如果已经过期就不需要继续处理
+        if (currentSequence !== loadSequence) {
+          console.warn('[loadEntityList] 请求已过期，跳过数据处理:', {
+            currentSequence,
+            latestSequence: loadSequence,
+            businessType: rightListBusinessType
+          })
+          return
+        }
+        
         const enrichedTree = await enrichEntityTree(list)
 
-        // 只在这是当前最新的一次请求时才更新列表，避免旧请求覆盖新数据
-        if (currentSequence === loadSequence) {
+        // 检查这是否是当前锁对应的请求
+        const isCurrentLockRequest = loadingPromises.get(lockKey) === loadPromise
+        
+        // 再次检查序号，确保在 enrichEntityTree 执行期间没有新的请求
+        // 如果序号匹配，或者是当前锁对应的请求，都应该更新数据
+        // 这样可以避免因为序号检查失败导致数据不显示的问题
+        if (currentSequence === loadSequence || isCurrentLockRequest) {
+          // 使用 nextTick 确保响应式更新，并等待 DOM 更新完成
+          await nextTick()
           entityList.value = enrichedTree
+          // 再次等待一个 tick，确保 computed 属性更新
+          await nextTick()
+          console.log('[loadEntityList] ✅ 数据更新成功:', {
+            currentSequence,
+            latestSequence: loadSequence,
+            isCurrentLockRequest,
+            entityCount: enrichedTree.length,
+            filteredCount: filteredEntities.value.length,
+            businessType: rightListBusinessType
+          })
         } else {
           console.warn('[loadEntityList] 忽略过期结果：有更新的请求已完成', {
             currentSequence,
             latestSequence: loadSequence,
+            isCurrentLockRequest,
             businessType: rightListBusinessType
           })
         }
@@ -954,11 +985,26 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         //   entityCount: enrichedTree.length
         // })
       } catch (error) {
-        // console.error('[loadEntityList] ❌ 获取实体列表失败', error)
-        entityList.value = []
+        console.error('[loadEntityList] ❌ 获取实体列表失败', error)
+        // 只在这是当前最新的一次请求时才更新列表，避免旧请求覆盖新数据
+        if (currentSequence === loadSequence) {
+          await nextTick()
+          entityList.value = []
+          // 再次等待一个 tick，确保 computed 属性更新
+          await nextTick()
+        }
       } finally {
-        entityLoading.value = false
-        loadingPromises.delete(lockKey)
+        // 确保 loading 状态正确更新
+        // 注意：即使序号不匹配，如果这是当前锁对应的请求，也应该更新 loading 状态
+        // 因为可能有其他请求正在等待这个锁
+        const isCurrentLockRequest = loadingPromises.get(lockKey) === loadPromise
+        if (isCurrentLockRequest || currentSequence === loadSequence) {
+          entityLoading.value = false
+        }
+        // 只在这是当前锁对应的请求时才删除锁
+        if (isCurrentLockRequest) {
+          loadingPromises.delete(lockKey)
+        }
         // console.log('[loadEntityList] 🔓 释放锁:', lockKey)
       }
     })()
