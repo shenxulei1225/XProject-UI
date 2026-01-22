@@ -207,8 +207,8 @@
         </div>
         <!-- 枚举类型 -->
         <div v-else-if="field.field.type === 'ENUM'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-        <el-select
-          v-model="formData.customFields[field.field.id]"
+          <el-select
+            v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
           >
@@ -329,11 +329,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed, nextTick, defineEmits } from 'vue'
+import { ref, reactive, computed, nextTick,  } from 'vue'
 import type { FormRules } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
-import { useI18n } from '@/hooks/web/useI18n'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
@@ -399,7 +398,6 @@ const props = withDefaults(
 )
 
 const message = useMessage()
-const { t } = useI18n()
 
 interface BusinessEntityFormModel {
   id?: number
@@ -1278,10 +1276,17 @@ const openForEdit = async (entity: any) => {
         formData.value.customFields = restoredCustomFields
 
         // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签，key为fieldId）
-        const entityRefFields = modelFields.value.filter(f => isEntityRef(f.field.type))
+        const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF' || f.field.type === 'ENTITY_REF_MULTI')
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
+      }
+    }
+  } catch (error) {
+    console.error('加载实体详情失败', error)
+    message.error('加载实体详情失败')
+  }
+}
 // 提交表单
 const submitForm = async () => {
   try {
@@ -1325,3 +1330,4 @@ const submitForm = async () => {
     formLoading.value = false
   }
 }
+</script>
