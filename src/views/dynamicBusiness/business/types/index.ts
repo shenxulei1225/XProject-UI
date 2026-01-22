@@ -59,6 +59,8 @@ export interface EntityData {
   customFields?: string | Record<string, any>
   /** 字段映射 */
   fieldMap?: Record<string, FieldInfo | string>
+  /** 字段定义列表（后端API响应中包含） */
+  fields?: FieldData[]
   /** 子实体 */
   children?: EntityData[]
   /** 父实体ID */
@@ -66,7 +68,7 @@ export interface EntityData {
 }
 
 /**
- * 字段信息
+ * 字段信息（简化版）
  */
 export interface FieldInfo {
   /** 字段名称 */
@@ -79,6 +81,40 @@ export interface FieldInfo {
   required?: boolean
   /** 默认值 */
   defaultValue?: any
+}
+
+/**
+ * 字段数据（后端API响应格式，对应FieldRespVO）
+ */
+export interface FieldData {
+  /** 字段ID */
+  id: number
+  /** 字段编码 */
+  code: string
+  /** 字段名称 */
+  name: string
+  /** 字段类型 */
+  type: string
+  /** 字段单位 */
+  unit?: string
+  /** 描述 */
+  description?: string
+  /** 来源 */
+  source: string
+  /** 状态 */
+  status: number
+  /** 是否可查询 */
+  isSearchable?: boolean
+  /** 是否可排序 */
+  isSortable?: boolean
+  /** 索引策略 */
+  indexStrategy?: string
+  /** 引用模型编码列表 */
+  refModelCodes?: string
+  /** 最大关联数量 */
+  maxRelations?: number
+  /** 选项列表 */
+  options?: string
 }
 
 /**
