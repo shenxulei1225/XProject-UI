@@ -5,7 +5,7 @@
  * 
  */
 
-import { ref, computed, reactive, watch } from 'vue'
+import { ref, computed, reactive, watch, nextTick } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as BusinessEntityApi from '@/api/businessEntities'
@@ -220,12 +220,12 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     //   minWidth: 150,
     //   showOverflowTooltip: true
     // },
-    {
-      prop: 'customFields',
-      label: '自定义字段',
-      minWidth: 300,
-      showOverflowTooltip: false
-    },
+    // {
+    //   prop: 'customFields',
+    //   label: '自定义字段',
+    //   minWidth: 300,
+    //   showOverflowTooltip: false
+    // },
     {
       prop: 'action',
       label: '操作',

@@ -115,6 +115,15 @@ export const BusinessTypeApi = {
  */
 export const BusinessTypeRelationApi = {
   /**
+   * 获取所有业务类型关系列表
+   */
+  getAllRelations: async (): Promise<BusinessTypeRelationRespVO[]> => {
+    return await request.get({
+      url: '/system/business-type-relation/list'
+    })
+  },
+
+  /**
    * 根据源业务类型代码获取关系列表
    * @param sourceCode 源业务类型代码
    */
@@ -122,6 +131,17 @@ export const BusinessTypeRelationApi = {
     return await request.get({
       url: '/system/business-type-relation/list-by-source',
       params: { sourceBusinessTypeCode: sourceCode }
+    })
+  },
+
+  /**
+   * 根据目标业务类型代码获取关系列表
+   * @param targetCode 目标业务类型代码
+   */
+  getRelationsByTargetCode: async (targetCode: string): Promise<BusinessTypeRelationRespVO[]> => {
+    return await request.get({
+      url: '/system/business-type-relation/list-by-target',
+      params: { targetBusinessTypeCode: targetCode }
     })
   },
 

@@ -207,8 +207,8 @@
         </div>
         <!-- 枚举类型 -->
         <div v-else-if="field.field.type === 'ENUM'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-        <el-select
-          v-model="formData.customFields[field.field.id]"
+          <el-select
+            v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
           >
@@ -286,6 +286,27 @@
             </template>
           </el-alert>
         </div>
+        <div v-else-if="field.field.type === 'REF_Multi'" class="field-input-wrapper">
+          <el-input
+            :model-value="getRefMultiDisplayText(field.field.id)"
+            placeholder="请选择实体"
+            readonly
+            clearable
+            style="width: 100%"
+            @clear="handleClearRefMulti(field.field.id)"
+          >
+            <template #suffix>
+              <el-button
+                type="primary"
+                link
+                size="small"
+                @click="handleOpenRefMultiDialog(field)"
+              >
+                选择
+              </el-button>
+            </template>
+          </el-input>
+        </div>
         <!-- 其他类型 -->
         <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
           <el-input
@@ -305,7 +326,7 @@
       </el-form-item>
 
       <!-- 关联业务按钮 -->
-      <el-form-item 
+      <!-- <el-form-item 
         v-for="view in relatedBusinessList" 
         :key="view.id"
         :label="getRelatedBusinessLabel(view)"
@@ -317,7 +338,6 @@
           {{ getRelatedBusinessButtonText(view) }}
         </el-button>
       </el-form-item>
-
     </el-form>
 
     <!-- 关联业务弹窗 -->
@@ -326,11 +346,21 @@
       :title="currentRelatedBusinessDialogTitle"
       width="600px"
     >
-      <div>选择分类？---->选择实体？</div>
+      <div>填写字段名----选择实体</div> 
       <template #footer>
         <el-button @click="relatedBusinessDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- REF_Multi 实体选择弹窗 -->
+    <RefMultiEntitySelector
+      v-model="refMultiDialogVisible"
+      :target-business-type="refMultiTargetBusinessType"
+      :field-name="currentRefMultiField?.field?.name"
+      :display-field-code="currentRefMultiField?.displayFieldCode || currentRefMultiField?.targetNameFieldCode"
+      :selected-ids="refMultiSelectedIds"
+      @confirm="handleRefMultiConfirm"
+    />
 
     <template #footer>
       <div style="padding: 10px 20px">
@@ -351,6 +381,7 @@ import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
 import type { ParsedViewConfig } from '@/engine/types'
+import RefMultiEntitySelector from './components/dialog/RefMultiEntitySelector.vue'
 
 
 defineOptions({ name: 'BusinessEntityDrawer' })
@@ -375,6 +406,11 @@ interface ModelField {
     code?: string  // 字段编码
     options?: any
     unit?: string | { label?: string; value?: string; name?: string }
+    // 关联字段属性可能也在 field 对象中（从后端 FieldRespVO 返回）
+    targetBusinessType?: string
+    targetBusinessTypeName?: string
+    targetModelCode?: string
+    targetModelName?: string
   }
   required?: boolean
   defaultValue?: any
@@ -461,6 +497,21 @@ const getGroupedEntityRefOptions = (fieldId: number) => {
 const relatedBusinessDialogVisible = ref(false)
 // 当前打开的关联业务
 const currentRelatedBusiness = ref<ParsedViewConfig | null>(null)
+
+// ========== REF_Multi 相关状态 ==========
+// REF_Multi 弹窗显示状态
+const refMultiDialogVisible = ref(false)
+// 当前打开的 REF_Multi 字段
+const currentRefMultiField = ref<ModelField | null>(null)
+// REF_Multi 目标业务类型
+const refMultiTargetBusinessType = ref<string | number>('')
+// REF_Multi 已选中的实体ID（用于传递给子组件）
+const refMultiSelectedIds = computed(() => {
+  if (!currentRefMultiField.value) return []
+  const fieldId = currentRefMultiField.value.field.id
+  const selectedIds = formData.value.customFields[fieldId]
+  return Array.isArray(selectedIds) ? selectedIds : []
+})
 
 // 统一控制是否展示分类相关内容：
 // - 优先使用 showCategoryTree
@@ -836,6 +887,52 @@ const handleOpenRelatedBusinessDialog = (view: ParsedViewConfig) => {
   relatedBusinessDialogVisible.value = true
 }
 
+// ========== REF_Multi 相关方法 ==========
+
+/**
+ * 获取 REF_Multi 字段的显示文本
+ */
+const getRefMultiDisplayText = (fieldId: number) => {
+  const selectedIds = formData.value.customFields[fieldId]
+  if (!selectedIds || !Array.isArray(selectedIds) || selectedIds.length === 0) {
+    return ''
+  }
+  return `已选择 ${selectedIds.length} 项`
+}
+
+/**
+ * 清除 REF_Multi 字段的值
+ */
+const handleClearRefMulti = (fieldId: number) => {
+  formData.value.customFields[fieldId] = []
+}
+
+/**
+ * 打开 REF_Multi 弹窗
+ */
+const handleOpenRefMultiDialog = async (field: ModelField) => {
+  currentRefMultiField.value = field
+  // 获取目标业务类型（优先从 ModelField 顶层获取，如果没有则从 field.field 中获取）
+  const targetBusinessType = field.targetBusinessType || field.field?.targetBusinessType
+  if (!targetBusinessType) {
+    message.error('字段缺少目标业务类型配置')
+    return
+  }
+  
+  refMultiTargetBusinessType.value = targetBusinessType
+  refMultiDialogVisible.value = true
+}
+
+/**
+ * 确认 REF_Multi 选择
+ */
+const handleRefMultiConfirm = (selectedIds: number[]) => {
+  if (!currentRefMultiField.value) return
+  
+  const fieldId = currentRefMultiField.value.field.id
+  formData.value.customFields[fieldId] = selectedIds
+}
+
 // 处理树节点点击
 const handleModelTreeNodeClick = async (data: any) => {
   // 只处理模型节点（isTemplate不为true）
@@ -917,7 +1014,20 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
     })
     
     console.log('有效的字段数量:', validFields.length)
-    modelFields.value = validFields
+    
+    // 确保关联字段属性在 ModelField 顶层（从 field.field 提升到顶层，方便使用）
+    const processedFields = validFields.map((field: any) => ({
+      ...field,
+      // 如果顶层没有关联字段属性，从 field.field 中获取
+      targetBusinessType: field.targetBusinessType || field.field?.targetBusinessType,
+      targetBusinessTypeName: field.targetBusinessTypeName || field.field?.targetBusinessTypeName,
+      targetModelCode: field.targetModelCode || field.field?.targetModelCode,
+      targetModelName: field.targetModelName || field.field?.targetModelName,
+      displayFieldCode: field.displayFieldCode || field.field?.displayFieldCode,
+      targetNameFieldCode: field.targetNameFieldCode || field.field?.targetNameFieldCode,
+    }))
+    
+    modelFields.value = processedFields
     
     // 初始化自定义字段对象，使用 fieldId 作为键
     const customFields: Record<number, any> = preserveExisting ? { ...formData.value.customFields } : {}
@@ -1057,10 +1167,15 @@ const setModelFieldsFromResponse = async (fields: any[], preserveExisting = fals
     isSearchable: true,
     isSortable: false,
     defaultValue: null,
-    validationRules: undefined,
+    validationRules: null,
     sort: 0,
     fieldSource: 'CUSTOM',
     editable: true,
+    // 将关联字段属性从 field 对象提升到 ModelField 顶层，方便使用
+    targetBusinessType: field.targetBusinessType,
+    targetBusinessTypeName: field.targetBusinessTypeName,
+    targetModelCode: field.targetModelCode,
+    targetModelName: field.targetModelName,
     removable: true
   }))
 
@@ -1298,18 +1413,10 @@ const openForEdit = async (entity: any) => {
         formData.value.customFields = restoredCustomFields
 
         // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签，key为fieldId）
-        const entityRefFields = modelFields.value.filter(f => isEntityRef(f.field.type))
+        const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF' || f.field.type === 'ENTITY_REF_MULTI')
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
-      }
-    }
-  } catch (error) {
-    console.error('加载实体详情失败', error)
-    message.error('加载实体详情失败')
-  }
-}
-
 // 提交表单
 const submitForm = async () => {
   try {
@@ -1331,9 +1438,12 @@ const submitForm = async () => {
     })
 
     // 使用转换后的数据提交
+    // 将 customFields 对象转换为 JSON 字符串，因为后端期望的是 String 类型
     const submitData = {
       ...formData.value,
-      customFields: convertedCustomFields // 发送 fieldCode 键给后端
+      customFields: Object.keys(convertedCustomFields).length > 0 
+        ? JSON.stringify(convertedCustomFields) 
+        : null // 发送 fieldCode 键给后端，格式为 JSON 字符串
     }
 
     if (isEditMode.value) {
@@ -1360,3 +1470,29 @@ defineExpose({
   submitForm
 })
 </script>
+
+// 暴露方法给父组件
+defineExpose({
+  open,
+  openForEdit
+})
+</script>
+
+<style scoped lang="scss">
+.field-input-wrapper {
+  width: 100%;
+  
+  &.has-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .unit-text {
+    font-size: 14px;
+    color: #606266;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}
+</style>
