@@ -17,14 +17,20 @@ import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntit
 import BusinessEntityDetailDrawer from '@/views/dynamicBusiness/business/BusinessEntityDetailDrawer.vue'
 import ModelSelectDialog from '@/views/dynamicBusiness/business/DeviceTypeSelectDialog.vue'
 import ModelManageDrawer from '@/views/dynamicBusiness/business/ModelManageDrawer.vue'
+import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import type { ParsedPageConfig } from '../types'
-import { useDataLoader } from '../hooks/useDataLoader'
 import { usePatternStrategy } from '@/hooks/web/usePatternStrategy'
 import { useCategoryTree } from '@/views/dynamicBusiness/business/hooks/useCategoryTree'
 import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityList'
+import { useDragDrop } from '@/views/dynamicBusiness/business/hooks/useDragDrop'
+
+import type { PatternConfig } from '@/types/pattern-config'
 
 interface Props {
   config: ParsedPageConfig
+  patternConfig?: PatternConfig
+  /** 原始配置中的业务类型（优先级高于路由参数） */
+  businessType?: string | null
 }
 const props = defineProps<Props>()
   const route = useRoute()
@@ -61,83 +67,126 @@ const menuId = computed(() => {
   return metaId ? Number(metaId) : undefined
 })
 
-// 当前激活的视图ID
-const activeViewId = ref<string>(props.config.defaultViewId || props.config.views[0]?.id || '')
+// 当前激活的视图ID（单一数据源）
+// 兼容单视图页面：如果 views 为空，使用配置中的 pattern 等信息创建一个默认视图
+const activeViewId = ref<string>(props.config.defaultViewId || props.config.views[0]?.id || 'default')
 
-// 当前激活的视图配置
+// 使用模式策略
+// 直接使用传入的 patternConfig，不再调用 API
+const patternStrategy = usePatternStrategy(
+  computed(() => routeBusinessType.value || ''),
+  {
+    // 直接使用传入的 patternConfig
+    patternConfig: computed(() => props.patternConfig || {
+      pattern: 'B',
+      leftTreeType: 'category-model',
+      rightContentType: 'entity-list',
+      dragBehavior: 'model-category',
+      addChildBehavior: 'category',
+      showModelManage: true,
+      showDeviceTypeSelect: true,
+      categoryDrawerEntityMode: false
+    }),
+    // 传入模板引擎管理的 activeViewId，确保单一数据源
+    templateActiveViewId: activeViewId,
+    // 传入模板引擎解析的视图列表
+    templateViews: computed(() => props.config.views)
+  }
+)
+
+// 当前激活的视图配置（从 patternStrategy.activeView 获取，已统一管理）
+// 兼容单视图页面：如果 views 为空，创建一个默认视图配置
 const activeView = computed(() => {
-  return props.config.views.find(v => v.id === activeViewId.value) || props.config.views[0]
+  if (patternStrategy.activeView.value) {
+    return patternStrategy.activeView.value
+  }
+  if (props.config.views && props.config.views.length > 0) {
+    return props.config.views[0]
+  }
+  // 单视图页面兼容：创建一个默认视图配置
+  return {
+    id: 'default',
+    name: '默认视图',
+    pattern: props.patternConfig?.pattern || 'B',
+    leftTreeBusinessType: undefined,
+    isDefault: true
+  }
+})
+
+/**
+ * 右侧实体列表的业务类型代码
+ * 
+ * 用途：确定右侧实体列表应该加载哪个业务类型的数据
+ * 
+ * 取值逻辑（优先级从高到低）：
+ * 1. Props 中传递的 businessType（从原始配置中提取，最可靠）
+ * 2. 路由参数中的业务类型（routeBusinessType）
+ * 3. 如果都没有，返回空字符串
+ * 
+ * 问题分析：
+ * - 如果创建任务关联页面时，路由参数可能指向维修页面（maintenance）
+ * - 但页面配置中应该存储了正确的业务类型（task）
+ * - 优先使用配置中的业务类型可以避免路由参数错误导致的数据混淆
+ * 
+ * 注意：不应该使用 leftTreeBusinessType，因为那是左侧树的业务类型
+ */
+const rightContentBusinessType = computed<string>(() => {
+  // 优先使用 Props 中传递的 businessType（从原始配置中提取）
+  console.log('[MultiTabDataManagementPage] 检查业务类型:', {
+    propsBusinessType: props.businessType,
+    routeBusinessType: routeBusinessType.value,
+    allProps: Object.keys(props)
+  })
+  
+  if (props.businessType) {
+    console.log('[MultiTabDataManagementPage] ✅ 使用配置中的业务类型:', props.businessType)
+    return String(props.businessType)
+  }
+  
+  // 如果配置中没有，使用路由参数
+  if (routeBusinessType.value) {
+    console.log('[MultiTabDataManagementPage] 使用路由参数中的业务类型:', routeBusinessType.value, {
+      routeParams: route.params,
+      routeQuery: route.query,
+      routeMeta: route.meta,
+      warning: '路由参数可能不正确，建议检查页面配置中的 businessType'
+    })
+    return routeBusinessType.value
+  }
+  
+  console.warn('[MultiTabDataManagementPage] 未找到业务类型，可能导致数据加载错误', {
+    routeBusinessType: routeBusinessType.value,
+    propsBusinessType: props.businessType,
+    routeParams: route.params,
+    routeQuery: route.query,
+    routeMeta: route.meta
+  })
+  return ''
 })
 
 /**
  * 左侧树使用的业务类型代码
  * 
- * 用途：确定左侧分类树应该加载哪个业务类型的数据
- * 
- * 取值逻辑：
- * - 如果视图配置了 leftTreeBusinessType，使用该配置值（用于模式C等跨业务场景）
- *   - 例如：页面业务类型是 equipment，但视图配置 leftTreeBusinessType: 'region'
- *   - 此时左侧树会加载 region 业务类型的分类数据
- * - 否则，使用当前页面的业务类型（从路由获取，如 equipment）
- * 
- * 多Tab场景说明：
- * - 不同视图的左侧树可能使用不同的业务类型数据
- * - 例如：视图1的左侧树使用 equipment 数据，视图2的左侧树使用 region 数据
+ * 【优化】直接使用 patternStrategy.currentLeftTreeBusinessType
+ * 移除冗余的 viewBusinessTypeCode 和 activeBusinessTypeCodeForTree
+ * CategoryTreeContent 现在支持 computed prop，可以直接传入
  */
-const currentBusinessType = computed(() => {
-  // 优先用路由提供的业务类型，缺失时用视图配置兜底（新页面常见）
-  return routeBusinessType.value || activeView.value?.leftTreeBusinessType || ''
-})
-
-const viewBusinessTypeCode = computed(() => {
-  return activeView.value?.leftTreeBusinessType || currentBusinessType.value
-})
-
-// 使用模式策略 - 传入业务类型和 menuId
-const patternStrategy = usePatternStrategy(
-  currentBusinessType,
-  { menuId }
-)
-
-// 使用数据加载器
-const {
-  loading: dataLoading,
-  error: dataError,
-  loadViewData,
-  reload
-} = useDataLoader(activeView, currentBusinessType)
 
 // 分类树相关
 const categoryDrawerRef = ref()
 const categoryTreeRef = ref()
 /**
- * 是否显示左侧分类树
- * 
- * 当前设计：所有模式都显示分类树
- * - 模式A（Category-Entity）：显示纯分类树，用于手动分类管理
- * - 模式B（Category-Model-Entity）：显示分类+模型混合树，用于极速分类
- * - 模式C（Category即Entity）：显示分类树，分类即实体
- *   - 可以通过 leftTreeBusinessType 配置左侧树使用不同的业务类型
- *   - 例如：页面业务类型是 equipment，但左侧树显示 region 分类树
- *   - 点击区域节点，右侧显示该区域关联的设备
- * - 模式D（Entity-Entity 跨Model关联）：也显示分类树（简化设计）
- * 
- * 预留扩展：
- * - 此函数保留，以便将来根据业务需求动态控制是否显示分类树
- * - 例如：可以根据配置、权限或特定场景隐藏分类树
- * 
- * @returns {boolean} true-显示分类树，false-不显示分类树
+ * 【优化】是否显示左侧分类树
+ * 当前所有模式都显示分类树，使用 computed 保持类型一致性
+ * 如果将来需要动态控制，可以基于 patternStrategy 或其他配置计算
  */
-const showCategoryTree = computed(() => {
-  // 当前实现：所有模式都显示分类树
-  // 预留扩展：可以根据 pattern、配置或其他条件动态控制
-  return true
-})
+const showCategoryTree = computed(() => true)
 
 // 使用分类树Hook
 const {
   filteredCategoryTree,
   selectedCategoryId,
+  selectedCategoryName,
   leftTreeModelList,
   loadCategoryTree,
   loadLeftTreeModelList,
@@ -151,16 +200,59 @@ const {
   toggleCategorySearch,
   categoryTreeExpanded
 } = useCategoryTree({
-  currentBusinessType,
-  viewBusinessTypeCode,
+  rightContentBusinessType: rightContentBusinessType,
+  viewBusinessTypeCode: patternStrategy.currentLeftTreeBusinessType,
   patternStrategy,
   categoryDrawerRef,
   categoryTreeRef,
   showCategoryTree,
-  onNodeClick: (data) => {
-    // 当分类节点被点击时，加载对应的实体列表
-    if (data.id) {
-      loadEntityList(null, data.id)
+  // 统一分类节点点击逻辑，在 onNodeClick 中处理实体列表加载
+  onNodeClick: (data: any) => {
+    console.log('[MultiTabDataManagementPage] onNodeClick 被调用:', {
+      data,
+      isModel: data.isModel,
+      hasId: !!data.id,
+      hasOriginalModelId: !!data.originalModelId
+    })
+
+    try {
+      // 加载对应的实体列表
+      if (data.id && !data.isModel) {
+        // 分类节点：只传 categoryId
+        console.log('[MultiTabDataManagementPage] 点击分类节点:', data.id)
+        loadEntityList(null, data.id)
+      } else if (data.isModel && data.originalModelId) {
+        // 模型节点：在模式B下，实体不直接关联分类，只有模型关联分类
+        // 所以点击模型节点时，我们需要检查该模型是否关联到当前分类
+        // 如果关联，就显示该模型的所有实体；如果不关联，就显示空
+        const modelId = data.originalModelId
+        const categoryId = data.parentCategoryId || data.categoryId || null
+
+        console.log('[MultiTabDataManagementPage] 点击模型节点:', {
+          modelId,
+          categoryId,
+          parentCategoryId: data.parentCategoryId,
+          dataCategoryId: data.categoryId
+        })
+
+        // 模型节点：显示该模型的所有实体
+        // 在模式B下，模型关联到分类，所以该模型的所有实体都应该显示
+        // 不需要检查分类关联，因为点击模型节点就是为了查看该模型的实体
+        console.log('[MultiTabDataManagementPage] 点击模型节点，显示该模型的所有实体:', {
+          modelId,
+          categoryId,
+          parentCategoryId: data.parentCategoryId,
+          dataCategoryId: data.categoryId
+        })
+
+        loadEntityList(modelId, null) // 只传递modelId，不传递categoryId
+      } else {
+        console.log('[MultiTabDataManagementPage] 点击其他节点，加载默认列表')
+        loadEntityList()
+      }
+    } catch (error) {
+      console.error('[MultiTabDataManagementPage] onNodeClick 处理出错:', error)
+      // 即使出错也要确保UI能响应后续点击
     }
   }
 })
@@ -179,6 +271,8 @@ const {
   entityTotal,
   entityQueryParams,
   entityColumns,
+  loadModelList,
+  selectedModelId,
   loadEntityList,
   handleCreateEntity,
   handleViewEntity,
@@ -190,42 +284,68 @@ const {
   handleEntityPageSizeChange,
   handleEntitySaveSuccess
 } = useEntityList({
-  currentBusinessType,
-  viewBusinessTypeCode,
+  rightContentBusinessType: rightContentBusinessType,
+  viewBusinessTypeCode: patternStrategy.currentLeftTreeBusinessType,
   patternStrategy,
   showCategoryTree,
   businessEntityDrawerRef,
   businessEntityDetailDrawerRef,
   deviceTypeSelectDialogRef: modelSelectDialogRef,
   selectedCategoryId,
-  showUncategorized,
+  onCategoryRefresh: handleCategoryRefresh
+})
+
+// 复用通用拖拽/解绑逻辑
+// 【优化】移除废弃变量（draggedEntity、draggedModelNode、draggedCategoryNode）
+const {
+  dragOverCategoryId,
+  handleTreeNodeDragStart,
+  handleTreeNodeDragEnd,
+  handleCategoryNodeDragStart,
+  handleCategoryNodeDragEnd,
+  handleCategoryTreeDragOver,
+  handleCategoryTreeDragLeave,
+  handleCategoryTreeDrop,
+  handleEntityDragStart,
+  handleEntityDragEnd,
+  handleUnbindModel
+} = useDragDrop({
+  rightContentBusinessType: rightContentBusinessType,
+  patternStrategy,
+  showCategoryTree,
+  filteredEntities,
+  selectedCategoryId,
+  selectedCategoryName,
+  selectedModelId,
+  loadEntityList,
+  loadModelList,
   onCategoryRefresh: handleCategoryRefresh
 })
 
 // 视图切换处理
 const handleViewChange = async (viewId: string) => {
+  // 【关键优化】直接更新 activeViewId（单一数据源），patternStrategy 会自动同步
   activeViewId.value = viewId
-  // 重新加载视图数据
-  await loadViewData()
+  console.log('[MultiTabDataManagementPage] 视图切换:', {
+    viewId,
+    activeViewId: activeViewId.value,
+    currentPattern: patternStrategy.currentPattern.value,
+    activeView: activeView.value,
+    activeViewPattern: activeView.value?.pattern
+  })
   // 重新加载分类树和实体列表
   if (showCategoryTree.value) {
-    await loadLeftTreeModelList()
-    await loadCategoryTree()
+    if (patternStrategy.shouldMergeModelToTree.value) {
+      // 模式B：并行加载分类树和模型列表，然后合并
+      const categoryTreePromise = loadCategoryTree()
+      const modelListPromise = loadLeftTreeModelList()
+      await Promise.all([categoryTreePromise, modelListPromise])
+    } else {
+      // 模式A/C：只需要加载分类树
+      await loadCategoryTree()
+    }
   }
   await loadEntityList()
-}
-
-// 分类节点点击处理
-const handleCategoryNodeClickWrapper = (data: any, node?: any) => {
-  handleCategoryNodeClick(data, node)
-  // 加载对应的实体列表
-  if (data.id && !data.isModel) {
-    loadEntityList(null, data.id)
-  } else if (data.isModel && data.originalModelId) {
-    loadEntityList(data.originalModelId, null)
-  } else {
-    loadEntityList()
-  }
 }
 
 // 显示全部
@@ -248,14 +368,14 @@ const handleModelSelect = (modelId: string | number) => {
   
   // 打开实体抽屉
   if (businessEntityDrawerRef.value) {
-    businessEntityDrawerRef.value.open(currentBusinessType.value, undefined, modelId)
+    businessEntityDrawerRef.value.open(rightContentBusinessType.value, undefined, modelId)
   }
 }
 
 // 打开模型管理抽屉
 const handleOpenModelManage = () => {
   if (modelManageDrawerRef.value?.open) {
-    modelManageDrawerRef.value.open(currentBusinessType.value)
+    modelManageDrawerRef.value.open(rightContentBusinessType.value)
   }
 }
 
@@ -271,206 +391,46 @@ const handleModelManageDrawerClose = () => {
   }
 }
 
-// ========== 右侧实体拖拽功能 ==========
-// 当前被拖拽的实体数据
-const draggedEntityData = ref<any>(null)
-// 拖拽悬停的分类ID
-const dragOverCategoryId = ref<number | string | null>(null)
-
-/**
- * 处理实体拖拽到分类/实体的逻辑
- * @param draggedEntity 被拖拽的实体数据
- * @param targetData 放置目标的数据（分类或实体）
- */
-const handleEntityDrop = (draggedEntity: any, targetData: any) => {
-  console.log('========== 实体拖拽放置 ==========')
-  console.log('拖动的实体数据:', draggedEntity)
-  console.log('放置的目标数据:', targetData)
-  console.log('==================================')
-}
-
-/**
- * 初始化表格行拖拽
- */
-const initEntityRowDrag = () => {
-  nextTick(() => {
-    const tableEl = document.querySelector('.table-content .el-table__body-wrapper')
-    if (!tableEl) return
-
-    // 移除旧的事件监听
-    const oldRows = tableEl.querySelectorAll('.el-table__row')
-    oldRows.forEach((row) => {
-      const rowEl = row as HTMLElement
-      rowEl.removeEventListener('dragstart', handleEntityDragStart as EventListener)
-      rowEl.removeEventListener('dragend', handleEntityDragEnd as EventListener)
-    })
-
-    // 添加新的事件监听
-    const rows = tableEl.querySelectorAll('.el-table__row')
-    rows.forEach((row) => {
-      const rowEl = row as HTMLElement
-      rowEl.draggable = true
-      rowEl.style.cursor = 'grab'
-      rowEl.addEventListener('dragstart', handleEntityDragStart as EventListener)
-      rowEl.addEventListener('dragend', handleEntityDragEnd as EventListener)
-    })
-  })
-}
-
-/**
- * 处理实体行拖拽开始
- */
-const handleEntityDragStart = (event: DragEvent) => {
-  const target = event.target as HTMLElement
-  const rowEl = target.closest('.el-table__row') as HTMLElement
-
-  if (rowEl) {
-    const tbody = rowEl.closest('tbody')
-    if (!tbody) return
-
-    // 获取行索引并找到对应数据
-    const rowIndex = Array.from(tbody.querySelectorAll('.el-table__row')).indexOf(rowEl)
-    const rowData = filteredEntities.value[rowIndex]
-
-    if (rowData) {
-      draggedEntityData.value = rowData
-      event.dataTransfer!.effectAllowed = 'move'
-      event.dataTransfer!.setData('application/entity-drag', JSON.stringify({
-        type: 'entity',
-        data: rowData
-      }))
-
-      rowEl.classList.add('dragging')
-      rowEl.style.opacity = '0.5'
-      rowEl.style.cursor = 'grabbing'
-    }
-  }
-}
-
-/**
- * 处理实体行拖拽结束
- */
-const handleEntityDragEnd = (event: DragEvent) => {
-  const target = event.target as HTMLElement
-  const rowEl = target.closest('.el-table__row') as HTMLElement
-
-  if (rowEl) {
-    rowEl.classList.remove('dragging')
-    rowEl.style.opacity = '1'
-    rowEl.style.cursor = 'grab'
-  }
-
-  // 延迟清空，避免与 drop 事件冲突
-  setTimeout(() => {
-    draggedEntityData.value = null
-    dragOverCategoryId.value = null
-  }, 100)
-}
-
-/**
- * 处理左侧树节点的 dragover 事件
- */
-const handleTreeDragOver = (event: DragEvent, data: any) => {
-  // 只处理实体拖拽
-  if (!draggedEntityData.value) return
-  
-  event.preventDefault()
-  event.dataTransfer!.dropEffect = 'move'
-  dragOverCategoryId.value = data.id
-}
-
-/**
- * 处理左侧树节点的 dragleave 事件
- */
-const handleTreeDragLeave = (event: DragEvent, _data: any) => {
-  // 检查是否真的离开了节点（防止子元素触发）
-  const relatedTarget = event.relatedTarget as HTMLElement
-  const currentTarget = event.currentTarget as HTMLElement
-  if (!relatedTarget || !currentTarget?.contains(relatedTarget)) {
-    dragOverCategoryId.value = null
-  }
-}
-
-/**
- * 处理左侧树节点的 drop 事件
- */
-const handleTreeDrop = (event: DragEvent, data: any) => {
-  event.preventDefault()
-  
-  dragOverCategoryId.value = null
-
-  // 只处理实体拖拽
-  if (draggedEntityData.value) {
-    handleEntityDrop(draggedEntityData.value, data)
-    draggedEntityData.value = null
-  }
-}
-
-// 监听实体列表变化，重新初始化拖拽
-watch(
-  () => filteredEntities.value,
-  () => {
-    initEntityRowDrag()
-  },
-  { deep: true }
-)
+// 初始化标志位：防止 watch 在初始化期间触发
+const isInitializing = ref(false)
 
 // 初始化加载
 onMounted(async () => {
+  if (isInitializing.value) return
+  isInitializing.value = true
+  
   try {
     console.log('[MultiTabDataManagementPage] 初始化加载:', {
-      businessType: currentBusinessType.value,
+      rightContentBusinessType: rightContentBusinessType.value,
+      leftTreeBusinessType: patternStrategy.currentLeftTreeBusinessType.value,
       menuId: menuId.value,
       activeView: activeView.value,
+      activeViewId: activeViewId.value,
+      activeViewLeftTreeBusinessType: activeView.value?.leftTreeBusinessType,
       pattern: activeView.value?.pattern,
-      viewBusinessTypeCode: viewBusinessTypeCode.value,
-      showCategoryTree: showCategoryTree.value
+      showCategoryTree: showCategoryTree.value,
+      allViews: (props.config.views || []).map(v => ({
+        id: v.id,
+        name: v.name,
+        leftTreeBusinessType: v.leftTreeBusinessType,
+        pattern: v.pattern
+      })),
+      businessTypeSource: {
+        fromProps: props.businessType,
+        fromRoute: routeBusinessType.value,
+        finalUsed: rightContentBusinessType.value,
+        source: props.businessType ? 'props (配置)' : (routeBusinessType.value ? 'route (路由)' : 'none (未找到)')
+      }
     })
     
     // 如果业务类型为空，等待路由更新
-    if (!currentBusinessType.value) {
-      console.warn('[MultiTabDataManagementPage] 业务类型为空，等待路由更新')
+    if (!rightContentBusinessType.value) {
+      console.warn('[MultiTabDataManagementPage] 右侧业务类型为空，等待路由更新')
       return
     }
     
-    // 加载视图数据
-    await loadViewData()
-    
     // 加载分类树和模型列表
     if (showCategoryTree.value) {
-      // 模式B需要合并模型到分类树
-      // 
-      // 【加载顺序说明】
-      // 
-      // 原来的写法（串行）：
-      // ```typescript
-      // if (patternStrategy.shouldMergeModelToTree.value) {
-      //   await loadLeftTreeModelList()  // 先等待模型列表加载完成（假设耗时 200ms）
-      // }
-      // await loadCategoryTree()  // 然后加载分类树（假设耗时 300ms）
-      // ```
-      // - 执行流程：模型列表 → 分类树 → 合并
-      // - loadCategoryTree 内部检查到 leftTreeModelList.value.length > 0，直接合并
-      // - 总耗时 = 200ms + 300ms = 500ms（串行）
-      // - 功能正常，但性能较差
-      // 
-      // 现在的写法（并行）：
-      // ```typescript
-      // const categoryTreePromise = loadCategoryTree()      // 同时开始加载分类树
-      // const modelListPromise = loadLeftTreeModelList()    // 同时开始加载模型列表
-      // await Promise.all([categoryTreePromise, modelListPromise])
-      // ```
-      // - 执行流程：分类树和模型列表并行加载 → loadCategoryTree 内部等待模型列表完成 → 合并
-      // - loadCategoryTree 内部检测到模型列表正在加载（modelListLoadingPromises.has），等待完成
-      // - 总耗时 = max(300ms, 200ms) = 300ms（并行）
-      // - 性能提升：节省约 200ms（约 40% 的性能提升）
-      // 
-      // 【为什么两种写法都能工作？】
-      // - loadCategoryTree 内部有两种合并逻辑：
-      //   1. 如果模型列表正在加载（modelListLoadingPromises.has），会等待它完成
-      //   2. 如果模型列表已有数据（leftTreeModelList.value.length > 0），直接合并
-      // - 原来的写法触发第2种逻辑（模型列表已加载完成）
-      // - 现在的写法触发第1种逻辑（模型列表正在加载，等待完成）
       if (patternStrategy.shouldMergeModelToTree.value) {
         console.log('[MultiTabDataManagementPage] 模式B：并行加载分类树和模型列表，然后合并')
         // 同时开始加载分类树和模型列表（并行加载，提升性能）
@@ -480,7 +440,7 @@ onMounted(async () => {
         await Promise.all([categoryTreePromise, modelListPromise])
       } else {
         // 模式A/C：只需要加载分类树
-      await loadCategoryTree()
+        await loadCategoryTree()
       }
       console.log('[MultiTabDataManagementPage] 分类树加载完成，节点数:', filteredCategoryTree.value?.length || 0)
     }
@@ -488,16 +448,35 @@ onMounted(async () => {
     // 加载实体列表
     await loadEntityList()
     
-    // 初始化右侧实体拖拽功能
-    initEntityRowDrag()
+    // 【优化】实体行拖拽已由 useDragDrop hook 统一管理，无需手动初始化
   } catch (error) {
     console.error('[MultiTabDataManagementPage] 初始化加载失败:', error)
     ElMessage.error('页面加载失败，请刷新重试')
+  } finally {
+    // 延迟设置，确保初始化完成后再允许 watch 触发
+    await nextTick()
+    isInitializing.value = false
   }
 })
 
 // 监听视图变化，重新加载数据
-watch(() => activeView.value, async () => {
+watch(() => activeView.value, async (newView, oldView) => {
+  // 如果正在初始化，跳过（避免与 onMounted 重复加载）
+  if (isInitializing.value) {
+    console.log('[MultiTabDataManagementPage] 初始化中，跳过 watch 触发')
+    return
+  }
+  
+  // 如果视图没有真正变化，也跳过
+  if (newView?.id === oldView?.id) {
+    return
+  }
+  
+  console.log('[MultiTabDataManagementPage] 视图变化，重新加载数据:', {
+    oldViewId: oldView?.id,
+    newViewId: newView?.id
+  })
+  
   if (showCategoryTree.value) {
     // 模式B需要合并模型到分类树
     if (patternStrategy.shouldMergeModelToTree.value) {
@@ -507,11 +486,12 @@ watch(() => activeView.value, async () => {
       await Promise.all([categoryTreePromise, modelListPromise])
     } else {
       // 模式A/C：只需要加载分类树
-    await loadCategoryTree()
+      await loadCategoryTree()
     }
   }
   await loadEntityList()
 }, { deep: true })
+
 </script>
 
 <template>
@@ -523,7 +503,7 @@ watch(() => activeView.value, async () => {
           :data="filteredEntities"
           :row-class-name="() => 'draggable-entity-row'"
           :columns="entityColumns"
-          :loading="entityLoading || dataLoading"
+          :loading="entityLoading"
           :pagination="true"
           :pageNo="entityQueryParams.pageNo"
           :pageSize="entityQueryParams.pageSize"
@@ -541,53 +521,61 @@ watch(() => activeView.value, async () => {
           :hideToolbarAddButton="true"
         >
           <!-- 左侧树面板顶部固定区域（Tab选择器） -->
-          <template v-if="showCategoryTree" #left-panel-top>
+          <!-- 当 views.length > 1 时才显示 Tab，单视图时自动隐藏 -->
+          <template v-if="showCategoryTree" #[`left-panel-top`]>
             <ViewSelector
               v-model:active-view="activeViewId"
-              :views="config.views"
+              :views="config.views || []"
               @view-change="handleViewChange"
             />
           </template>
 
           <!-- 左侧树面板内容区域（可滚动） -->
-          <template v-if="showCategoryTree" #left-panel>
+          <template v-if="showCategoryTree" #[`left-panel`]>
             <CategoryTreeContent
               ref="categoryTreeRef"
-              v-model:active-business-type-code="activeView.leftTreeBusinessType"
+              :active-business-type-code="patternStrategy.currentLeftTreeBusinessType.value"
               :tree-data="filteredCategoryTree"
-              :current-business-type="currentBusinessType"
+              :page-business-type="routeBusinessType"
               :has-related-business="false"
               :related-business-relations="[]"
               :has-selection="!!selectedCategoryId"
               :default-expand-all="categoryTreeExpanded"
               :drag-over-category-id="dragOverCategoryId"
-              @node-click="handleCategoryNodeClickWrapper"
+              @node-click="handleCategoryNodeClick"
+              @unbind-model="handleUnbindModel"
               @add="handleAddCategory"
               @add-child="handleAddChildCategory"
               @edit="handleEditCategory"
               @delete="handleDeleteCategory"
               @view-all="handleShowAll"
               @search="toggleCategorySearch"
-              @dragover="handleTreeDragOver"
-              @dragleave="handleTreeDragLeave"
-              @drop="handleTreeDrop"
+              @dragstart="handleCategoryNodeDragStart"
+              @dragend="handleCategoryNodeDragEnd"
+              @model-dragstart="handleTreeNodeDragStart"
+              @model-dragend="handleTreeNodeDragEnd"
+              @entity-dragstart="handleEntityDragStart"
+              @entity-dragend="handleEntityDragEnd"
+              @dragover="handleCategoryTreeDragOver"
+              @dragleave="handleCategoryTreeDragLeave"
+              @drop="handleCategoryTreeDrop"
             />
           </template>
 
           <!-- 工具栏 -->
-          <template #toolbar-left>
+          <template #[`toolbar-left`]>
             <!-- 左侧留空 -->
           </template>
 
           <!-- 搜索区域后的插槽 - 添加实体按钮 -->
-          <template #toolbar-after-search>
+          <template #[`toolbar-after-search`]>
             <el-button type="primary" @click="handleCreateEntity">
               添加实体
             </el-button>
           </template>
 
           <!-- 工具栏右侧 - 操作按钮 -->
-          <template #toolbar-right>
+          <template #[`toolbar-right`]>
             <!-- 显示全部/未分类 切换按钮 -->
             <el-button-group v-if="showCategoryTree" class="filter-btn-group">
               <el-button 
@@ -606,7 +594,7 @@ watch(() => activeView.value, async () => {
           </template>
 
           <!-- 操作列 -->
-          <template #action="{ row }">
+          <template #[`action`]="{ row }">
             <el-button link type="primary" @click="handleViewEntity(row)">
               查看
             </el-button>
@@ -621,30 +609,14 @@ watch(() => activeView.value, async () => {
       </div>
     </div>
 
-    <!-- 错误提示 -->
-    <el-alert
-      v-if="dataError"
-      :title="dataError.message"
-      type="error"
-      :closable="true"
-      show-icon
-      style="margin: 20px"
-    >
-      <template #default>
-        <div>
-          <p>{{ dataError.message }}</p>
-          <el-button type="primary" size="small" @click="reload">重试</el-button>
-        </div>
-      </template>
-    </el-alert>
-
     <!-- 业务实体创建/编辑抽屉 -->
     <BusinessEntityDrawer
       ref="businessEntityDrawerRef"
-      :default-business-type-code="currentBusinessType"
+      :default-business-type-code="rightContentBusinessType"
       :model-list="leftTreeModelList"
       :showCategoryTree="showCategoryTree"
-      :views="config.views"
+      :top-level-category-id="activeView?.topLevelCategoryId ?? null"
+      :views="config.views || []"
       @success="handleEntitySaveSuccess"
     />
 
@@ -657,7 +629,7 @@ watch(() => activeView.value, async () => {
     <!-- 模型选择弹窗 -->
     <ModelSelectDialog
       ref="modelSelectDialogRef"
-      :business-type-code="currentBusinessType"
+      :business-type-code="rightContentBusinessType"
       @create-model="handleOpenModelManage"
       @select="handleModelSelect"
     />
@@ -665,8 +637,14 @@ watch(() => activeView.value, async () => {
     <!-- 模型管理抽屉 -->
     <ModelManageDrawer
       ref="modelManageDrawerRef"
-      :current-business-type="currentBusinessType"
+      :current-business-type="rightContentBusinessType"
       @close="handleModelManageDrawerClose"
+    />
+
+    <!-- 分类创建/编辑抽屉 -->
+    <CategoryDrawer
+      ref="categoryDrawerRef"
+      @success="handleCategoryRefresh"
     />
   </div>
 </template>

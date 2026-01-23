@@ -126,6 +126,22 @@ export interface ParsedViewConfig {
   leftTreeBusinessType?: string
   /** 是否为默认视图 */
   isDefault: boolean
+  /** 
+   * 分类体系名称（用户友好的名称）
+   * 
+   * 示例："设备类型分类"、"区域分类"、"任务分类"
+   */
+  categorySystemName?: string
+  /** 
+   * 视图分类体系的根分类ID
+   * 
+   * 语义说明：
+   * - 有值（number | string）：该视图配置了独立的分类体系，显示该分类的子节点作为分类树
+   * - null/undefined：该视图没有配置分类体系，不显示分类树（返回空数组）
+   * 
+   * 用途：在多视图页面中，不同视图可以使用不同的分类体系，通过指定根分类ID实现分类隔离
+   */
+  topLevelCategoryId?: number | string | null
 }
 
 /**

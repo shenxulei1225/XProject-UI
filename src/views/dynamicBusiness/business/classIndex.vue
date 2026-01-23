@@ -1,6 +1,8 @@
 <template>
   <TemplateRenderer
     :config="pageConfig"
+    :pattern-config="patternConfig"
+    :business-type="rawConfig?.config?.businessType"
     :loading="loading || menuIdInitializing"
     :error="error"
     @refresh="refresh"
@@ -8,10 +10,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TemplateRenderer from '@/engine/components/TemplateRenderer.vue'
+import { usePageConfigLoader } from '@/engine/hooks/usePageConfigLoader'
 import { useTemplateEngine } from '@/engine/hooks/useTemplateEngine'
+import { TemplateEngine } from '@/engine/TemplateEngine'
 import { getBusinessList } from '@/api/system/businessPortal'
 
 // 兼容入口：后端菜单仍可能配置 component = "dynamicBusiness/business/classIndex"
@@ -26,7 +30,9 @@ const businessType = computed(() => {
 })
 
 // menuId 解析
-const menuId = ref<number>(0)
+// 先尝试同步获取 menuId（从 route.meta.id），避免在 menuId 为 0 时立即加载
+const metaId = (route.meta as any)?.id
+const menuId = ref<number>(metaId ? Number(metaId) : 0)
 const menuIdInitializing = ref(false)
 
 const findMenuIdByBusinessType = async (code: string): Promise<number | undefined> => {
@@ -36,40 +42,117 @@ const findMenuIdByBusinessType = async (code: string): Promise<number | undefine
     const business = businessList.find((b: any) => b.code === code)
     return business?.menuId ? Number(business.menuId) : undefined
   } catch (error) {
-    console.error('[classIndex] 查找业务 menuId 失败:', error)
+    // API 调用失败是预期情况，使用 warn 而不是 error
+    console.warn('[classIndex] 查找业务 menuId 失败，将使用默认值:', error)
     return undefined
   }
 }
 
 const initMenuId = async () => {
+  // 如果已经有有效的 menuId，且 route.meta.id 也存在，不重复初始化
+  const metaId = (route.meta as any)?.id
+  if (metaId && menuId.value === Number(metaId)) {
+    return
+  }
+  
+  // 如果已经有有效的 menuId，且不是从 route.meta.id 获取的，也不重复初始化
+  // 除非 route.meta.id 发生了变化
+  if (menuId.value > 0 && !metaId) {
+    // 检查业务类型是否变化，如果没变化就不重新查找
+    return
+  }
+  
   menuIdInitializing.value = true
   try {
-    const metaId = (route.meta as any)?.id
     if (metaId) {
-      menuId.value = Number(metaId)
+      const newMenuId = Number(metaId)
+      // 只有当 menuId 真正变化时才更新
+      if (menuId.value !== newMenuId) {
+        menuId.value = newMenuId
+      }
       return
     }
     if (businessType.value) {
       const found = await findMenuIdByBusinessType(businessType.value)
       if (found) {
-        menuId.value = found
+        // 只有当 menuId 真正变化时才更新
+        if (menuId.value !== found) {
+          menuId.value = found
+        }
         return
       }
     }
-    menuId.value = 0
+    // 只有当 menuId 不是 0 时才设置为 0（避免不必要的更新）
+    if (menuId.value !== 0) {
+      menuId.value = 0
+    }
   } finally {
     menuIdInitializing.value = false
   }
 }
 
-watch([() => route.meta, () => route.params.code, businessType], () => {
-  initMenuId()
-}, { immediate: false })
+// 如果 route.meta.id 不存在，需要异步查找 menuId
+if (!metaId) {
+  watch([() => route.meta, () => route.params.code, businessType], () => {
+    initMenuId()
+  }, { immediate: true }) // 改为 immediate: true，立即执行一次
+} else {
+  // 如果已经有 metaId，仍然监听路由变化（可能切换路由）
+  watch([() => route.meta, () => route.params.code, businessType], () => {
+    initMenuId()
+  }, { immediate: false })
+}
 
-onMounted(() => {
-  initMenuId()
+// 统一加载配置（只调用一次 API）
+const { config: rawConfig, loading, error, refresh: refreshLoader } = usePageConfigLoader(menuId)
+
+// 添加日志追踪 businessType 传递
+watch(() => rawConfig.value?.config?.businessType, (newBusinessType) => {
+  console.log('[classIndex] 📋 配置中的 businessType:', {
+    newBusinessType,
+    rawConfigBusinessType: rawConfig.value?.config?.businessType,
+    routeCode: route.params.code,
+    routeQuery: route.query.query,
+    menuId: menuId.value,
+    willPassToTemplateRenderer: rawConfig.value?.config?.businessType
+  })
+}, { immediate: true })
+
+// 添加日志追踪配置加载和 businessType
+watch(() => rawConfig.value, (newConfig) => {
+  if (newConfig) {
+    console.log('[classIndex] 📋 配置加载完成:', {
+      menuId: menuId.value,
+      businessType: newConfig.config?.businessType,
+      pageType: newConfig.config?.pageType,
+      viewsCount: newConfig.config?.views?.length || 0,
+      routeCode: route.params.code,
+      routeQuery: route.query.query,
+      willPassToTemplateRenderer: newConfig.config?.businessType
+    })
+  }
+}, { immediate: true, deep: true })
+
+// 处理配置（解析 → 标准化 → 验证 → 提取模式配置）
+const templateEngine = new TemplateEngine()
+const processedConfig = computed(() => {
+  if (!rawConfig.value) return null
+  try {
+    return templateEngine.process(rawConfig.value)
+  } catch (e) {
+    console.error('[classIndex] 配置处理失败:', e)
+    return null
+  }
 })
 
-// 加载模板配置
-const { pageConfig, loading, error, refresh } = useTemplateEngine(menuId)
+// 使用页面配置
+const { pageConfig } = useTemplateEngine(processedConfig)
+
+// 提取模式配置
+const patternConfig = computed(() => processedConfig.value?.patternConfig || null)
+
+// 刷新配置
+const refresh = async () => {
+  await refreshLoader()
+}
 </script>

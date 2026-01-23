@@ -1,82 +1,101 @@
 /**
  * 模板引擎核心类
  * 
- * 负责解析页面配置、生成页面组件、加载数据
+ * 统一入口，协调各处理步骤
  * 
- * @see .kiro/specs/动态业务管理/页面模板引擎/design.md
+ * 职责：
+ * - 协调配置处理流程（解析 → 标准化 → 验证 → 提取模式配置）
+ * - 获取页面组件路径（根据pageType）
+ * 
+ * @see UI/配置架构分析与优化方案.md
  */
 
 import { ConfigParser } from './ConfigParser'
-import { ConfigCache } from './ConfigCache'
-import { PageConfigApi } from '@/api/system/pageConfig'
-import type { PageConfig, ParsedPageConfig, PageType } from './types'
-import { extractUserFriendlyMessage, getErrorMessage } from './ErrorMessages'
+import { ConfigNormalizer } from './ConfigNormalizer'
+import { ConfigValidator } from './ConfigValidator'
+import { PatternConfigExtractor } from './PatternConfigExtractor'
+import type { ParsedPageConfig } from './types'
+import type { PatternConfig } from '@/types/pattern-config'
+import type { PageConfigRespVO } from '@/api/system/pageConfig'
+import { getErrorMessage } from './ErrorMessages'
 
 /**
  * 页面组件路径映射
+ * 
+ * @todo 临时方案：当前使用硬编码映射
+ * - 需要采用注册机制实现页面组件动态注册
+ * - 注册机制应该支持：
+ *   1. 页面组件注册（pageType -> 组件路径）
+ *   2. 组件懒加载配置
+ *   3. 组件加载错误处理
+ *   4. 支持动态注册新页面类型，无需修改核心代码
  */
-const PAGE_COMPONENT_PATHS = {
-  'multi-tab-data-management': '@/views/dynamicBusiness/pages/MultiTabDataManagementPage.vue',
-  'single-pattern-page': '@/views/dynamicBusiness/pages/SinglePatternPage.vue',
-  'mixed-pattern-dashboard': '@/views/dynamicBusiness/pages/MixedPatternDashboard.vue'
-} as const
+const PAGE_COMPONENT_PATHS: Record<string, string> = {
+  'multi-tab-data-management': '@/engine/pages/MultiTabDataManagementPage.vue',
+  'single-pattern-page': '@/engine/pages/SinglePatternPage.vue',
+  'mixed-pattern-dashboard': '@/engine/pages/MixedPatternDashboard.vue'
+}
+
+/**
+ * 处理结果
+ */
+export interface ProcessResult {
+  /** 页面配置 */
+  pageConfig: ParsedPageConfig
+  /** 模式配置 */
+  patternConfig: PatternConfig
+}
 
 /**
  * 模板引擎类
  * 
- * 职责：
- * - 加载页面配置（从后端API）
- * - 解析页面配置（使用ConfigParser）
- * - 验证配置有效性
- * - 获取页面组件路径（根据pageType）
- * - 管理配置缓存
+ * 职责：统一入口，协调各处理步骤
  */
 export class TemplateEngine {
-  private configParser: ConfigParser
-  private configCache: ConfigCache
+  private parser: ConfigParser
+  private normalizer: ConfigNormalizer
+  private validator: ConfigValidator
+  private extractor: PatternConfigExtractor
 
   constructor() {
-    this.configParser = new ConfigParser()
-    this.configCache = new ConfigCache() // 默认 5 分钟 TTL
+    this.parser = new ConfigParser()
+    this.normalizer = new ConfigNormalizer()
+    this.validator = new ConfigValidator()
+    this.extractor = new PatternConfigExtractor()
   }
 
   /**
-   * 解析页面配置
+   * 处理配置（统一入口）
+   * 依次执行：解析 → 标准化 → 验证 → 提取模式配置
    * 
-   * 完整流程：
-   * 1. 检查缓存
-   * 2. 如果缓存存在且未过期，直接返回
-   * 3. 否则，加载PageConfig（从后端API）
-   * 4. 解析配置（使用ConfigParser）
-   * 5. 验证配置（使用ConfigParser.validate）
-   * 6. 缓存解析结果
-   * 
-   * @param menuId 菜单ID
-   * @returns 解析后的页面配置
-   * @throws {Error} 配置加载失败、解析失败或验证失败时抛出异常
+   * @param rawConfig 后端原始配置
+   * @returns 处理结果（包含页面配置和模式配置）
+   * @throws {Error} 配置处理失败时抛出异常
    */
-  async parseConfig(menuId: number): Promise<ParsedPageConfig> {
-    // 1. 检查缓存
-    const cached = this.configCache.get(menuId)
-    if (cached) {
-      console.log(`[TemplateEngine] 使用缓存的配置，menuId: ${menuId}`)
-      return cached
+  process(rawConfig: PageConfigRespVO): ProcessResult {
+    // 1. 解析（格式转换）
+    const parsed = this.parser.parse(rawConfig)
+
+    // 2. 标准化（业务逻辑处理）
+    const normalized = this.normalizer.normalize(parsed)
+
+    // 3. 验证
+    this.validator.validate(normalized, rawConfig)
+
+    // 4. 提取模式配置
+    const patternConfig = this.extractor.extract(rawConfig)
+
+    console.log('[TemplateEngine] 配置处理完成:', {
+      menuId: rawConfig.menuId,
+      pageType: normalized.pageType,
+      viewsCount: normalized.views.length,
+      pattern: patternConfig.pattern
+    })
+
+    return {
+      pageConfig: normalized,
+      patternConfig
     }
-
-    // 2. 加载PageConfig
-    const pageConfig = await this.loadPageConfig(menuId)
-
-    // 3. 解析配置
-    const parsed = this.configParser.parse(pageConfig)
-
-    // 4. 验证配置
-    this.validateConfig(parsed)
-
-    // 5. 缓存解析结果
-    this.configCache.set(menuId, parsed)
-    console.log(`[TemplateEngine] 配置已缓存，menuId: ${menuId}`)
-
-    return parsed
   }
 
   /**
@@ -85,11 +104,20 @@ export class TemplateEngine {
    * 根据pageType返回对应的页面组件路径
    * 调用方可以使用Vue的defineAsyncComponent动态加载组件
    * 
+   * 优化：single-pattern-page 也使用 MultiTabDataManagementPage 实现
+   * 当只有一个视图时，ViewSelector 会自动隐藏 Tab，实现统一维护
+   * 
    * @param config 解析后的页面配置
    * @returns 组件路径
    * @throws {Error} 不支持的页面类型时抛出异常
    */
   getComponentPath(config: ParsedPageConfig): string {
+    // 统一使用 MultiTabDataManagementPage 处理单视图和多视图
+    // 当 views.length <= 1 时，ViewSelector 会自动隐藏 Tab
+    if (config.pageType === 'single-pattern-page' || config.pageType === 'multi-tab-data-management') {
+      return PAGE_COMPONENT_PATHS['multi-tab-data-management']
+    }
+    
     const path = PAGE_COMPONENT_PATHS[config.pageType]
     
     if (!path) {
@@ -100,163 +128,61 @@ export class TemplateEngine {
   }
 
   /**
-   * 加载页面配置
-   * 
-   * 从后端API加载PageConfig，支持自动重试机制
-   * 
-   * @param menuId 菜单ID
-   * @param retries 重试次数，默认2次
-   * @returns 页面配置
-   * @throws {Error} 配置不存在或加载失败时抛出异常
-   */
-  async loadPageConfig(menuId: number, retries: number = 2): Promise<PageConfig> {
-    let lastError: Error | null = null
-    
-    for (let i = 0; i <= retries; i++) {
-      try {
-        const response = await PageConfigApi.getPageConfigByMenuId(menuId)
-        
-        if (!response) {
-          throw new Error(getErrorMessage('CONFIG_PARSE_ERROR'))
-        }
-
-        // 页面类型映射：将后端返回的类型映射到模板引擎支持的类型
-        const pageTypeMap: Record<string, PageType> = {
-          'data_management': 'multi-tab-data-management',
-          'multi-tab-data-management': 'multi-tab-data-management',
-          'single-pattern-page': 'single-pattern-page',
-          'mixed-pattern-dashboard': 'mixed-pattern-dashboard'
-        }
-        
-        const mappedPageType = pageTypeMap[response.pageType] || response.pageType as PageType
-        
-        // 如果类型被映射，记录日志
-        if (pageTypeMap[response.pageType] && pageTypeMap[response.pageType] !== response.pageType) {
-          console.log(`[TemplateEngine] 页面类型映射: ${response.pageType} -> ${mappedPageType}`)
-        }
-        
-        // 如果类型不在映射表中，记录警告（ConfigParser 会验证并抛出错误）
-        if (!pageTypeMap[response.pageType]) {
-          console.warn(`[TemplateEngine] 未知的页面类型: ${response.pageType}，将使用原始值`)
-        }
-
-        // 将后端响应转换为PageConfig格式
-        const pageConfig: PageConfig = {
-          pageType: mappedPageType,
-          config: response.config
-        }
-
-        // 如果之前有重试，记录成功信息
-        if (i > 0) {
-          console.log(`[TemplateEngine] 加载页面配置成功 (第 ${i + 1} 次尝试)`)
-        }
-
-        return pageConfig
-      } catch (error) {
-        lastError = error as Error
-        console.error(`[TemplateEngine] 加载页面配置失败 (尝试 ${i + 1}/${retries + 1}):`, error)
-        
-        // 如果不是最后一次尝试，等待后重试（指数退避）
-        if (i < retries) {
-          const delay = 1000 * (i + 1) // 1秒、2秒、3秒...
-          console.log(`[TemplateEngine] ${delay}ms 后重试...`)
-          await new Promise(resolve => setTimeout(resolve, delay))
-        }
-      }
-    }
-    
-    // 所有重试都失败，抛出错误
-    throw new Error(extractUserFriendlyMessage(lastError))
-  }
-
-  /**
-   * 验证配置
-   * 
-   * 委托给ConfigParser进行验证
-   * 
-   * @param config 解析后的配置
-   * @throws {Error} 配置验证失败时抛出异常
-   */
-  validateConfig(config: ParsedPageConfig): void {
-    try {
-      this.configParser.validate(config)
-    } catch (error) {
-      console.error('[TemplateEngine] 配置验证失败:', error)
-      throw error
-    }
-  }
-
-  /**
    * 获取默认视图
-   * 
-   * 委托给ConfigParser获取默认视图
    * 
    * @param config 解析后的配置
    * @returns 默认视图，如果没有视图返回null
    */
   getDefaultView(config: ParsedPageConfig) {
-    return this.configParser.getDefaultView(config)
+    if (!config.views || config.views.length === 0) {
+      return null
+    }
+
+    // 如果指定了默认视图ID，返回对应的视图
+    if (config.defaultViewId) {
+      const defaultView = config.views.find(v => v.id === config.defaultViewId)
+      if (defaultView) {
+        return defaultView
+      }
+    }
+
+    // 否则返回第一个标记为默认的视图
+    const markedDefaultView = config.views.find(v => v.isDefault)
+    if (markedDefaultView) {
+      return markedDefaultView
+    }
+
+    // 如果都没有，返回第一个视图
+    return config.views[0]
   }
 
   /**
    * 根据ID获取视图
-   * 
-   * 委托给ConfigParser根据ID查找视图
    * 
    * @param config 解析后的配置
    * @param viewId 视图ID
    * @returns 视图配置，如果不存在返回null
    */
   getViewById(config: ParsedPageConfig, viewId: string) {
-    return this.configParser.getViewById(config, viewId)
+    if (!config.views || config.views.length === 0) {
+      return null
+    }
+
+    return config.views.find(v => v.id === viewId) || null
   }
 
   /**
    * 根据ID获取区域
-   * 
-   * 委托给ConfigParser根据ID查找区域
    * 
    * @param config 解析后的配置
    * @param sectionId 区域ID
    * @returns 区域配置，如果不存在返回null
    */
   getSectionById(config: ParsedPageConfig, sectionId: string) {
-    return this.configParser.getSectionById(config, sectionId)
-  }
-
-  /**
-   * 清除配置缓存
-   * 
-   * @param menuId 菜单ID，如果不提供则清除所有缓存
-   */
-  clearCache(menuId?: number): void {
-    this.configCache.clear(menuId)
-    if (menuId !== undefined) {
-      console.log(`[TemplateEngine] 已清除缓存，menuId: ${menuId}`)
-    } else {
-      console.log('[TemplateEngine] 已清除所有缓存')
+    if (!config.sections || config.sections.length === 0) {
+      return null
     }
-  }
 
-  /**
-   * 获取缓存统计信息
-   * 
-   * @returns 缓存统计信息
-   */
-  getCacheStats() {
-    return this.configCache.getStats()
-  }
-
-  /**
-   * 清理过期的缓存
-   * 
-   * @returns 清理的缓存项数量
-   */
-  cleanExpiredCache(): number {
-    const count = this.configCache.cleanExpired()
-    if (count > 0) {
-      console.log(`[TemplateEngine] 已清理 ${count} 个过期缓存`)
-    }
-    return count
+    return config.sections.find(s => s.id === sectionId) || null
   }
 }

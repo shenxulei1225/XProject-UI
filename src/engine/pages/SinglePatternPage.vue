@@ -78,7 +78,7 @@ const {
   toggleCategorySearch,
   categoryTreeExpanded
 } = useCategoryTree({
-  currentBusinessType: computed(() => currentBusinessType.value),
+  rightContentBusinessType: computed(() => currentBusinessType.value),
     viewBusinessTypeCode: computed(() => activeView.value?.leftTreeBusinessType || currentBusinessType.value),
   patternStrategy,
   categoryDrawerRef,
@@ -111,7 +111,7 @@ const {
   handleEntityPageChange,
   handleEntityPageSizeChange
 } = useEntityList({
-  currentBusinessType: computed(() => currentBusinessType.value),
+  rightContentBusinessType: computed(() => currentBusinessType.value),
     viewBusinessTypeCode: computed(() => activeView.value?.leftTreeBusinessType || currentBusinessType.value),
   patternStrategy,
   showCategoryTree,
@@ -137,6 +137,7 @@ const handleCategoryNodeClickWrapper = (data: any, node?: any) => {
 
 // 显示全部
 const handleShowAll = () => {
+  showUncategorized.value = false
   handleViewAll()
   loadEntityList()
 }
@@ -144,6 +145,11 @@ const handleShowAll = () => {
 // 显示未分类
 const handleShowUncategorized = () => {
   showUncategorized.value = !showUncategorized.value
+  // 切换未分类状态时，需要重置选中的分类ID，确保状态正确
+  // 无论是开启还是关闭未分类，都应该重置分类选择，回到显示全部状态
+  handleViewAll()
+  // 重新加载实体列表，确保数据刷新
+  loadEntityList()
 }
 
 // 初始化加载

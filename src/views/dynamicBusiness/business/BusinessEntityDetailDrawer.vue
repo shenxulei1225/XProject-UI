@@ -15,7 +15,7 @@
         <div v-if="props.showCategoryTree" class="entity-category">
           <span class="category-label">分类：</span>
           <span class="category-value">
-            <template v-if="categoryToModelPath" style="color: #606266;">
+            <template v-if="categoryToModelPath">
               <template v-if="categoryToModelPath.includes(' > ')">
                 <span>{{ categoryToModelPath.split(' > ')[0] }}</span>
                 <span style="margin: 0 4px;">></span>

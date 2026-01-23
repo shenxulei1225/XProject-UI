@@ -57,8 +57,8 @@ const emit = defineEmits<{
 /** 当前激活的视图ID（内部状态） */
 const activeViewId = ref(props.activeView || (props.views.length > 0 ? props.views[0].id : ''))
 
-/** 是否显示 Tab 栏（至少有一个视图就显示） */
-const showTabs = computed(() => props.views.length > 0)
+/** 是否显示 Tab 栏（只有多个视图时才显示 Tab，单个视图时不显示） */
+const showTabs = computed(() => props.views.length > 1)
 
 // 监听外部 activeView 变化，同步内部状态
 watch(() => props.activeView, (newVal) => {

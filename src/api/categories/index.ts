@@ -92,3 +92,23 @@ export const batchCreateCategory = (categories: Array<{
 }>) => {
   return request.post({ url: '/system/category/batch-create', data: { categories } })
 }
+
+/**
+ * 拖拽分类（排序/改层级）
+ * 
+ * @param data 拖拽请求参数
+ * @param data.dragId 被拖拽的分类ID
+ * @param data.targetId 目标节点ID（BEFORE/AFTER 必填）
+ * @param data.targetParentId 目标父节点ID（INNER 必填；BEFORE/AFTER 可留空自动取目标父级）
+ * @param data.position 拖拽位置：BEFORE（在目标节点前面）、AFTER（在目标节点后面）、INNER（拖入目标节点内部）
+ * @param data.businessTypeCode 业务类型编码
+ */
+export const dragCategory = (data: {
+  dragId: number
+  targetId?: number
+  targetParentId?: number
+  position: 'BEFORE' | 'AFTER' | 'INNER'
+  businessTypeCode: string
+}) => {
+  return request.post({ url: '/system/category/drag', data })
+}

@@ -5,11 +5,11 @@
   </div>
   
   <!-- 普通节点 -->
-  <div 
+  <div
     v-else
     class="tree-node-content"
     :class="nodeClasses"
-    :draggable="data.isModel"
+    :draggable="data.isModel || isCategoryNode"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
     @dragover.prevent="handleDragOver"
@@ -37,7 +37,7 @@
 
     <!-- 模型节点的解除绑定操作（仅当前业务显示） -->
     <div 
-      v-if="data.isModel && isCurrentBusiness" 
+      v-if="data.isModel && isSameBusiness" 
       class="tree-node-actions model-unbind-action" 
       @click.stop
     >
@@ -50,22 +50,22 @@
 
     <!-- 分类节点的操作按钮（仅当前业务显示） -->
     <div 
-      v-if="isCategoryNode && isCurrentBusiness" 
+      v-if="isCategoryNode && isSameBusiness" 
       class="tree-node-actions" 
       @click.stop
     >
       <el-tooltip content="新增子分类" :disabled="isScrolling" :show-after="300" placement="top">
-        <el-button type="primary" link size="small" @click.stop="handleAddChild">
+        <el-button type="primary" link size="small" @click="handleAddChild">
           <el-icon><Plus /></el-icon>
         </el-button>
       </el-tooltip>
       <el-tooltip content="编辑" :disabled="isScrolling" :show-after="300" placement="top">
-        <el-button type="primary" link size="small" @click.stop="handleEdit">
+        <el-button type="primary" link size="small" @click="handleEdit">
           <el-icon><Edit /></el-icon>
         </el-button>
       </el-tooltip>
       <el-tooltip content="删除" :disabled="isScrolling" :show-after="300" placement="top">
-        <el-button type="danger" link size="small" @click.stop="handleDelete">
+        <el-button type="danger" link size="small" @click="handleDelete">
           <el-icon><Delete /></el-icon>
         </el-button>
       </el-tooltip>
@@ -91,8 +91,8 @@ const props = defineProps<{
   node: any
   /** 节点数据 */
   data: any
-  /** 是否为当前业务 */
-  isCurrentBusiness: boolean
+  /** 是否为相同业务类型 */
+  isSameBusiness: boolean
   /** 拖拽悬停的分类ID */
   dragOverCategoryId?: number | string | null
 }>()
@@ -109,7 +109,7 @@ const emit = defineEmits<{
   (e: 'dragend', event: DragEvent, data: any): void
   (e: 'dragover', event: DragEvent, data: any): void
   (e: 'dragleave', event: DragEvent, data: any): void
-  (e: 'drop', event: DragEvent, data: any): void
+  (e: 'drop', event: DragEvent, data: any, dropPosition: 'before' | 'after' | 'inner'): void
 }>()
 
 // 是否为叶子节点
@@ -122,7 +122,7 @@ const isEntityNode = computed(() => {
   return !props.data.isModel && 
          props.data.modelId && 
          !props.data.id?.toString().startsWith('model_') && 
-         !props.isCurrentBusiness
+         !props.isSameBusiness
 })
 
 // 是否为分类节点
@@ -130,10 +130,16 @@ const isCategoryNode = computed(() => {
   return !props.data.isModel && !props.data.modelId
 })
 
+// 当前节点的拖拽落点提示（仅用于视觉反馈）
+const hoverDropPosition = ref<'before' | 'after' | 'inner' | null>(null)
+
 // 节点样式类
 const nodeClasses = computed(() => ({
   'is-leaf': isLeafNode.value,
   'drag-over-category': props.dragOverCategoryId === props.data.id,
+  'drop-before': props.dragOverCategoryId === props.data.id && hoverDropPosition.value === 'before',
+  'drop-after': props.dragOverCategoryId === props.data.id && hoverDropPosition.value === 'after',
+  'drop-inner': props.dragOverCategoryId === props.data.id && hoverDropPosition.value === 'inner',
   'is-model-node': props.data.isModel,
   'is-entity-node': isEntityNode.value
 }))
@@ -145,16 +151,56 @@ const labelClasses = computed(() => ({
 }))
 
 // 事件处理
-const handleAddChild = () => emit('add-child', props.data)
-const handleEdit = () => emit('edit', props.data)
-const handleDelete = () => emit('delete', props.data)
+const handleAddChild = (event?: Event) => {
+  if (event) {
+    event.stopPropagation()
+  }
+  emit('add-child', props.data)
+}
+const handleEdit = (event?: Event) => {
+  if (event) {
+    event.stopPropagation()
+  }
+  emit('edit', props.data)
+}
+const handleDelete = (event?: Event) => {
+  if (event) {
+    event.stopPropagation()
+  }
+  emit('delete', props.data)
+}
 const handleUnbindModel = () => emit('unbind-model', props.data)
 
 const handleDragStart = (event: DragEvent) => emit('dragstart', event, props.data)
 const handleDragEnd = (event: DragEvent) => emit('dragend', event, props.data)
-const handleDragOver = (event: DragEvent) => emit('dragover', event, props.data)
-const handleDragLeave = (event: DragEvent) => emit('dragleave', event, props.data)
-const handleDrop = (event: DragEvent) => emit('drop', event, props.data)
+const handleDragOver = (event: DragEvent) => {
+  hoverDropPosition.value = computeDropPosition(event)
+  emit('dragover', event, props.data)
+}
+const handleDragLeave = (event: DragEvent) => {
+  hoverDropPosition.value = null
+  emit('dragleave', event, props.data)
+}
+
+const computeDropPosition = (event: DragEvent): 'before' | 'after' | 'inner' => {
+  const targetEl = event.currentTarget as HTMLElement | null
+  if (!targetEl) return 'inner'
+
+  // 采用三段式：上 25% -> before；下 25% -> after；中间 -> inner
+  const rect = targetEl.getBoundingClientRect()
+  const y = event.clientY - rect.top
+  const height = rect.height || 1
+
+  if (y <= height * 0.25) return 'before'
+  if (y >= height * 0.75) return 'after'
+  return 'inner'
+}
+
+const handleDrop = (event: DragEvent) => {
+  const dropPosition = computeDropPosition(event)
+  hoverDropPosition.value = null
+  emit('drop', event, props.data, dropPosition)
+}
 </script>
 
 <style scoped lang="scss">
@@ -179,6 +225,43 @@ const handleDrop = (event: DragEvent) => emit('drop', event, props.data)
   &.drag-over-category {
     background-color: #e6f7ff;
     border-radius: 4px;
+  }
+
+  // 拖拽落点指示器：同级 BEFORE/AFTER 用上下边线提示
+  &.drop-before {
+    position: relative;
+  }
+
+  &.drop-before::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    background-color: var(--el-color-primary);
+    border-radius: 2px;
+  }
+
+  &.drop-after {
+    position: relative;
+  }
+
+  &.drop-after::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background-color: var(--el-color-primary);
+    border-radius: 2px;
+  }
+
+  // INNER：保持背景提示即可（由 drag-over-category 提供），这里加一点强调边框
+  &.drop-inner {
+    outline: 1px dashed var(--el-color-primary-light-3);
+    outline-offset: -1px;
   }
 
   &.is-model-node {
@@ -214,6 +297,8 @@ const handleDrop = (event: DragEvent) => emit('drop', event, props.data)
     margin-left: 8px;
     flex-shrink: 0 !important; /* 强制不压缩 */
     white-space: nowrap !important; /* 强制不换行 */
+    pointer-events: auto; /* 确保可以接收点击事件 */
+    z-index: 10; /* 确保在节点内容之上 */
 
     &.model-unbind-action {
       .unbind-text {
@@ -231,6 +316,7 @@ const handleDrop = (event: DragEvent) => emit('drop', event, props.data)
     // 确保按钮不换行
     .el-button {
       flex-shrink: 0;
+      pointer-events: auto; /* 确保按钮可以点击 */
     }
   }
 

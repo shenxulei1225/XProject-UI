@@ -64,7 +64,7 @@
         <TreeNodeContent
           :node="node"
           :data="data"
-          :is-current-business="isCurrentBusiness"
+          :is-same-business="isCurrentBusiness"
           :drag-over-category-id="dragOverCategoryId"
           @add-child="handleAddChildCategory"
           @edit="handleEditCategory"
@@ -112,8 +112,12 @@ import type { BusinessTypeRelationRespVO } from '@/api/system/businessType'
 const props = withDefaults(defineProps<{
   /** 树数据 */
   treeData: any[]
-  /** 当前业务类型编码 */
-  currentBusinessType: string
+  /** 当前业务类型编码（用于左侧树） */
+  currentBusinessType?: string
+  /** 页面业务类型编码（用于判断是否为当前业务，显示解绑等操作） */
+  pageBusinessType?: string
+  /** 激活的业务类型编码（外部控制，用于同步左侧树的业务类型） */
+  activeBusinessTypeCode?: string
   /** 是否有关联业务 */
   hasRelatedBusiness?: boolean
   /** 关联业务关系列表 */
@@ -125,6 +129,9 @@ const props = withDefaults(defineProps<{
   /** 拖拽悬停的分类ID */
   dragOverCategoryId?: number | string | null
 }>(), {
+  currentBusinessType: '',
+  pageBusinessType: '',
+  activeBusinessTypeCode: '',
   hasRelatedBusiness: false,
   relatedBusinessRelations: () => [],
   hasSelection: false,
@@ -147,10 +154,32 @@ const emit = defineEmits<{
   (e: 'dragover', event: DragEvent, data: any): void
   (e: 'dragleave', event: DragEvent, data: any): void
   (e: 'drop', event: DragEvent, data: any): void
+  (e: 'model-dragstart', event: DragEvent, data: any): void
+  (e: 'model-dragend', event: DragEvent, data: any): void
+  (e: 'entity-dragstart', event: DragEvent, data: any): void
+  (e: 'entity-dragend', event: DragEvent, data: any): void
 }>()
 
-// 当前激活的业务类型
-const activeBusinessTypeCode = defineModel<string>('activeBusinessTypeCode', { default: '' })
+// 当前激活的业务类型代码（用于业务类型切换 Tab）
+// Vue3 性能优化：使用 computed 处理受控/非受控模式，避免不必要的 watch
+// - 如果外部传入了 activeBusinessTypeCode prop，使用外部值（受控模式）
+// - 否则使用内部 ref（非受控模式）
+// 注意：computed 会自动响应 props 变化，无需额外的 watch
+const internalActiveBusinessTypeCode = ref<string>(props.currentBusinessType || '')
+
+const activeBusinessTypeCode = computed({
+  get: () => {
+    // 受控模式：优先使用外部传入的值（computed 会自动响应 props 变化）
+    return props.activeBusinessTypeCode ?? internalActiveBusinessTypeCode.value
+  },
+  set: (value: string) => {
+    // 非受控模式：更新内部状态
+    // 受控模式下，setter 不会被调用（因为 v-model 会直接使用外部值）
+    if (props.activeBusinessTypeCode === undefined) {
+      internalActiveBusinessTypeCode.value = value
+    }
+  }
+})
 
 // 搜索状态
 const searchKeyword = ref('')
@@ -187,8 +216,11 @@ const handleScroll = () => {
 }
 
 // 是否为当前业务
+// 判断逻辑：左侧树的业务类型（activeBusinessTypeCode）是否等于页面业务类型（pageBusinessType）
+// 如果 pageBusinessType 未提供，则回退到 currentBusinessType（向后兼容）
 const isCurrentBusiness = computed(() => {
-  return activeBusinessTypeCode.value === props.currentBusinessType
+  const pageBusinessType = props.pageBusinessType || props.currentBusinessType || ''
+  return activeBusinessTypeCode.value === pageBusinessType
 })
 
 // 监听业务类型切换，重置首次加载状态并触发事件
@@ -235,11 +267,12 @@ const defaultExpandedKeys = computed(() => {
   }
   
   // 首次加载时只展开第一层节点，减少初始渲染的 DOM 节点数量
+  // 注意：当设置了 topLevelCategoryId 时，treeData 已经是第二层的节点
   if (props.treeData && props.treeData.length > 0) {
     return props.treeData
       .filter(node => node && node.id != null)
       .map(node => node.id)
-      .slice(0, 50) // 限制最多展开50个第一层节点，避免仍然渲染过多
+      .slice(0, 50) // 限制最多展开50个节点，避免仍然渲染过多
   }
   
   return []
@@ -266,34 +299,65 @@ const handleSearchBlur = () => {
   }
 }
 
+
 // 节点点击
 const handleNodeClick = (data: any, node?: any) => {
+  console.log('[CategoryTreeContent] 节点点击:', { data, node })
   emit('node-click', data, node)
 }
 
 // 节点展开：更新用户展开状态
 const handleNodeExpand = (data: any, node?: any) => {
-  if (treeRef.value) {
+  if (treeRef.value && node && data) {
     try {
+      const nodeKey = data.id || node.key || node.data?.id
+
+      // 强制设置节点为展开状态，确保状态同步
+      if (node.expand) {
+        node.expand()
+      }
+
+      // 确保节点在展开keys中
       const currentExpandedKeys = treeRef.value.store?.getExpandedKeys?.() || []
-      userExpandedKeysMap.value.set(activeBusinessTypeCode.value, currentExpandedKeys)
+      if (!currentExpandedKeys.includes(nodeKey) && !currentExpandedKeys.includes(String(nodeKey))) {
+        const newExpandedKeys = [...currentExpandedKeys, nodeKey]
+        treeRef.value.setExpandedKeys(newExpandedKeys)
+      }
+
+      // 更新缓存
+      userExpandedKeysMap.value.set(activeBusinessTypeCode.value, treeRef.value.store?.getExpandedKeys?.() || [])
+
     } catch (error) {
       console.warn('[CategoryTreeContent] 更新展开状态失败:', error)
     }
   }
 }
 
-// 节点收缩：更新用户展开状态
+// 节点折叠：更新用户展开状态
 const handleNodeCollapse = (data: any, node?: any) => {
-  if (treeRef.value) {
+  if (treeRef.value && node && data) {
     try {
+      const nodeKey = data.id || node.key || node.data?.id
+
+      // 强制设置节点为折叠状态，确保状态同步
+      if (node.collapse) {
+        node.collapse()
+      }
+
+      // 强制从展开keys中移除该节点
       const currentExpandedKeys = treeRef.value.store?.getExpandedKeys?.() || []
-      userExpandedKeysMap.value.set(activeBusinessTypeCode.value, currentExpandedKeys)
+      const filteredKeys = currentExpandedKeys.filter(key => key !== nodeKey && key !== String(nodeKey))
+      treeRef.value.setExpandedKeys(filteredKeys)
+
+      // 更新缓存
+      userExpandedKeysMap.value.set(activeBusinessTypeCode.value, filteredKeys)
+
     } catch (error) {
-      console.warn('[CategoryTreeContent] 更新展开状态失败:', error)
+      console.warn('[CategoryTreeContent] 更新折叠状态失败:', error)
     }
   }
 }
+
 
 // 新增分类
 const handleAddCategory = () => {
@@ -327,11 +391,29 @@ const handleViewAll = () => {
 
 // 拖拽事件
 const handleDragStart = (event: DragEvent, data: any) => {
-  emit('dragstart', event, data)
+  if (data?.isModel) {
+    // 模型节点：使用 model-dragstart 事件
+    emit('model-dragstart', event, data)
+  } else if (data?.isEntity) {
+    // 实体节点：使用 entity-dragstart 事件
+    emit('entity-dragstart', event, data)
+  } else {
+    // 分类节点：使用 dragstart 事件
+    emit('dragstart', event, data)
+  }
 }
 
 const handleDragEnd = (event: DragEvent, data: any) => {
-  emit('dragend', event, data)
+  if (data?.isModel) {
+    // 模型节点：使用 model-dragend 事件
+    emit('model-dragend', event, data)
+  } else if (data?.isEntity) {
+    // 实体节点：使用 entity-dragend 事件
+    emit('entity-dragend', event, data)
+  } else {
+    // 分类节点：使用 dragend 事件
+    emit('dragend', event, data)
+  }
 }
 
 const handleDragOver = (event: DragEvent, data: any) => {
@@ -352,8 +434,14 @@ provide('isScrolling', isScrolling)
 // 性能监控：监听树数据变化
 watch(() => props.treeData, (newData, oldData) => {
   console.log('[CategoryTreeContent] 树数据变化:', {
-    newData,
-    oldData
+    newDataCount: newData?.length || 0,
+    oldDataCount: oldData?.length || 0,
+    firstNode: newData?.[0] ? {
+      id: newData[0].id,
+      name: newData[0].name,
+      childrenCount: newData[0].children?.length || 0,
+      hasChildren: !!newData[0].children
+    } : null
   })
   if (newData && newData.length > 0) {
     const currentBusinessType = activeBusinessTypeCode.value
@@ -540,10 +628,16 @@ defineExpose({
     align-items: center;
     flex-wrap: nowrap; /* 防止内容换行 */
     
-    // 确保自定义节点内容占满宽度
-    > .el-tree-node__label,
-    > .custom-tree-node,
-    > div:last-child {
+    // 根据 Element Plus 官方文档：展开图标和 label 是并列的
+    // 确保展开图标可见且可点击
+    .el-tree-node__expand-icon {
+      flex-shrink: 0 !important;
+      pointer-events: auto !important;
+      cursor: pointer !important;
+    }
+    
+    // label 区域（自定义内容在这里）
+    > .el-tree-node__label {
       flex: 1;
       min-width: 0;
       display: flex;
@@ -551,13 +645,14 @@ defineExpose({
     }
   }
   
-  // 树节点内容样式
+  // 树节点内容样式（在 .el-tree-node__label 内部）
   .tree-node-content {
     display: flex;
     align-items: center;
     justify-content: space-between;
     width: 100%;
     flex-wrap: nowrap !important; /* 强制不换行 */
+    pointer-events: auto !important; /* 恢复默认点击行为 */
     
     .tree-node-main {
       flex: 1;
@@ -570,6 +665,7 @@ defineExpose({
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        pointer-events: auto !important; /* 恢复标签的点击和拖拽功能 */
       }
     }
     
@@ -577,6 +673,7 @@ defineExpose({
       flex-shrink: 0 !important; /* 强制不压缩 */
       white-space: nowrap !important; /* 强制不换行 */
       margin-left: 8px;
+      pointer-events: auto !important; /* 恢复操作按钮的点击功能 */
     }
   }
 }

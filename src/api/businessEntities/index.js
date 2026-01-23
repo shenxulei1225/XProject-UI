@@ -94,6 +94,23 @@ export const getBusinessEntityTree = (params) => {
   return request.get({ url: '/system/architecture/entity/tree', params })
 }
 
+// 统一实体查询接口（支持所有模式）
+// 通过 scene 参数明确表达查询意图，支持模式A/B/C/D的所有场景
+// params.scene 查询场景（必填）
+// params.businessTypeCode 业务类型编码（部分场景必填）
+// params.modelId 模型ID（部分场景必填）
+// params.categoryId 分类ID（部分场景必填）
+// params.entityId 实体ID（部分场景必填）
+// params.rootEntityId 根实体ID（部分场景必填）
+// params.entitySourceBusinessType 实体来源业务类型（模式C必填）
+// params.pageNo 页码（LIST形态时使用，默认1）
+// params.pageSize 每页条数（LIST形态时使用，默认20）
+// params.keyword 搜索关键词（可选）
+// 返回：实体列表（树形结构或平铺结构，根据场景而定）
+export const queryEntities = (params) => {
+  return request.get({ url: '/system/architecture/entity/query', params })
+}
+
 // 【模式G】按分类查询跨业务类型的实体
 // categoryId 分类ID（必填，如区域分类ID）
 // entitySourceBusinessType 实体来源业务类型（必填，如 equipment）

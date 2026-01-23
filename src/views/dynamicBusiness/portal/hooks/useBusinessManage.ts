@@ -6,7 +6,6 @@ import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { useUserStoreWithOut } from '@/store/modules/user'
-import da from 'dist-prod/assets/index-DJLCMpmQ'
 
 /**
  * 业务管理 Hook
@@ -30,6 +29,18 @@ export function useBusinessManage() {
     } catch (error: any) {
       console.error('加载业务列表失败:', error)
       
+      // 输出详细的错误信息用于调试
+      console.error('[loadBusinessList] 错误详情:', {
+        message: error?.message,
+        code: error?.code,
+        response: error?.response,
+        responseData: error?.response?.data,
+        responseStatus: error?.response?.status,
+        responseStatusText: error?.response?.statusText,
+        request: error?.request,
+        config: error?.config
+      })
+      
       // 根据错误类型显示不同消息
       let errorMessage = '加载业务列表失败'
       if (error?.code === 403 || error?.response?.status === 403) {
@@ -37,7 +48,15 @@ export function useBusinessManage() {
       } else if (error?.code === 401 || error?.response?.status === 401) {
         errorMessage = '登录已过期，请重新登录'
       } else if (error?.code === 500 || error?.response?.status === 500) {
-        errorMessage = '服务器错误，请稍后重试'
+        // 尝试从响应中获取更详细的错误信息
+        const responseData = error?.response?.data
+        if (responseData?.msg) {
+          errorMessage = `服务器错误: ${responseData.msg}`
+        } else if (responseData?.data?.msg) {
+          errorMessage = `服务器错误: ${responseData.data.msg}`
+        } else {
+          errorMessage = '服务器错误，请稍后重试。请查看控制台获取详细错误信息。'
+        }
       } else if (error?.message) {
         errorMessage = error.message
       }

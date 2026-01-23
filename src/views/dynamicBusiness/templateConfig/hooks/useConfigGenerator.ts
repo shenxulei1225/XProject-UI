@@ -27,6 +27,10 @@ export interface ViewConfig {
   isDefault: boolean
   enabled: boolean
   fields: string[]
+  /** 分类体系名称（用户友好的名称，如："设备类型分类"、"区域分类"） */
+  categorySystemName?: string
+  /** 视图分类体系的根分类ID（见 ViewConfig.topLevelCategoryId 的语义说明） */
+  topLevelCategoryId?: number | string | null
 }
 
 /**
@@ -139,57 +143,108 @@ export function useConfigGenerator() {
    */
   const validatePageConfig = (pageConfig: PageConfig | null): boolean => {
     if (!pageConfig) {
+      console.error('[validatePageConfig] 配置对象为空')
       return false
     }
 
     try {
       // 验证必填字段
       if (!pageConfig.pageName || pageConfig.pageName.trim() === '') {
-        throw new Error('页面名称不能为空')
+        const error = new Error('页面名称不能为空')
+        console.error('[validatePageConfig]', error.message, { pageConfig })
+        throw error
       }
 
       if (!pageConfig.businessType || pageConfig.businessType.trim() === '') {
-        throw new Error('业务类型不能为空')
+        const error = new Error('业务类型不能为空')
+        console.error('[validatePageConfig]', error.message, { pageConfig })
+        throw error
       }
 
       if (!pageConfig.pattern) {
-        throw new Error('架构模式不能为空')
+        const error = new Error('架构模式不能为空')
+        console.error('[validatePageConfig]', error.message, { pageConfig })
+        throw error
       }
 
       // 验证视图列表
+      // 注意：根据新的统一页面逻辑，单视图页面也使用 MultiTabDataManagementPage
+      // 但配置生成器应该始终生成至少一个视图（因为表单验证要求至少一个 Tab）
       if (!pageConfig.views || pageConfig.views.length === 0) {
-        throw new Error('视图列表不能为空')
+        const error = new Error('视图列表不能为空（至少需要配置一个 Tab）')
+        console.error('[validatePageConfig]', error.message, { pageConfig })
+        throw error
       }
 
       // 验证视图配置
       pageConfig.views.forEach((view, index) => {
         if (!view.id) {
-          throw new Error(`视图 ${index + 1} 的ID不能为空`)
+          const error = new Error(`视图 ${index + 1} 的ID不能为空`)
+          console.error('[validatePageConfig]', error.message, { view, index })
+          throw error
         }
 
         if (!view.name || view.name.trim() === '') {
-          throw new Error(`视图 ${index + 1} 的名称不能为空`)
+          const error = new Error(`视图 ${index + 1} 的名称不能为空`)
+          console.error('[validatePageConfig]', error.message, { view, index })
+          throw error
         }
 
         if (!view.pattern) {
-          throw new Error(`视图 ${index + 1} 的架构模式不能为空`)
+          const error = new Error(`视图 ${index + 1} 的架构模式不能为空`)
+          console.error('[validatePageConfig]', error.message, { view, index })
+          throw error
+        }
+
+        // 验证 pattern 值是否有效
+        if (!['A', 'B', 'C', 'D'].includes(view.pattern)) {
+          const error = new Error(`视图 ${index + 1} 的架构模式无效: ${view.pattern}，必须是 A、B、C 或 D`)
+          console.error('[validatePageConfig]', error.message, { view, index })
+          throw error
         }
       })
 
       // 验证默认视图
       const defaultViews = pageConfig.views.filter(v => v.isDefault)
       if (defaultViews.length === 0) {
-        throw new Error('必须有一个默认视图')
+        const error = new Error('必须有一个默认视图（第一个 Tab 应设置为默认视图）')
+        console.error('[validatePageConfig]', error.message, { 
+          views: pageConfig.views.map(v => ({ id: v.id, name: v.name, isDefault: v.isDefault }))
+        })
+        throw error
       }
 
       if (defaultViews.length > 1) {
-        throw new Error('只能有一个默认视图')
+        const error = new Error(`只能有一个默认视图，但发现 ${defaultViews.length} 个`)
+        console.error('[validatePageConfig]', error.message, { 
+          defaultViews: defaultViews.map(v => ({ id: v.id, name: v.name }))
+        })
+        throw error
       }
 
+      console.log('[validatePageConfig] 配置验证通过', {
+        pageName: pageConfig.pageName,
+        businessType: pageConfig.businessType,
+        pattern: pageConfig.pattern,
+        viewsCount: pageConfig.views.length,
+        defaultView: defaultViews[0]?.name
+      })
       return true
 
     } catch (error: any) {
-      console.error('PageConfig 验证失败:', error)
+      console.error('[validatePageConfig] 配置验证失败:', error.message, error)
+      // 将错误信息附加到错误对象上，方便调用方获取详细错误
+      if (error instanceof Error) {
+        (error as any).validationDetails = {
+          pageConfig: pageConfig ? {
+            pageName: pageConfig.pageName,
+            businessType: pageConfig.businessType,
+            pattern: pageConfig.pattern,
+            viewsCount: pageConfig.views?.length || 0
+          } : null
+        }
+      }
+      // 返回 false 而不是抛出错误，保持向后兼容
       return false
     }
   }

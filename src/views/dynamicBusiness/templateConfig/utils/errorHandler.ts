@@ -211,13 +211,18 @@ export class ErrorHandler {
       }
     }
 
-    // 业务错误
-    if (status === 400 && data && data.msg) {
+    // 业务错误（400 或其他业务相关错误）
+    if ((status === 400 || status === 500) && data && data.msg) {
       return {
         type: ErrorType.BUSINESS,
         title: '操作失败',
-        message: data.msg,
-        suggestions: ['检查配置是否正确', '稍后重试'],
+        message: data.msg || '操作未能完成，请稍后重试',
+        suggestions: [
+          data.msg?.includes('重复') ? '检查页面名称是否重复' : '检查配置是否正确',
+          data.msg?.includes('业务类型') ? '检查业务类型是否存在' : '检查Tab配置是否正确',
+          '查看控制台获取详细错误信息',
+          '稍后重试'
+        ],
         detail: response
       }
     }

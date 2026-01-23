@@ -3,20 +3,61 @@
  * 
  * 负责实体列表数据的加载、过滤和操作
  * 
- * @see XProject/.kiro/specs/architecture-pattern-alignment/design.md
  */
 
 import { ref, computed, reactive, watch } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as BusinessEntityApi from '@/api/businessEntities'
-import * as BusinessModelApi from '@/api/businessModels'
 import type { UsePatternStrategyReturn } from '@/hooks/web/usePatternStrategy'
 import type { ProColumn } from '@/components/ProTable/index.vue'
+import { EntityQueryScene, type EntityQueryParams as EntityQuerySceneParams } from '@/types/entity-query-scene'
 
 // 全局加载锁：防止多个 hook 实例之间的重复调用
 const globalLoadingPromises = new Map<string, Promise<void>>()
 const globalEntityNamesLoadingPromises = new Map<string, Promise<void>>()
+
+/**
+ * 解析 API 响应数据为数组
+ * 支持多种响应格式：直接数组、{ list }、{ records }、{ data }
+ */
+const parseApiResponse = (res: any): any[] => {
+  if (Array.isArray(res)) return res
+  if (res?.list && Array.isArray(res.list)) return res.list
+  if (res?.records && Array.isArray(res.records)) return res.records
+  if (res?.data && Array.isArray(res.data)) return res.data
+  return []
+}
+
+/**
+ * 解析分页 API 响应数据
+ * 支持格式：{ list, total }、{ records, total }、{ data, total }、PageResult
+ * 返回 { list, total }
+ */
+const parsePageResponse = (res: any): { list: any[], total: number } => {
+  // 如果是数组，直接返回（兼容旧格式）
+  if (Array.isArray(res)) {
+    return { list: res, total: res.length }
+  }
+  
+  // 如果是 PageResult 格式 { list, total }
+  if (res?.list && Array.isArray(res.list) && typeof res.total === 'number') {
+    return { list: res.list, total: res.total }
+  }
+  
+  // 如果是其他格式 { records, total } 或 { data, total }
+  if (res?.records && Array.isArray(res.records) && typeof res.total === 'number') {
+    return { list: res.records, total: res.total }
+  }
+  
+  if (res?.data && Array.isArray(res.data) && typeof res.total === 'number') {
+    return { list: res.data, total: res.total }
+  }
+  
+  // 兼容旧格式：只有 list，没有 total
+  const list = parseApiResponse(res)
+  return { list, total: list.length }
+}
 
 /**
  * 实体查询参数
@@ -97,10 +138,10 @@ export interface UseEntityListReturn {
  * useEntityList 选项
  */
 export interface UseEntityListOptions {
-  /** 当前业务类型代码 */
-  currentBusinessType: Ref<string | undefined>
+  /** 右侧实体列表的业务类型代码 */
+  rightContentBusinessType: Ref<string | undefined>
   /** 视图的业务类型代码（用于左侧树，支持多视图切换） */
-  viewBusinessTypeCode: Ref<string>
+  viewBusinessTypeCode: Ref<string> | ComputedRef<string>
   /** 模式策略 */
   patternStrategy: UsePatternStrategyReturn
   /** 是否显示分类树 */
@@ -113,8 +154,6 @@ export interface UseEntityListOptions {
   deviceTypeSelectDialogRef: Ref<any>
   /** 选中的分类ID */
   selectedCategoryId: Ref<string | number | null>
-  /** 是否显示未分类实体 */
-  showUncategorized?: Ref<boolean>
   /** 分类刷新回调 */
   onCategoryRefresh?: () => Promise<void>
 }
@@ -124,7 +163,7 @@ export interface UseEntityListOptions {
  */
 export function useEntityList(options: UseEntityListOptions): UseEntityListReturn {
   const {
-    currentBusinessType,
+    rightContentBusinessType,
     viewBusinessTypeCode,
     patternStrategy,
     showCategoryTree,
@@ -132,7 +171,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     businessEntityDetailDrawerRef,
     deviceTypeSelectDialogRef,
     selectedCategoryId,
-    showUncategorized,
     onCategoryRefresh
   } = options
 
@@ -140,6 +178,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   const entityList = ref<any[]>([])
   const entityLoading = ref(false)
   const entityTotal = ref(0)
+  const isUsingPagination = ref(false) // 标记是否使用分页
   const entityQueryParams = reactive<EntityQueryParams>({
     pageNo: 1,
     pageSize: 10,
@@ -303,13 +342,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           matches = false
         }
       }
-      // 暂时移除 modelName 搜索过滤
-      // if (entityQueryParams.modelName) {
-      //   const keyword = entityQueryParams.modelName.toLowerCase()
-      //   if (!node.modelName?.toLowerCase().includes(keyword)) {
-      //     matches = false
-      //   }
-      // }
       if (entityQueryParams.status !== undefined && entityQueryParams.status !== null) {
         if (node.status !== entityQueryParams.status) {
           matches = false
@@ -347,45 +379,10 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   }
 
   /**
-   * 递归过滤未分类的实体（没有绑定分类的实体）
-   */
-  const filterUncategorized = (nodes: any[]): any[] => {
-    const result: any[] = []
-    for (const node of nodes) {
-      // 检查实体是否有分类绑定（通过 categoryToModelPath 或 categoryId 判断）
-      const hasCategoryBinding = node.categoryToModelPaths && node.categoryToModelPaths.length > 0 && 
-        node.categoryToModelPaths.some((path: string) => path.includes(' > '))
-      
-      let filteredChildren: any[] = []
-      if (node.children && Array.isArray(node.children) && node.children.length > 0) {
-        filteredChildren = filterUncategorized(node.children)
-      }
-      
-      // 如果实体没有分类绑定，或者有未分类的子节点，则保留
-      if (!hasCategoryBinding || filteredChildren.length > 0) {
-        const filteredNode = { ...node }
-        if (filteredChildren.length > 0) {
-          filteredNode.children = filteredChildren
-        } else if (hasCategoryBinding) {
-          // 如果当前节点有分类但子节点有未分类的，不包含当前节点本身
-          continue
-        }
-        result.push(filteredNode)
-      }
-    }
-    return result
-  }
-
-  /**
    * 过滤后的实体列表
    */
   const filteredEntities = computed(() => {
     let entities: any[] = [...entityList.value]
-    
-    // 未分类过滤
-    if (showUncategorized?.value) {
-      entities = filterUncategorized(entities)
-    }
     
     // 搜索过滤（暂时移除 modelName）
     if (entityQueryParams.name ||
@@ -395,102 +392,18 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     return entities
   })
 
-  // 更新实体总数
+  // 更新实体总数（只在非分页场景下更新，分页场景使用后端返回的 total）
   watch(
     () => filteredEntities.value,
     (newEntities) => {
-      entityTotal.value = countTreeNodes(newEntities)
+      // 只有在非分页场景下，才根据前端过滤结果更新总数
+      // 分页场景的总数由后端返回，不应该被前端过滤影响
+      if (!isUsingPagination.value) {
+        entityTotal.value = countTreeNodes(newEntities)
+      }
     },
     { immediate: true }
   )
-
-  /**
-   * 批量预加载模型信息（只获取模型名称）
-   */
-  const preloadModelInfoBatch = async (modelIds: (string | number)[]): Promise<void> => {
-    const uncachedIds = modelIds.filter(id => !modelInfoCache.value[id])
-    if (uncachedIds.length === 0) return
-
-    try {
-      const res = await BusinessModelApi.getBusinessModelsBatch(uncachedIds.map(id => Number(id)))
-      const models = (Array.isArray(res) && res) || (res as any)?.data || res || []
-
-      models.forEach((model: any) => {
-        if (model && model.id) {
-          modelInfoCache.value[model.id] = {
-            name: model.name || ''
-          }
-        }
-      })
-
-      uncachedIds.forEach(id => {
-        if (!modelInfoCache.value[id]) {
-          modelInfoCache.value[id] = { name: '' }
-        }
-      })
-    } catch (error) {
-      console.error('批量获取模型信息失败', error)
-      uncachedIds.forEach(id => {
-        if (!modelInfoCache.value[id]) {
-          modelInfoCache.value[id] = { name: '' }
-        }
-      })
-    }
-  }
-
-  /**
-   * 批量预加载模型字段
-   */
-  const preloadModelFieldsBatch = async (modelIds: (string | number)[]): Promise<void> => {
-    const uncachedIds = modelIds.filter(id => !modelFieldsCache.value[id])
-    if (uncachedIds.length === 0) return
-
-    try {
-      const res = await BusinessModelApi.getModelFieldsBatch(uncachedIds.map(id => Number(id)))
-      const fieldsMap = (res as any)?.data || res || {}
-
-      Object.entries(fieldsMap).forEach(([modelIdStr, fields]: [string, any]) => {
-        const modelId = Number(modelIdStr)
-        const fieldArray = Array.isArray(fields) ? fields : []
-
-        const fieldMap: Record<string, any> = {}
-        fieldArray.forEach((fieldConfig: any) => {
-          if (fieldConfig.field && fieldConfig.field.id) {
-            fieldMap[fieldConfig.field.id] = {
-              name: fieldConfig.field.name || '',
-              unit: fieldConfig.field.unit || '',
-              type: fieldConfig.field.type,
-              targetBusinessType: fieldConfig.targetBusinessType,
-              targetModelCode: fieldConfig.targetModelCode,
-              displayFieldCode: fieldConfig.displayFieldCode || fieldConfig.targetNameFieldCode
-            }
-          }
-        })
-
-        modelFieldsCache.value[modelId] = fieldMap
-      })
-
-      uncachedIds.forEach(id => {
-        if (!modelFieldsCache.value[id]) {
-          modelFieldsCache.value[id] = {}
-        }
-      })
-    } catch (error) {
-      console.error('批量获取模型字段失败', error)
-      uncachedIds.forEach(id => {
-        if (!modelFieldsCache.value[id]) {
-          modelFieldsCache.value[id] = {}
-        }
-      })
-    }
-  }
-
-  /**
-   * 获取模型信息
-   */
-  const getModelInfoFromCache = (modelId: string | number) => {
-    return modelInfoCache.value[modelId] || { name: '' }
-  }
 
   /**
    * 获取模型字段
@@ -569,7 +482,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           try {
             const { TemplateModelApi } = await import('@/api/template')
             const modelsRes = await TemplateModelApi.listModelsByBusinessType(targetBusinessType)
-            const models = (Array.isArray(modelsRes) && modelsRes) || (modelsRes as any)?.data || (modelsRes as any)?.list || []
+            const models = parseApiResponse(modelsRes)
             const targetModel = models?.find((m: any) => m.code === targetModelCode)
             if (targetModel) {
               params.modelId = targetModel.id
@@ -589,12 +502,12 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
         })
         const res = await BusinessEntityApi.getBusinessEntityList(params)
+        const entities = parseApiResponse(res)
         console.log('[loadEntityNames] 🔵 API 响应: getBusinessEntityList', {
           requestId,
           lockKey,
-          entitiesCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
+          entitiesCount: entities.length
         })
-      const entities = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
 
       entities.forEach((entity: any) => {
         const cacheKey = `${targetBusinessType}_${entity.id}`
@@ -640,19 +553,19 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
    * 模型信息的加载应该在点击"模型管理"或"添加实体"时触发
    */
   const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
+    // 确保输入是数组
+    if (!Array.isArray(tree)) {
+      console.error('[enrichEntityTree] ❌ 输入数据不是数组:', tree)
+      return []
+    }
+
     const processNode = (node: any): any => {
-      // 暂时移除 modelName，只保留 fieldMap（自定义字段可能需要）
-      // let modelName = ''
       let fieldMap = {} as Record<string, any>
 
       if (node.modelId) {
-        // 只从缓存中获取，不主动加载
-        // const modelInfo = getModelInfoFromCache(node.modelId)
-        // modelName = modelInfo.name || '' // 如果缓存中没有，显示空字符串
-        fieldMap = getModelFieldsFromCache(node.modelId) || {} // 如果缓存中没有，使用空对象
+        fieldMap = getModelFieldsFromCache(node.modelId) || {}
       }
 
-      // 暂时不添加 modelName，测试是否还会触发重复调用
       const enrichedNode = { ...node, fieldMap }
 
       if (node.children && Array.isArray(node.children) && node.children.length > 0) {
@@ -740,6 +653,19 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
       console.log('[enrichEntityTree] 未发现 ENTITY_REF 字段，跳过实体名称加载')
     }
 
+    console.log('[enrichEntityTree] 数据增强完成，返回树数据:', {
+      inputCount: tree.length,
+      outputCount: enrichedTree.length,
+      isArray: Array.isArray(enrichedTree),
+      sample: enrichedTree.slice(0, 3).map(n => ({ id: n.id, name: n.name, hasChildren: !!n.children }))
+    })
+
+    // 确保返回的是数组
+    if (!Array.isArray(enrichedTree)) {
+      console.error('[enrichEntityTree] ❌ 返回的数据不是数组:', enrichedTree)
+      return []
+    }
+
     return enrichedTree
   }
 
@@ -750,7 +676,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
    * 保留此函数是为了向后兼容，但实际不会被调用
    */
   const loadModelList = async () => {
-    const businessTypeCode = currentBusinessType.value
+    const businessTypeCode = rightContentBusinessType.value
     const callStack = new Error().stack
     const callerInfo = callStack?.split('\n')[2]?.trim() || 'unknown'
     console.warn('[loadModelList] ⚠️ 此函数已被废弃，不应被调用', {
@@ -784,10 +710,10 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   const loadEntityList = async (modelId: string | number | null = null, categoryId: string | number | null = null, forceRefresh: boolean = false) => {
     // 计算本次加载实际使用的业务类型：
     // 1. 优先使用模式策略里的 dmBusinessType（即 dmConfig.businessType）
-    // 2. 其次使用 currentBusinessType（路由上的业务类型）
+    // 2. 其次使用 rightContentBusinessType（路由上的业务类型）
     const effectiveBusinessType =
       patternStrategy.dmBusinessType.value ||
-      currentBusinessType.value ||
+      rightContentBusinessType.value ||
       ''
 
     // 如果当前既没有 dmConfig.businessType，也没有路由业务类型，就不发请求
@@ -795,7 +721,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     if (!effectiveBusinessType) {
       console.warn('[loadEntityList] 跳过加载：暂无有效业务类型', {
         dmBusinessType: patternStrategy.dmBusinessType.value,
-        currentBusinessType: currentBusinessType.value,
+        rightContentBusinessType: rightContentBusinessType.value,
         modelId,
         categoryId
       })
@@ -808,50 +734,43 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     // 生成加载锁的 key（使用更精确的 key，包括所有参数）
     const lockKey = `entity_${effectiveBusinessType}_${modelId || 'null'}_${categoryId || 'null'}`
     
-    // 调试日志：记录调用信息
-    const callStack = new Error().stack
-    const callerInfo = callStack?.split('\n')[2]?.trim() || 'unknown'
-    // console.log('[loadEntityList] 调用开始:', {
-    //   lockKey,
-    //   modelId,
-    //   categoryId,
-    //   forceRefresh,
-    //   businessType: currentBusinessType.value,
-    //   hasLock: loadingPromises.has(lockKey),
-    //   caller: callerInfo,
-    //   timestamp: new Date().toISOString()
-    // })
     
     // 检查是否有正在进行的加载（非强制刷新时）
+    // 注意：如果参数不同（modelId 或 categoryId 不同），应该允许并发请求
+    // 因为 lockKey 包含了 modelId 和 categoryId，所以不同参数的请求不会冲突
     if (!forceRefresh && loadingPromises.has(lockKey)) {
-      // 等待正在进行的请求完成
-      // console.warn('[loadEntityList] ⚠️ 检测到重复调用，等待已有请求完成:', {
-        // lockKey,
-        // caller: callerInfo,
-        // existingCaller: loadingPromises.get(lockKey)
-      // })
+      // 等待正在进行的请求完成（相同参数的请求）
+      console.log('[loadEntityList] ⚠️ 检测到相同参数的重复调用，等待已有请求完成:', {
+        lockKey,
+        modelId,
+        categoryId
+      })
       try {
         await loadingPromises.get(lockKey)
-        // console.log('[loadEntityList] ✅ 等待已有请求完成，跳过本次调用')
+        console.log('[loadEntityList] ✅ 等待已有请求完成，跳过本次调用')
+        return
       } catch (error) {
         // 如果之前的请求失败，继续执行新的请求
-        // console.warn('[loadEntityList] ⚠️ 之前的请求失败，继续执行新的请求', error)
+        console.warn('[loadEntityList] ⚠️ 之前的请求失败，继续执行新的请求', error)
+        // 清除失败的锁，继续执行新的请求
+        loadingPromises.delete(lockKey)
       }
-      return
     }
     
     // 创建加载 Promise（先设置锁，再执行，避免并发问题）
-    // console.log('[loadEntityList] 🔒 设置锁并开始加载:', lockKey)
+    console.log('[loadEntityList] 🔒 开始加载实体列表:', {
+      lockKey,
+      modelId,
+      categoryId,
+      effectiveBusinessType,
+      currentSequence,
+      loadSequence
+    })
     const loadPromise = (async () => {
+      console.log('[loadEntityList] 🚀 开始执行加载任务:', lockKey)
       entityLoading.value = true
       try {
-        // console.log('[loadEntityList] 📡 发起 API 请求:', {
-        //   lockKey,
-        //   businessType: currentBusinessType.value,
-        //   modelId,
-        //   categoryId
-        // })
-        const { isPatternC, currentLeftTreeBusinessType } = patternStrategy
+        const { isPatternC, currentPattern } = patternStrategy
         
         // 当前页面右侧列表实际使用的业务类型（可能来自 dmConfig.businessType）
         const rightListBusinessType = effectiveBusinessType
@@ -860,112 +779,186 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         console.log('[loadEntityList] 当前业务类型与查询参数:', {
           businessType: rightListBusinessType,
           isPatternC: isPatternC.value,
+          currentPattern: currentPattern.value,
           modelId,
-          categoryId,
-          from: callerInfo
+          categoryId
         })
         
-        let list: any[] = []
+        // 根据参数和模式确定 Scene
+        let scene: EntityQueryScene
+        const isPatternA = currentPattern.value === 'A'
+        const isPatternB = currentPattern.value === 'B'
+        const isPatternCValue = isPatternC.value
         
-        if (isPatternC.value) {
+        if (isPatternCValue) {
+          // 模式C
           if (categoryId) {
-            // 选中分类：获取该分类下关联的实体
-            const res = await BusinessEntityApi.getEntitiesByCategoryCrossBusiness(
-              categoryId as number,
-              rightListBusinessType!
-            )
-            list = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
+            scene = EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS
           } else {
-            // 未选中分类（"查看全部"）：获取当前业务类型的全部实体
-            const params: any = {
-              businessTypeCode: rightListBusinessType
-            }
-            if (modelId) {
-              params.modelId = modelId
-            }
-            const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-            // console.log('[loadEntityList] 🔵 实际调用 API: getBusinessEntityTree', {
-            //   requestId,
-            //   lockKey,
-            //   params,
-            //   timestamp: new Date().toISOString(),
-            //   callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
-            // })
-            const res = await BusinessEntityApi.getBusinessEntityTree(params)
-            // console.log('[loadEntityList] 🔵 API 响应: getBusinessEntityTree', {
-            //   requestId,
-            //   lockKey,
-            //   resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
-            // })
-            list = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
+            scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
+          }
+        } else if (isPatternA) {
+          // 模式A
+          if (categoryId) {
+            scene = EntityQueryScene.PATTERN_A_CATEGORY_ENTITIES
+          } else {
+            scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
+          }
+        } else if (isPatternB) {
+          // 模式B
+          if (modelId) {
+            scene = EntityQueryScene.PATTERN_B_MODEL_ENTITIES
+          } else if (categoryId) {
+            scene = EntityQueryScene.PATTERN_B_CATEGORY_ENTITIES
+          } else {
+            scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
           }
         } else {
-          // 模式A/B：使用标准 API，自动使用当前页面的 businessType
-          const params: any = {
-            businessTypeCode: rightListBusinessType
-          }
-
-          if (modelId) {
-            params.modelId = modelId
-          }
-
-          if (categoryId) {
-            params.categoryId = categoryId
-          }
-
-          const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-          // console.log('[loadEntityList] 🔵 实际调用 API: getBusinessEntityTree', {
-          //   requestId,
-          //   lockKey,
-          //   params,
-          //   timestamp: new Date().toISOString(),
-          //   callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
-          // })
-          const res = await BusinessEntityApi.getBusinessEntityTree(params)
-          // console.log('[loadEntityList] 🔵 API 响应: getBusinessEntityTree', {
-          //   requestId,
-          //   lockKey,
-          //   resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
-          // })
-          list = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
+          // 默认：查看全部
+          scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
         }
+        
+        // 构建请求参数
+        const params: EntityQuerySceneParams = {
+          scene,
+          businessTypeCode: rightListBusinessType
+        }
+        
+        // 判断是否为"查看全部"场景（没有 modelId、categoryId 和搜索关键词）
+        const keyword = entityQueryParams.name?.trim() || ''
+        const hasKeyword = keyword !== ''
+        const isViewAll = scene === EntityQueryScene.PATTERN_ABC_ALL_ENTITIES && !modelId && !categoryId && !hasKeyword
+        
+        // 对于"查看全部"的场景，不传递分页参数，返回所有实体
+        // 对于其他场景（包括有搜索关键词的情况），使用分页参数
+        if (!isViewAll) {
+          params.pageNo = entityQueryParams.pageNo || 1
+          params.pageSize = entityQueryParams.pageSize || 20
+        }
+        
+        // 如果有搜索关键词，传递给后端进行过滤
+        if (hasKeyword) {
+          params.keyword = keyword
+        }
+        
+        if (modelId) {
+          params.modelId = modelId
+        }
+        
+        if (categoryId) {
+          params.categoryId = categoryId
+        }
+        
+        // 模式C：跨业务类型查询必须传递 entitySourceBusinessType
+        // 优先使用 patternStrategy.entitySourceBusinessType，否则使用 rightListBusinessType
+        if (scene === EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS) {
+          const entitySourceBusinessType = patternStrategy.entitySourceBusinessType.value || rightListBusinessType
+          if (!entitySourceBusinessType) {
+            console.error('[loadEntityList] ❌ 模式C查询跨业务类型实体时，entitySourceBusinessType 参数不能为空', {
+              patternStrategyEntitySourceBusinessType: patternStrategy.entitySourceBusinessType.value,
+              rightListBusinessType,
+              categoryId
+            })
+            entityList.value = []
+            entityLoading.value = false
+            return
+          }
+          params.entitySourceBusinessType = entitySourceBusinessType
+          console.log('[loadEntityList] 📋 模式C参数设置:', {
+            categoryId,
+            entitySourceBusinessType,
+            source: patternStrategy.entitySourceBusinessType.value ? 'patternStrategy' : 'rightListBusinessType'
+          })
+        }
+        
+        console.log('[loadEntityList] 🔵 调用新统一接口 queryEntities', {
+          params,
+          scene,
+          businessTypeCode: rightListBusinessType,
+          modelId,
+          categoryId,
+          entitySourceBusinessType: params.entitySourceBusinessType
+        })
+        
+        // 调用新接口
+        const res = await BusinessEntityApi.queryEntities(params)
+        const { list, total } = parsePageResponse(res)
+        
+        console.log('[loadEntityList] 🔵 API 响应: queryEntities', {
+          resultCount: list.length,
+          total,
+          scene,
+          hasPagination: !isViewAll
+        })
 
         // 打印接口原始返回数据（只截取前 10 条，避免控制台卡顿）
         console.log('[loadEntityList] 接口返回原始数据:', {
           businessType: rightListBusinessType,
           total: Array.isArray(list) ? list.length : 0,
-          sample: Array.isArray(list) ? list.slice(0, 10) : list
+          sample: Array.isArray(list) ? list.slice(0, 10) : list,
+          isArray: Array.isArray(list),
+          listType: typeof list
         })
         
         const enrichedTree = await enrichEntityTree(list)
+        
+        console.log('[loadEntityList] 数据增强完成:', {
+          originalCount: Array.isArray(list) ? list.length : 0,
+          enrichedCount: Array.isArray(enrichedTree) ? enrichedTree.length : 0,
+          isArray: Array.isArray(enrichedTree),
+          currentSequence,
+          loadSequence,
+          willUpdate: currentSequence === loadSequence
+        })
 
         // 只在这是当前最新的一次请求时才更新列表，避免旧请求覆盖新数据
         if (currentSequence === loadSequence) {
-          entityList.value = enrichedTree
+          // 确保 enrichedTree 是数组
+          if (!Array.isArray(enrichedTree)) {
+            console.error('[loadEntityList] ❌ enrichedTree 不是数组，无法更新:', enrichedTree)
+            entityList.value = []
+            entityTotal.value = 0
+          } else {
+            entityList.value = enrichedTree
+            // 设置是否使用分页标记
+            isUsingPagination.value = !isViewAll
+            // 对于分页场景，使用后端返回的 total；对于"查看全部"场景，使用前端计算的总数
+            if (!isViewAll && typeof total === 'number') {
+              entityTotal.value = total
+            } else {
+              // "查看全部"场景：返回了所有数据，使用前端计算的总数
+              entityTotal.value = countTreeNodes(enrichedTree)
+            }
+            console.log('[loadEntityList] ✅ 数据已更新到 entityList:', {
+              entityListLength: entityList.value.length,
+              enrichedTreeLength: enrichedTree.length,
+              entityTotal: entityTotal.value,
+              backendTotal: total,
+              isViewAll,
+              modelId,
+              categoryId
+            })
+          }
         } else {
-          console.warn('[loadEntityList] 忽略过期结果：有更新的请求已完成', {
+          console.warn('[loadEntityList] ⚠️ 忽略过期结果：有更新的请求已完成', {
             currentSequence,
             latestSequence: loadSequence,
-            businessType: rightListBusinessType
+            businessType: rightListBusinessType,
+            modelId,
+            categoryId
           })
         }
-        // console.log('[loadEntityList] ✅ 加载完成:', {
-        //   lockKey,
-        //   entityCount: enrichedTree.length
-        // })
       } catch (error) {
-        // console.error('[loadEntityList] ❌ 获取实体列表失败', error)
+        console.error('[loadEntityList] ❌ 获取实体列表失败', error)
         entityList.value = []
       } finally {
         entityLoading.value = false
         loadingPromises.delete(lockKey)
-        // console.log('[loadEntityList] 🔓 释放锁:', lockKey)
       }
     })()
     
     // 立即设置锁，防止在 await 之前有新的调用进来
     loadingPromises.set(lockKey, loadPromise)
-    // console.log('[loadEntityList] 🔐 锁已设置:', lockKey, '当前所有锁:', Array.from(loadingPromises.keys()))
     await loadPromise
   }
 
@@ -979,7 +972,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
       deviceTypeSelectDialogRef.value.open()
     } else {
       if (businessEntityDrawerRef.value) {
-        businessEntityDrawerRef.value.open(currentBusinessType.value, undefined, undefined)
+        businessEntityDrawerRef.value.open(rightContentBusinessType.value || '', undefined, undefined)
       }
     }
   }
@@ -1023,7 +1016,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         cancelButtonText: '取消',
         type: 'warning'
       })
-      await BusinessEntityApi.deleteBusinessEntity(entity.id, viewBusinessTypeCode.value, false)
+      await BusinessEntityApi.deleteBusinessEntity(entity.id, viewBusinessTypeCode.value || '', false)
       ElMessage.success('删除成功')
       await loadEntityList(selectedModelId.value, selectedCategoryId.value)
     } catch (error) {
@@ -1047,7 +1040,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
    */
   const handleEntityReset = () => {
     entityQueryParams.name = undefined
-    // entityQueryParams.modelName = undefined // 暂时移除
     entityQueryParams.status = undefined
     entityQueryParams.pageNo = 1
   }

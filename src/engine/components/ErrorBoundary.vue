@@ -68,7 +68,7 @@ const handleRetry = () => {
       </template>
     </ElResult>
   </div>
-  <slot v-else />
+<slot v-else></slot>
 </template>
 
 <style scoped lang="scss">

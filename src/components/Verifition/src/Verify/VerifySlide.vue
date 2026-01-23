@@ -47,7 +47,7 @@
           }"
           class="verify-move-block"
           @mousedown="start"
-          @touchstart="start"
+          @touchstart.passive="start"
         >
           <i :class="['verify-icon iconfont', iconClass]" :style="{ color: iconColor }"></i>
           <div

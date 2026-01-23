@@ -19,6 +19,13 @@
       @select="handleTemplateSelect"
     />
 
+    <!-- 多视图复用：选择已有视图 -->
+    <ExistingViewSelector
+      v-model="existingViewSelectorVisible"
+      :business-type="businessType || undefined"
+      @confirm="handleExistingViewsSelected"
+    />
+
     <!-- 模板配置器 -->
     <TemplateConfigurator
       v-model:visible="configuratorVisible"
@@ -27,6 +34,7 @@
       :business-type="businessType"
       :config-id="configId"
       :menu-id="currentMenuId ?? undefined"
+      :initial-views="initialViews"
       @success="handleConfigSuccess"
     />
   </div>
@@ -39,6 +47,7 @@ import { ElMessage } from 'element-plus'
 import type { PageTemplate } from '@/api/system/pageTemplate'
 import TemplateSelector from './components/TemplateSelector.vue'
 import TemplateConfigurator from './components/TemplateConfigurator.vue'
+import ExistingViewSelector from './components/ExistingViewSelector.vue'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { useUserStoreWithOut } from '@/store/modules/user'
 
@@ -59,6 +68,12 @@ const selectorVisible = ref(false)
 
 // 模板配置器显示状态
 const configuratorVisible = ref(false)
+
+// 复用视图选择器显示状态
+const existingViewSelectorVisible = ref(false)
+
+// 从已有页面复用的视图列表（中间步骤的输出）
+const initialViews = ref<any[]>([])
 
 // 选中的模板
 const selectedTemplate = ref<PageTemplate | null>(null)
@@ -170,6 +185,21 @@ const showTemplateSelector = () => {
 const handleTemplateSelect = (template: PageTemplate) => {
   selectedTemplate.value = template
   selectorVisible.value = false
+
+  if (template.pageType === 'multi-tab-data-management') {
+    // 多Tab数据管理页面：先选择要复用的视图（可多选），再进入配置器
+    existingViewSelectorVisible.value = true
+  } else {
+    // 其他类型暂时保持原有行为：直接进入配置器
+    configuratorVisible.value = true
+  }
+}
+
+/**
+ * 处理“选择已有视图”对话框的确认
+ */
+const handleExistingViewsSelected = (views: any[]) => {
+  initialViews.value = views || []
   configuratorVisible.value = true
 }
 

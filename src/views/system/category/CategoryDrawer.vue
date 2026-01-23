@@ -22,7 +22,7 @@
           :props="treeProps"
           default-expand-all
           check-strictly
-          teleported="false"
+          :teleported="false"
           class="w-100"
           placeholder="选择父级分类，不选则为顶级"
           value-key="id"

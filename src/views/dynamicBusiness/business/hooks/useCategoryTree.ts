@@ -11,7 +11,7 @@
  * @see XProject/.kiro/specs/multi-view-architecture/design.md
  */
 
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, unref } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as CategoryApi from '@/api/system/category'
@@ -136,10 +136,10 @@ export interface UseCategoryTreeReturn {
  * useCategoryTree 选项
  */
 export interface UseCategoryTreeOptions {
-  /** 当前业务类型代码 */
-  currentBusinessType: Ref<string | undefined>
+  /** 右侧实体列表的业务类型代码 */
+  rightContentBusinessType: Ref<string | undefined>
   /** 视图的业务类型代码（用于左侧树，支持多视图切换） */
-  viewBusinessTypeCode: Ref<string>
+  viewBusinessTypeCode: Ref<string> | ComputedRef<string>
   /** 模式策略 */
   patternStrategy: UsePatternStrategyReturn
   /** 分类抽屉引用 */
@@ -160,7 +160,7 @@ export interface UseCategoryTreeOptions {
  */
 export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTreeReturn {
   const {
-    currentBusinessType,
+    rightContentBusinessType,
     viewBusinessTypeCode,
     patternStrategy,
     categoryDrawerRef,
@@ -171,6 +171,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
   
 
   const message = useMessage()
+
+  // 当前激活的业务类型代码（用于左侧树，支持多视图切换）
+  // viewBusinessTypeCode 可能是 Ref 或 ComputedRef，统一处理为 computed
+  const activeBusinessTypeCode = computed(() => {
+    return unref(viewBusinessTypeCode) || ''
+  })
 
   // 分类树数据
   const categoryTree = ref<CategoryTreeNode[]>([])
@@ -223,9 +229,15 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     const result = nodes.map(node => {
       // 只在需要修改时才创建新对象
       if (node.children === null) {
-        return { ...node, children: undefined }
+        // 后端返回null，删除children属性，让el-tree判断为叶子节点
+        const { children, ...rest } = node
+        return rest
       } else if (Array.isArray(node.children) && node.children.length > 0) {
         return { ...node, children: normalizeTreeData(node.children, false) }
+      } else if (Array.isArray(node.children) && node.children.length === 0) {
+        // 空数组也删除children属性，让el-tree判断为叶子节点
+        const { children, ...rest } = node
+        return rest
       }
       return node
     })
@@ -344,115 +356,161 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     return result
   }
 
-  /**
-   * 过滤后的分类树
-   * 性能优化：
-   * 1. 如果没有搜索关键词，直接返回原树引用（避免创建新对象，导致 el-tree 重新渲染）
-   * 2. 优化过滤算法，减少不必要的对象创建
-   */
-  const filteredCategoryTree = computed(() => {
-    const startTime = performance.now()
-    const originalTree = categoryTree.value || []
+  // 缓存过滤后的树，确保引用稳定（避免 el-tree 重新渲染丢失展开状态）
+  let cachedFilteredTree: CategoryTreeNode[] | null = null
+  let cachedTopLevelCategoryId: number | string | null | undefined = null
+  let cachedSearchKeyword: string = ''
+  let cachedTreeRef: CategoryTreeNode[] | null = null
 
-    // 性能优化：如果没有搜索关键词，直接返回原树引用（避免创建新对象）
-    // 这样 el-tree 不会重新渲染，因为引用没有变化
-    if (!categorySearchKeyword.value || categorySearchKeyword.value.trim() === '') {
-      const endTime = performance.now()
-      // 只在耗时超过阈值时记录日志（避免日志过多）
-      if (endTime - startTime > 5) {
-        console.log('[filteredCategoryTree] ⏱️ 无搜索关键词，直接返回原树引用:', {
-          nodeCount: originalTree.length,
-          duration: `${(endTime - startTime).toFixed(2)} ms`
-        })
-      }
-      return originalTree
+  const filteredCategoryTree = computed(() => {
+    const currentTree = categoryTree.value || []
+    const activeView = patternStrategy.activeView.value
+    const topLevelCategoryId = activeView?.topLevelCategoryId
+    const keyword = categorySearchKeyword.value?.trim() || ''
+
+    // 调试信息：检查分类树和视图配置
+    if (currentTree.length > 0) {
+      console.log('[filteredCategoryTree] 分类树过滤前:', {
+        topLevelCategoryId,
+        activeViewId: activeView?.id,
+        activeViewName: activeView?.name,
+        activeViewLeftTreeBusinessType: activeView?.leftTreeBusinessType,
+        currentTreeRootNodes: currentTree.map(node => ({
+          id: node.id,
+          name: node.name,
+          businessTypeCode: (node as any).businessTypeCode,
+          childrenCount: node.children?.length || 0
+        })),
+        viewBusinessTypeCode: viewBusinessTypeCode.value
+      })
     }
 
-    const keyword = categorySearchKeyword.value.toLowerCase().trim()
+    // 检查缓存是否有效
+    if (cachedFilteredTree &&
+        cachedTopLevelCategoryId === topLevelCategoryId &&
+        cachedSearchKeyword === keyword &&
+        cachedTreeRef === currentTree) {
+      return cachedFilteredTree
+    }
+
+    /**
+     * 根据视图的 topLevelCategoryId 配置过滤分类树
+     * 
+     * 语义说明：
+     * - topLevelCategoryId 有值：该视图配置了独立的分类体系，显示该根分类的子节点
+     * - topLevelCategoryId 为 null/undefined：该视图没有配置分类体系，不显示分类树（返回空数组）
+     * 
+     * 这样设计的原因：
+     * 1. 数据隔离：不同视图可以使用不同的分类体系，避免显示错误的分类数据
+     * 2. 业务逻辑清晰：只有配置了分类体系的视图才显示分类树
+     * 3. 避免混淆：防止在未配置分类体系时显示其他页面的分类数据
+     */
+    let treeToFilter: CategoryTreeNode[] = []
     
-    // 性能优化：使用更高效的过滤算法
+    if (topLevelCategoryId != null) {
+      // 视图配置了分类体系：查找根分类节点，显示其子节点
+      const rootCategoryNode = currentTree.find(node => String(node.id) === String(topLevelCategoryId))
+      treeToFilter = rootCategoryNode?.children || []
+
+      // 调试信息：检查分类体系根节点处理后的数据
+      console.log('[filteredCategoryTree] 视图配置了分类体系（topLevelCategoryId 有值）:', {
+        topLevelCategoryId,
+        rootCategoryNodeFound: !!rootCategoryNode,
+        rootCategoryNodeName: rootCategoryNode?.name,
+        rootCategoryNodeBusinessTypeCode: (rootCategoryNode as any)?.businessTypeCode,
+        rootCategoryNodeChildrenCount: rootCategoryNode?.children?.length || 0,
+        filteredTreeCount: treeToFilter.length,
+        firstChildNode: treeToFilter[0] ? {
+          id: treeToFilter[0].id,
+          name: treeToFilter[0].name,
+          hasChildren: !!treeToFilter[0].children,
+          childrenCount: treeToFilter[0].children?.length || 0,
+          childrenType: Array.isArray(treeToFilter[0].children) ? 'array' : typeof treeToFilter[0].children
+        } : null
+      })
+    } else {
+      // 视图未配置分类体系：不显示分类树，返回空数组
+      console.log('[filteredCategoryTree] 视图未配置分类体系（topLevelCategoryId 为 null/undefined），不显示分类树:', {
+        activeViewId: activeView?.id,
+        activeViewName: activeView?.name,
+        activeViewLeftTreeBusinessType: activeView?.leftTreeBusinessType,
+        currentTreeRootNodesCount: currentTree.length,
+        reason: '视图未配置 topLevelCategoryId，表示该视图没有独立的分类体系，应该不显示分类树'
+      })
+      treeToFilter = []
+    }
+
+    // 如果没有搜索关键词，直接返回
+    if (!keyword) {
+      cachedFilteredTree = treeToFilter
+      cachedTopLevelCategoryId = topLevelCategoryId
+      cachedSearchKeyword = keyword
+      cachedTreeRef = currentTree
+      return treeToFilter
+    }
+
+    // 搜索过滤
     const filterTree = (nodes: CategoryTreeNode[]): CategoryTreeNode[] => {
       const result: CategoryTreeNode[] = []
-      
+
       for (const node of nodes) {
         if (node.isDivider) {
           result.push(node)
           continue
         }
 
-        let matches = false
+        // 检查当前节点是否匹配
+        const nodeMatches = (node.name?.toLowerCase().includes(keyword) ||
+                           node.description?.toLowerCase().includes(keyword)) || false
+
+        // 递归过滤子节点
         let filteredChildren: CategoryTreeNode[] = []
-
-        if (node.isModel) {
-          matches = node.name?.toLowerCase().includes(keyword) || false
-        } else if (node.modelId && !node.isModel && !node.id?.toString().startsWith('model_') && 
-            viewBusinessTypeCode.value !== String(currentBusinessType.value || '')) {
-          matches = node.name?.toLowerCase().includes(keyword) || false
-        } else {
-          matches = node.name?.toLowerCase().includes(keyword) ||
-            node.description?.toLowerCase().includes(keyword) || false
-        }
-
-        // 只在有子节点时才递归过滤
         if (node.children && node.children.length > 0) {
           filteredChildren = filterTree(node.children)
         }
 
-        // 如果节点匹配或有匹配的子节点，则保留
-        if (matches || filteredChildren.length > 0) {
-          // 性能优化：只在需要修改时才创建新对象
-          if (filteredChildren.length > 0 && filteredChildren.length !== (node.children?.length || 0)) {
-            result.push({
-              ...node,
-              children: filteredChildren
-            })
-          } else if (matches) {
-            // 节点匹配但子节点未变化，直接使用原节点
-            result.push(node)
+        // 如果节点匹配，或者有匹配的子节点，则保留该节点
+        if (nodeMatches || filteredChildren.length > 0) {
+          const newNode = { ...node }
+
+          // 如果有过滤后的子节点，设置 children；否则清空 children
+          if (filteredChildren.length > 0) {
+            newNode.children = filteredChildren
           } else {
-            // 只有子节点匹配，需要更新 children
-            result.push({
-              ...node,
-              children: filteredChildren
-            })
+            newNode.children = []
           }
+
+          result.push(newNode)
         }
       }
-      
+
       return result
     }
-    
-    let filteredTree = filterTree(originalTree)
 
-    // 过滤分割线（性能优化：合并到一次遍历）
-    const filteredResult: CategoryTreeNode[] = []
-    for (let i = 0; i < filteredTree.length; i++) {
-      const node = filteredTree[i]
-      if (node.isDivider) {
-        const hasUngroupedModelBefore = i > 0 && filteredTree[i - 1]?.id?.toString().includes('ungrouped')
-        const hasUngroupedModelAfter = i < filteredTree.length - 1 && filteredTree[i + 1]?.id?.toString().includes('ungrouped')
+    const result = filterTree(treeToFilter)
 
-        if (hasUngroupedModelBefore || hasUngroupedModelAfter) {
-          filteredResult.push(node)
-        }
-      } else {
-        filteredResult.push(node)
-      }
-    }
-    filteredTree = filteredResult
+    // 调试信息：检查过滤后的树结构
+    console.log('[filteredCategoryTree] 过滤结果:', {
+      originalCount: treeToFilter.length,
+      filteredCount: result.length,
+      hasTopLevelCategoryId: !!topLevelCategoryId,
+      keyword,
+      firstFewNodes: result.slice(0, 3).map(node => ({
+        id: node.id,
+        name: node.name,
+        hasChildren: !!node.children,
+        childrenCount: node.children?.length || 0,
+        isLeaf: isLeafNode(node)
+      }))
+    })
 
-    const endTime = performance.now()
-    const duration = endTime - startTime
-    if (duration > 1) {
-      console.log('[filteredCategoryTree] ⏱️ 过滤分类树耗时:', {
-        originalNodeCount: originalTree.length,
-        filteredNodeCount: filteredTree.length,
-        keyword,
-        duration: `${duration.toFixed(2)} ms`
-      })
-    }
-    
-    return filteredTree
+    // 更新缓存
+    cachedFilteredTree = result
+    cachedTopLevelCategoryId = topLevelCategoryId
+    cachedSearchKeyword = keyword
+    cachedTreeRef = currentTree
+
+    return result
   })
 
   /**
@@ -466,7 +524,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    * @param forceRefresh 是否强制刷新（忽略缓存）
    */
   const loadLeftTreeModelList = async (forceRefresh: boolean = false) => {
-    const businessTypeCode = viewBusinessTypeCode.value
+    const businessTypeCode = viewBusinessTypeCode.value || ''
     if (!businessTypeCode) {
       leftTreeModelList.value = []
       return
@@ -547,7 +605,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (currentActiveBusinessType !== businessTypeCode) {
           console.log('[loadLeftTreeModelList] 🚫 等待完成后业务类型已变化，取消:', {
             requestedBusinessType: businessTypeCode,
-            currentBusinessType: currentActiveBusinessType
+            rightContentBusinessType: currentActiveBusinessType
           })
           return
         }
@@ -587,7 +645,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (currentActiveBusinessType !== businessTypeCode) {
           console.log('[loadLeftTreeModelList] 🚫 业务类型已变化，取消本次请求:', {
             requestedBusinessType: businessTypeCode,
-            currentBusinessType: currentActiveBusinessType
+            rightContentBusinessType: currentActiveBusinessType
           })
           return
         }
@@ -608,7 +666,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (currentActiveBusinessType !== businessTypeCode) {
           console.log('[loadLeftTreeModelList] 🚫 API 响应时业务类型已变化，丢弃结果:', {
             requestedBusinessType: businessTypeCode,
-            currentBusinessType: currentActiveBusinessType
+            rightContentBusinessType: currentActiveBusinessType
           })
           return
         }
@@ -668,8 +726,8 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       return
     }
 
-    const businessTypeCode = viewBusinessTypeCode.value
-    const isCurrentBusiness = businessTypeCode === String(currentBusinessType.value)
+    const businessTypeCode = viewBusinessTypeCode.value || ''
+    const isCurrentBusiness = businessTypeCode === String(rightContentBusinessType.value)
     const shouldMergeModel = isCurrentBusiness && patternStrategy.shouldMergeModelToTree.value
     const lockKey = `tree_${businessTypeCode}`
     
@@ -678,28 +736,49 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     if (!forceRefresh && categoryTreeCache.has(businessTypeCode)) {
       let finalTree = categoryTreeCache.get(businessTypeCode)!
       
-      // 如果需要合并模型，检查合并后的缓存
-      if (shouldMergeModel && leftTreeModelList.value.length > 0) {
-        const modelListHash = getModelListHash(leftTreeModelList.value)
-        const mergedCacheKey = `${businessTypeCode}_merged_${modelListHash}`
-        if (mergedCategoryTreeCache.has(mergedCacheKey)) {
-          finalTree = mergedCategoryTreeCache.get(mergedCacheKey)!
+      // 验证缓存数据的业务类型是否正确
+      if (finalTree.length > 0) {
+        const firstNode = finalTree[0]
+        const cachedBusinessType = (firstNode as any).businessTypeCode
+        if (cachedBusinessType && cachedBusinessType !== businessTypeCode) {
+          console.error('[loadCategoryTree] ⚠️ 缓存数据业务类型不匹配，清除缓存:', {
+            requestedBusinessType: businessTypeCode,
+            cachedBusinessType,
+            cachedNodeName: firstNode.name,
+            cachedNodeId: firstNode.id
+          })
+          categoryTreeCache.delete(businessTypeCode)
+          // 继续执行下面的逻辑，重新加载
         } else {
-          // 需要合并但未缓存，继续执行下面的逻辑
-          console.log('[loadCategoryTree] 🔄 需要合并模型但未缓存，继续执行合并逻辑')
+          // 如果需要合并模型，检查合并后的缓存
+          if (shouldMergeModel && leftTreeModelList.value.length > 0) {
+            const modelListHash = getModelListHash(leftTreeModelList.value)
+            const mergedCacheKey = `${businessTypeCode}_merged_${modelListHash}`
+            if (mergedCategoryTreeCache.has(mergedCacheKey)) {
+              finalTree = mergedCategoryTreeCache.get(mergedCacheKey)!
+            } else {
+              // 需要合并但未缓存，继续执行下面的逻辑
+              console.log('[loadCategoryTree] 🔄 需要合并模型但未缓存，继续执行合并逻辑')
+            }
+          }
+          
+          // 更新数据引用以触发响应式
+          if (categoryTree.value !== finalTree) {
+            categoryTree.value = finalTree
+          }
+          console.log('[loadCategoryTree] 📦 使用缓存数据（立即返回）:', {
+            businessTypeCode,
+            nodeCount: finalTree.length,
+            firstRootNode: finalTree[0] ? {
+              id: finalTree[0].id,
+              name: finalTree[0].name,
+              businessTypeCode: (finalTree[0] as any).businessTypeCode
+            } : null,
+            isMerged: shouldMergeModel && mergedCategoryTreeCache.has(`${businessTypeCode}_merged_${getModelListHash(leftTreeModelList.value)}`)
+          })
+          return
         }
       }
-      
-      // 更新数据引用以触发响应式
-      if (categoryTree.value !== finalTree) {
-        categoryTree.value = finalTree
-      }
-      console.log('[loadCategoryTree] 📦 使用缓存数据（立即返回）:', {
-        businessTypeCode,
-        nodeCount: finalTree.length,
-        isMerged: shouldMergeModel && mergedCategoryTreeCache.has(`${businessTypeCode}_merged_${getModelListHash(leftTreeModelList.value)}`)
-      })
-      return
     }
     
     // ========== 步骤 2: 检查是否有正在进行的请求 ==========
@@ -763,7 +842,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (currentActiveBusinessType !== businessTypeCode) {
           console.log('[loadCategoryTree] 🚫 等待完成后业务类型已变化，取消:', {
             requestedBusinessType: businessTypeCode,
-            currentBusinessType: currentActiveBusinessType
+            rightContentBusinessType: currentActiveBusinessType
           })
           return
         }
@@ -816,7 +895,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         if (currentActiveBusinessType !== businessTypeCode) {
           console.log('[loadCategoryTree] 🚫 业务类型已变化，取消本次请求:', {
             requestedBusinessType: businessTypeCode,
-            currentBusinessType: currentActiveBusinessType
+            rightContentBusinessType: currentActiveBusinessType
           })
           return
         }
@@ -850,6 +929,26 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
           console.log('[loadCategoryTree] 🎯 调用分类树接口 CategoryApi.getCategoryTree，应该请求: /system/category/tree')
           const res = await CategoryApi.getCategoryTree(params)
           console.log('[loadCategoryTree] ✅ 分类树接口调用完成，响应:', res)
+          
+          // 详细记录原始响应，便于排查问题
+          console.log('[loadCategoryTree] 📋 原始 API 响应详情:', {
+            responseType: Array.isArray(res) ? 'array' : typeof res,
+            isArray: Array.isArray(res),
+            hasData: !!(res as any)?.data,
+            hasList: !!(res as any)?.list,
+            hasRecords: !!(res as any)?.records,
+            responseKeys: res && typeof res === 'object' ? Object.keys(res) : [],
+            firstItem: Array.isArray(res) && res.length > 0 ? {
+              id: res[0].id,
+              name: res[0].name,
+              businessTypeCode: res[0].businessTypeCode
+            } : (res as any)?.data?.[0] ? {
+              id: (res as any).data[0].id,
+              name: (res as any).data[0].name,
+              businessTypeCode: (res as any).data[0].businessTypeCode
+            } : null,
+            fullResponse: JSON.parse(JSON.stringify(res)) // 完整响应，便于调试
+          })
           // eslint-disable-next-line prefer-const
           apiEndTime = performance.now()
           
@@ -857,29 +956,70 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
           if (currentActiveBusinessType !== businessTypeCode) {
             console.log('[loadCategoryTree] 🚫 API 响应时业务类型已变化，丢弃结果:', {
               requestedBusinessType: businessTypeCode,
-              currentBusinessType: currentActiveBusinessType
+              rightContentBusinessType: currentActiveBusinessType
             })
             return
           }
           
           const responseSize = JSON.stringify(res).length
           const treeData = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
+          
+          // 详细记录分类树根节点信息，便于排查数据问题
+          const rootNodeInfo = treeData.length > 0 ? {
+            id: treeData[0].id,
+            name: treeData[0].name,
+            businessTypeCode: treeData[0].businessTypeCode,
+            code: treeData[0].code,
+            parentId: treeData[0].parentId,
+            childrenCount: treeData[0].children?.length || 0
+          } : null
+          
           console.log('[loadCategoryTree] 🔵 API 响应: getCategoryTree', {
             requestId,
             lockKey,
+            requestedBusinessTypeCode: businessTypeCode,
             resultCount: treeData.length,
             responseSize: `${(responseSize / 1024).toFixed(1)} kB`,
             apiDuration: `${(apiEndTime - apiStartTime).toFixed(2)} ms`,
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
+            rootNode: rootNodeInfo,
+            warning: rootNodeInfo && rootNodeInfo.businessTypeCode === businessTypeCode && rootNodeInfo.name === '维修管理' && businessTypeCode === 'task'
+              ? '⚠️ 数据配置错误：task 业务类型的分类名称是"维修管理"，应该改为"任务管理"'
+              : undefined
           })
           
-          // 性能优化：直接使用原始数据，不再进行规范化处理
-          // 如果后端数据格式正确（children 不是 null），这样可以避免不必要的深拷贝和递归处理
-          // 如果遇到 children: null 的情况，el-tree 组件应该也能正常处理
-          normalizedTree = treeData as CategoryTreeNode[]
+          // 规范化树数据，确保 children 字段正确
+          normalizedTree = normalizeTreeData(treeData, true)
+          
+          // 验证 API 返回的数据业务类型是否正确
+          if (normalizedTree.length > 0) {
+            const firstNode = normalizedTree[0]
+            const returnedBusinessType = (firstNode as any).businessTypeCode
+            if (returnedBusinessType && returnedBusinessType !== businessTypeCode) {
+              console.error('[loadCategoryTree] ⚠️ API 返回的数据业务类型不匹配:', {
+                requestedBusinessType: businessTypeCode,
+                returnedBusinessType,
+                returnedNodeName: firstNode.name,
+                returnedNodeId: firstNode.id,
+                warning: 'API 返回的分类树业务类型与请求不一致，可能存在数据问题或缓存污染'
+              })
+              // 不缓存错误的数据，避免污染缓存
+              throw new Error(`API 返回的分类树业务类型不匹配: 请求 ${businessTypeCode}，返回 ${returnedBusinessType}`)
+            }
+          }
           
           // 缓存原始分类树数据（避免重复规范化）
           categoryTreeCache.set(businessTypeCode, normalizedTree)
+          
+          console.log('[loadCategoryTree] 💾 已缓存分类树数据:', {
+            businessTypeCode,
+            nodeCount: normalizedTree.length,
+            firstRootNode: normalizedTree[0] ? {
+              id: normalizedTree[0].id,
+              name: normalizedTree[0].name,
+              businessTypeCode: (normalizedTree[0] as any).businessTypeCode
+            } : null
+          })
         }
 
         // 再次检查业务类型是否已变化（可能在处理期间变化了）
@@ -1058,7 +1198,21 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       }
       return true
     }
-    return !data.children || data.children.length === 0
+    // 处理后端数据中 children 可能为 null 的情况
+    const isLeaf = data.children === null || data.children === undefined || data.children.length === 0
+
+    // 调试信息
+    if (data.name && !isLeaf) {
+      console.log('[isLeafNode] 非叶子节点:', {
+        name: data.name,
+        id: data.id,
+        children: data.children,
+        childrenLength: data.children?.length,
+        isLeaf
+      })
+    }
+
+    return isLeaf
   }
 
   /**
@@ -1087,12 +1241,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
    * 1. 当前业务视图（isCurrentBusiness = true）：点击分类/模型节点筛选实体
    * 2. 区域视图（isCurrentBusiness = false）：点击分类节点筛选关联实体
    */
-  const handleCategoryNodeClick = (data: CategoryTreeNode, _node?: any) => {
+  const handleCategoryNodeClick = (data: CategoryTreeNode, node?: any) => {
     if (data.isDivider) {
       return
     }
 
-    const isCurrentBusiness = viewBusinessTypeCode.value === String(currentBusinessType.value)
+    const isCurrentBusiness = viewBusinessTypeCode.value === String(rightContentBusinessType.value)
     const isEntityNode = !isCurrentBusiness && data.modelId && !data.isModel && !data.id?.toString().startsWith('model_')
 
     // 如果是实体节点（其他业务视图中的实体）
@@ -1105,9 +1259,30 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
 
     // 如果是模型节点
     if (data.isModel && data.originalModelId) {
+      // 模型节点需要通过树结构获取父分类ID
+      // el-tree 的 node 对象包含 parent 属性，指向父节点
+      let parentCategoryId: number | string | null = null
+      
+      if (node?.parent && node.parent.data && !node.parent.data.isModel) {
+        // 父节点是分类节点
+        parentCategoryId = node.parent.data.id
+      } else if (data.categoryId) {
+        // 如果模型节点有 categoryId（在添加到树时设置的关联关系），使用它
+        parentCategoryId = data.categoryId
+      } else if (data.parentId) {
+        // 如果模型节点有 parentId，使用它
+        parentCategoryId = data.parentId
+      }
+      
+      // 将父分类ID附加到 data 对象上，传递给 onNodeClick
+      const dataWithCategoryId = {
+        ...data,
+        parentCategoryId // 添加父分类ID，供 onNodeClick 使用
+      }
+      
       selectedCategoryId.value = null
       selectedCategoryName.value = ''
-      onNodeClick?.(data)
+      onNodeClick?.(dataWithCategoryId)
       return
     }
 
@@ -1130,19 +1305,34 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       // - 特殊：当处于“当前业务分类”tab（左侧树=当前业务）时，新增分类要用后端配置的 configBusinessType
       //   这里对应 patternStrategy.dmBusinessType（来自数据管理配置 businessType）
       const isCurrentBusinessTree =
-        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+        activeBusinessTypeCode.value === String(rightContentBusinessType.value || '')
       const businessTypeCode = isCurrentBusinessTree
-        ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
-        : (activeBusinessTypeCode.value || currentBusinessType.value)
+        ? (patternStrategy.dmBusinessType.value || rightContentBusinessType.value)
+        : (activeBusinessTypeCode.value || rightContentBusinessType.value)
       if (!businessTypeCode) {
         console.warn('[handleAddCategory] businessTypeCode 为空，无法新增分类')
         return
       }
+
+      // 默认父级分类规则：
+      // - 如果当前视图配置了 topLevelCategoryId，则新建分类默认挂在该视图的根分类下
+      // - 否则默认顶级（parentId = null），保持与系统原有行为一致
+      const activeView = patternStrategy.activeView.value
+      let defaultParentId: number | null = null
+      if (activeView && activeView.topLevelCategoryId != null) {
+        try {
+          defaultParentId = Number(activeView.topLevelCategoryId)
+        } catch {
+          defaultParentId = null
+        }
+      }
+
       const action = patternStrategy.getAddChildAction()
       if (action === 'entity-category') {
-        categoryDrawerRef.value.open('create', undefined, businessTypeCode, null, 0, true)
+        // 实体分类模式下，仍然以 defaultParentId 作为父级（若为 null 则为顶级）
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode, defaultParentId, 0)
       } else {
-        categoryDrawerRef.value.open('create', undefined, businessTypeCode)
+        categoryDrawerRef.value.open('create', undefined, businessTypeCode, defaultParentId)
       }
     }
   }
@@ -1163,12 +1353,13 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     if (categoryDrawerRef.value) {
       // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
       const isCurrentBusinessTree =
-        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+        activeBusinessTypeCode.value === String(rightContentBusinessType.value || '')
       const businessTypeCode =
         row.businessTypeCode ||
         (isCurrentBusinessTree
-          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
-          : (activeBusinessTypeCode.value || currentBusinessType.value))
+          ? (patternStrategy.dmBusinessType.value || rightContentBusinessType.value)
+          : (activeBusinessTypeCode.value || rightContentBusinessType.value))
+      
       if (!businessTypeCode) {
         console.warn('[handleAddChildCategory] businessTypeCode 为空，无法新增子分类')
         return
@@ -1179,6 +1370,8 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       } else {
         categoryDrawerRef.value.open('create', undefined, businessTypeCode, row.id ?? null, nextSort)
       }
+    } else {
+      console.warn('[handleAddChildCategory] categoryDrawerRef.value 为空，无法打开 drawer')
     }
   }
 
@@ -1189,12 +1382,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
     if (categoryDrawerRef.value && row.id) {
       // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
       const isCurrentBusinessTree =
-        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+        activeBusinessTypeCode.value === String(rightContentBusinessType.value || '')
       const businessTypeCode =
         row.businessTypeCode ||
         (isCurrentBusinessTree
-          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
-          : (activeBusinessTypeCode.value || currentBusinessType.value))
+          ? (patternStrategy.dmBusinessType.value || rightContentBusinessType.value)
+          : (activeBusinessTypeCode.value || rightContentBusinessType.value))
       if (!businessTypeCode) {
         console.warn('[handleEditCategory] businessTypeCode 为空，无法编辑分类')
         return
@@ -1226,12 +1419,12 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       await message.delConfirm(content)
       // 优先使用分类节点本身的 businessTypeCode；否则按新增分类规则选择业务类型
       const isCurrentBusinessTree =
-        activeBusinessTypeCode.value === String(currentBusinessType.value || '')
+        activeBusinessTypeCode.value === String(rightContentBusinessType.value || '')
       const businessTypeCode =
         row.businessTypeCode ||
         (isCurrentBusinessTree
-          ? (patternStrategy.dmBusinessType.value || currentBusinessType.value)
-          : (activeBusinessTypeCode.value || currentBusinessType.value))
+          ? (patternStrategy.dmBusinessType.value || rightContentBusinessType.value)
+          : (activeBusinessTypeCode.value || rightContentBusinessType.value))
       if (!businessTypeCode) {
         console.warn('[handleDeleteCategory] businessTypeCode 为空，无法删除分类')
         return
@@ -1257,6 +1450,23 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
       // 清除当前业务类型的缓存
       const businessTypeCode = viewBusinessTypeCode.value
       if (businessTypeCode) {
+        // 【关键优化】在刷新前，先保存当前的展开状态
+        // 这样刷新后可以恢复展开状态，提升用户体验
+        let savedExpandedKeys: (string | number)[] = []
+        const treeInstance = categoryTreeRef.value?.treeRef || categoryTreeRef.value
+        if (treeInstance) {
+          try {
+            const currentExpandedKeys = treeInstance.store?.getExpandedKeys?.() || []
+            savedExpandedKeys = currentExpandedKeys
+            console.log('[handleCategoryRefresh] 💾 保存当前展开状态:', {
+              businessTypeCode,
+              expandedKeysCount: savedExpandedKeys.length
+            })
+          } catch (error) {
+            console.warn('[handleCategoryRefresh] 保存展开状态失败:', error)
+          }
+        }
+        
         // 清除原始分类树缓存
         categoryTreeCache.delete(businessTypeCode)
         // 清除模型列表缓存
@@ -1276,7 +1486,7 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         })
         
         // 强制刷新：先加载模型列表（如果需要），再加载分类树
-        const isCurrentBusiness = businessTypeCode === String(currentBusinessType.value)
+        const isCurrentBusiness = businessTypeCode === String(rightContentBusinessType.value)
         const shouldMergeModel = isCurrentBusiness && patternStrategy.shouldMergeModelToTree.value
         
         if (shouldMergeModel) {
@@ -1285,6 +1495,66 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
         }
         // 然后强制刷新分类树（forceRefresh=true 确保从后端重新加载数据）
         await loadCategoryTree(true)
+        
+        // 【关键优化】刷新后，恢复展开状态
+        // 使用 setTimeout 确保在 CategoryTreeContent 的 watch 执行后再恢复
+        // 这样可以避免 watch 中的恢复逻辑覆盖我们的恢复
+        if (savedExpandedKeys.length > 0) {
+          // 等待树数据更新完成（需要多次 nextTick 和 setTimeout，确保 DOM 完全更新）
+          await nextTick()
+          await nextTick()
+          
+          // 使用 setTimeout 延迟恢复，确保 CategoryTreeContent 的 watch 已经执行完毕
+          setTimeout(async () => {
+            const treeInstance = categoryTreeRef.value?.treeRef || categoryTreeRef.value
+            if (treeInstance) {
+              try {
+                // 过滤出仍然存在的节点 keys（因为数据可能已变化）
+                const validKeys = savedExpandedKeys.filter(key => {
+                  const findNode = (nodes: any[]): any => {
+                    for (const node of nodes) {
+                      if (node.id === key) return node
+                      if (node.children && node.children.length > 0) {
+                        const found = findNode(node.children)
+                        if (found) return found
+                      }
+                    }
+                    return null
+                  }
+                  return findNode(categoryTree.value) !== null
+                })
+                
+                if (validKeys.length > 0) {
+                  // 强制设置展开状态，确保所有节点都展开
+                  treeInstance.setExpandedKeys(validKeys)
+                  
+                  // 再次等待一个 tick，确保展开状态已应用
+                  await nextTick()
+                  
+                  // 验证展开状态是否正确应用
+                  const currentExpandedKeys = treeInstance.store?.getExpandedKeys?.() || []
+                  console.log('[handleCategoryRefresh] ✅ 恢复展开状态:', {
+                    businessTypeCode,
+                    savedCount: savedExpandedKeys.length,
+                    restoredCount: validKeys.length,
+                    actualExpandedCount: currentExpandedKeys.length,
+                    restoredKeys: validKeys.slice(0, 5), // 只打印前5个，避免日志过长
+                    actualKeys: currentExpandedKeys.slice(0, 5)
+                  })
+                  
+                  // 如果展开状态没有完全恢复，再次尝试
+                  if (currentExpandedKeys.length < validKeys.length) {
+                    console.warn('[handleCategoryRefresh] ⚠️ 展开状态未完全恢复，再次尝试')
+                    await nextTick()
+                    treeInstance.setExpandedKeys(validKeys)
+                  }
+                }
+              } catch (error) {
+                console.warn('[handleCategoryRefresh] 恢复展开状态失败:', error)
+              }
+            }
+          }, 100) // 延迟 100ms，确保 watch 执行完毕
+        }
         
         console.log('[handleCategoryRefresh] ✅ 刷新完成:', {
           businessTypeCode,

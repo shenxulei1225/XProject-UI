@@ -267,12 +267,24 @@
             </template>
           </el-select>
         </div>
-        <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
+        <!-- TODO: FileUpload 组件未实现，暂时注释 -->
+        <!-- <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
           <FileUpload
             v-model="formData.customFields[field.field.id]"
             :limit="field.field.options?.limit || 1"
             :file-type="field.field.options?.fileType || []"
           />
+        </div> -->
+        <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+          >
+            <template #default>
+              <span>文件上传功能暂未实现</span>
+            </template>
+          </el-alert>
         </div>
         <!-- 其他类型 -->
         <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
@@ -305,6 +317,7 @@
           {{ getRelatedBusinessButtonText(view) }}
         </el-button>
       </el-form-item>
+
     </el-form>
 
     <!-- 关联业务弹窗 -->
@@ -329,11 +342,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed, nextTick, defineEmits } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 import type { FormRules } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
-import { useI18n } from '@/hooks/web/useI18n'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as CategoryApi from '@/api/system/category'
@@ -385,6 +397,8 @@ const props = withDefaults(
     showCategory?: boolean
     // 是否显示分类树（当为 false 时，不展示分类字段）
     showCategoryTree?: boolean
+    // 当前视图的顶级分类ID（用于把“分类体系根节点”从下拉中隐藏，只展示其子分类）
+    topLevelCategoryId?: number | string | null
     // 是否是easyindex的分类及实体
     isEasyIndex?: boolean
     // 视图配置列表（用于获取关联业务）
@@ -399,7 +413,6 @@ const props = withDefaults(
 )
 
 const message = useMessage()
-const { t } = useI18n()
 
 interface BusinessEntityFormModel {
   id?: number
@@ -426,6 +439,7 @@ const categoryTreePopoverVisible = ref(false)
 const entityRefOptions = ref<Record<string, any[]>>({})
 // 关联字段选项加载状态：key 为字段编码 (fieldCode)
 const entityRefOptionsLoading = ref<Record<string, boolean>>({})
+const isEntityRef = (type: string) => type === 'ENTITY_REF' || type === 'ENTITY_REF_MULTI'
 
 // 将关联实体选项按“分类”分组展示（如果没有分类则归为“未分类”）
 const getGroupedEntityRefOptions = (fieldId: number) => {
@@ -577,7 +591,13 @@ const loadCategoryTree = async () => {
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
     const normalizedTreeData = normalizeTreeData(treeData)
-    categoryTree.value = normalizedTreeData
+    // 如果传入了 topLevelCategoryId，则只展示该节点的 children（避免把“分类管理/分类视图”这类体系根节点当作可选分类）
+    if (props.topLevelCategoryId != null) {
+      const root = normalizedTreeData.find((n: any) => String(n?.id) === String(props.topLevelCategoryId))
+      categoryTree.value = (root?.children && Array.isArray(root.children)) ? root.children : []
+    } else {
+      categoryTree.value = normalizedTreeData
+    }
   } catch (error) {
     console.error('获取分类树失败', error)
     categoryTree.value = []
@@ -1037,7 +1057,7 @@ const setModelFieldsFromResponse = async (fields: any[], preserveExisting = fals
     isSearchable: true,
     isSortable: false,
     defaultValue: null,
-    validationRules: null,
+    validationRules: undefined,
     sort: 0,
     fieldSource: 'CUSTOM',
     editable: true,
@@ -1282,6 +1302,14 @@ const openForEdit = async (entity: any) => {
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
+      }
+    }
+  } catch (error) {
+    console.error('加载实体详情失败', error)
+    message.error('加载实体详情失败')
+  }
+}
+
 // 提交表单
 const submitForm = async () => {
   try {
@@ -1325,3 +1353,10 @@ const submitForm = async () => {
     formLoading.value = false
   }
 }
+
+defineExpose({
+  open,
+  openForEdit,
+  submitForm
+})
+</script>

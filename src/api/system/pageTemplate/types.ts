@@ -66,6 +66,10 @@ export interface TabConfig {
   leftTreeBusinessType?: string
   /** 显示顺序 */
   displayOrder: number
+  /** 视图分类体系的根分类ID（见 ViewConfig.topLevelCategoryId 的语义说明） */
+  topLevelCategoryId?: number | string | null
+  /** 分类体系名称（用户友好的名称，如："设备类型分类"、"区域分类"） */
+  categorySystemName?: string
 }
 
 /**

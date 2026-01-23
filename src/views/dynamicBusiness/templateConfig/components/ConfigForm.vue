@@ -12,7 +12,7 @@
         <span class="section-title">基础信息</span>
       </el-divider>
 
-      <el-form-item label="页面名称" prop="pageName">
+      <el-form-item label="页面名称" prop="pageName" :error="getFieldError('pageName')">
         <el-input
           v-model="formData.pageName"
           placeholder="请输入页面名称（1-50个字符）"
@@ -25,7 +25,7 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="数据业务类型" prop="businessType">
+      <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
         <el-select
           v-model="formData.businessType"
           placeholder="请选择业务类型"
@@ -51,7 +51,7 @@
         <span class="section-title">Tab配置</span>
       </el-divider>
 
-      <el-form-item label="Tab列表" prop="tabs" style="margin: 20px 0 40px 0;">
+      <el-form-item label="Tab列表" prop="tabs" style="margin: 20px 0 40px 0;" :error="getFieldError('tabs')">
         <div ref="tabListRef" class="tab-list">
           <div
             v-for="(tab, index) in formData.tabs"
@@ -112,6 +112,9 @@
             添加Tab
           </el-button>
         </div>
+        <div v-if="getFieldError('tabs')" class="form-item-error">
+          {{ getFieldError('tabs') }}
+        </div>
       </el-form-item>
 
       <!-- 字段配置 -->
@@ -119,7 +122,7 @@
         <span class="section-title">字段配置</span>
       </el-divider>
 
-      <el-form-item label="显示字段" prop="fields">
+      <el-form-item label="显示字段" prop="fields" :error="getFieldError('fields')">
         <div class="field-list">
           <el-checkbox-group v-model="formData.fields">
             <el-checkbox
@@ -131,6 +134,9 @@
               {{ field.label }}
             </el-checkbox>
           </el-checkbox-group>
+        </div>
+        <div v-if="getFieldError('fields')" class="form-item-error">
+          {{ getFieldError('fields') }}
         </div>
       </el-form-item>
     </el-form>
@@ -396,6 +402,38 @@ watch(
     }
   }
 )
+
+/**
+ * 获取字段错误信息
+ */
+const getFieldError = (fieldName: string): string => {
+  if (!props.errors) {
+    return ''
+  }
+  
+  // 优先返回精确匹配的错误
+  if (props.errors[fieldName]) {
+    return props.errors[fieldName]
+  }
+  
+  // 支持嵌套字段，如 tabs[0].name -> tabs
+  if (fieldName.includes('[')) {
+    const baseField = fieldName.split('[')[0]
+    return props.errors[baseField] || ''
+  }
+  
+  // 检查是否有以该字段开头的嵌套错误（如 tabs[0].name 会匹配 tabs）
+  const matchingKeys = Object.keys(props.errors).filter(key => 
+    key.startsWith(fieldName + '[') || key === fieldName
+  )
+  
+  if (matchingKeys.length > 0) {
+    // 返回第一个匹配的错误
+    return props.errors[matchingKeys[0]]
+  }
+  
+  return ''
+}
 
 // 组件挂载后初始化拖拽和加载业务类型
 onMounted(() => {
@@ -699,6 +737,13 @@ defineExpose({
     margin-top: 4px;
     font-size: 12px;
     color: #909399;
+  }
+
+  .form-item-error {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #f56c6c;
+    line-height: 1.5;
   }
 
   // 已选择标签样式

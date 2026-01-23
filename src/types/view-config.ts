@@ -34,6 +34,27 @@ export interface ViewConfig {
    * 如果视图是从模板创建的，记录模板ID
    */
   templateId?: string
+  /** 
+   * 视图分类体系的根分类ID
+   * 
+   * 语义说明：
+   * - 有值（number | string）：该视图配置了独立的分类体系，显示该分类的子节点作为分类树
+   * - null/undefined：该视图没有配置分类体系，不显示分类树（返回空数组）
+   * 
+   * 用途：在多视图页面中，不同视图可以使用不同的分类体系（如"设备类型分类"、"区域分类"）
+   * 通过指定根分类ID，可以只显示该分类体系下的子分类，实现分类隔离
+   */
+  topLevelCategoryId?: number | string | null
+  /** 
+   * 分类体系名称（用户友好的名称）
+   * 
+   * 语义说明：
+   * - 用于显示和创建分类体系时的标识
+   * - 通常与 topLevelCategoryId 配合使用，用于创建或查找对应的根分类
+   * 
+   * 示例："设备类型分类"、"区域分类"、"任务分类"
+   */
+  categorySystemName?: string
 }
 
 /**

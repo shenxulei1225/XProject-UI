@@ -13,10 +13,12 @@
 -->
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { ElSkeleton, ElResult, ElButton } from 'element-plus'
 import ErrorBoundary from './ErrorBoundary.vue'
 import type { ParsedPageConfig } from '../types'
+
+import type { PatternConfig } from '@/types/pattern-config'
 
 /**
  * 组件属性
@@ -24,6 +26,10 @@ import type { ParsedPageConfig } from '../types'
 interface Props {
   /** 解析后的页面配置 */
   config: ParsedPageConfig | null
+  /** 模式配置 */
+  patternConfig?: PatternConfig | null
+  /** 原始配置中的业务类型（用于数据加载，优先级高于路由参数） */
+  businessType?: string | null
   /** 加载状态 */
   loading?: boolean
   /** 错误信息 */
@@ -45,15 +51,47 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>()
 
+// 添加日志追踪 businessType 传递
+watch(() => props.businessType, (newBusinessType) => {
+  console.log('[TemplateRenderer] 📋 接收到的 businessType prop:', {
+    businessType: newBusinessType,
+    configPageType: props.config?.pageType,
+    configPageName: props.config?.pageName,
+    willPassToPageComponent: newBusinessType
+  })
+}, { immediate: true })
+
+// 调试日志：追踪传递给页面组件的 props
+watch([() => props.config, () => props.businessType], ([config, businessType]) => {
+  if (import.meta.env.DEV && config) {
+    console.log('[TemplateRenderer] 📤 传递给页面组件的 props:', {
+      pageType: config?.pageType,
+      businessType: businessType,
+      hasPatternConfig: !!props.patternConfig,
+      configKeys: config ? Object.keys(config) : [],
+      viewsCount: config?.views?.length || 0
+    })
+  }
+}, { immediate: true })
+
 /**
  * 根据 pageType 选择对应的页面组件
  * 使用 defineAsyncComponent 实现组件懒加载
+ * 
+ * @todo 临时方案：当前使用硬编码 switch 语句
+ * - 需要采用注册机制实现页面组件动态加载
+ * - 注册机制应该支持：
+ *   1. 页面组件注册（pageType -> 组件加载器）
+ *   2. 组件懒加载配置（loadingComponent, errorComponent, delay, timeout）
+ *   3. 组件加载错误处理
+ *   4. 支持动态注册新页面类型，无需修改核心代码
  */
 const PageComponent = computed(() => {
   if (!props.config) return null
 
   const { pageType } = props.config
 
+  // TODO: 临时硬编码映射，未来应使用注册机制
   // 根据 pageType 动态加载对应的页面组件
   switch (pageType) {
     case 'multi-tab-data-management':
@@ -128,6 +166,8 @@ const handleRenderError = (error: Error) => {
         v-else-if="PageComponent && config"
         :is="PageComponent"
         :config="config"
+        :pattern-config="patternConfig"
+        :businessType="businessType"
       />
 
       <!-- 不支持的页面类型 -->
