@@ -586,7 +586,7 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     name: view.name,
     pattern: view.pattern,
     leftTreeBusinessType: view.leftTreeBusinessType,
-    rightContentBusinessType: view.rightContentBusinessType, // 新增：右侧内容业务类型
+    rightContentBusinessType: view.rightContentBusinessType|| pageConfig.businessType , // 新增：右侧内容业务类型--（(1.27晚，whq注释,加了个businessType，是为了能够在绑定关联数据时，将这些右侧数据为绑定业务的分类视角收集起来，不然左侧分类没法选）
     displayOrder: view.displayOrder,
     // ✅ 关键：包含 topLevelCategoryId 和 categorySystemName
     topLevelCategoryId: view.topLevelCategoryId,

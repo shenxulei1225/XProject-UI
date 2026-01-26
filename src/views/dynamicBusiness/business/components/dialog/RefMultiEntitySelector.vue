@@ -2,37 +2,81 @@
   <el-dialog
     v-model="dialogVisible"
     :title="dialogTitle"
-    width="900px"
+    width="70%"
     @close="handleClose"
   >
     <div v-loading="loading" style="min-height: 400px">
       <div style="display: flex; gap: 16px; height: 500px">
         <!-- 左侧分类树 -->
-        <div style="width: 250px; border-right: 1px solid #e4e7ed; padding-right: 16px; overflow-y: auto">
-          <div style="font-weight: 500; margin-bottom: 12px; color: #303133">分类筛选</div>
-          <el-tree
-            v-if="categoryTree.length > 0"
-            :data="categoryTree"
-            :props="{ children: 'children', label: 'name' }"
-            node-key="id"
-            :default-expand-all="false"
-            :expand-on-click-node="false"
-            :highlight-current="true"
-            class="ref-multi-category-tree"
-            @node-click="handleCategoryNodeClick"
+        <div style="width: 35%; border-right: 1px solid #e4e7ed; padding-right: 16px; display: flex; flex-direction: column; height: 100%">
+          <!-- <div style="font-weight: 500; margin-bottom: 12px; color: #303133; flex-shrink: 0">分类筛选</div> -->
+          <!-- Tab 切换 -->
+          <el-tabs
+            v-if="matchedViews.length > 0"
+            v-model="activeViewId"
+            type="border-card"
+            @tab-change="handleViewTabChange"
+            class="category-tabs-wrapper"
           >
-            <template #default="{ node, data }">
-              <div
-                class="tree-node-content"
-                :class="{
-                  'is-selected': selectedCategoryId === data.id
-                }"
-              >
-                <span class="node-label">{{ node.label }}</span>
+            <el-tab-pane
+              v-for="view in matchedViews"
+              :key="view.id"
+              :label="view.name"
+              :name="view.id"
+            >
+              <div class="category-tree-container">
+                <el-tree
+                  v-if="categoryTree.length > 0"
+                  :data="categoryTree"
+                  :props="{ children: 'children', label: 'name' }"
+                  node-key="id"
+                  :default-expand-all="false"
+                  :expand-on-click-node="false"
+                  :highlight-current="true"
+                  class="ref-multi-category-tree"
+                  @node-click="handleCategoryNodeClick"
+                >
+                  <template #default="{ node, data }">
+                    <div
+                      class="tree-node-content"
+                      :class="{
+                        'is-selected': selectedCategoryId === data.id
+                      }"
+                    >
+                      <span class="node-label">{{ node.label }}</span>
+                    </div>
+                  </template>
+                </el-tree>
+                <el-empty v-else description="暂无分类数据" :image-size="80" />
               </div>
-            </template>
-          </el-tree>
-          <el-empty v-else description="暂无分类数据" :image-size="80" />
+            </el-tab-pane>
+          </el-tabs>
+          <!-- 没有匹配视图时显示分类树 -->
+          <div v-else style="flex: 1; overflow-y: auto">
+            <el-tree
+              v-if="categoryTree.length > 0"
+              :data="categoryTree"
+              :props="{ children: 'children', label: 'name' }"
+              node-key="id"
+              :default-expand-all="false"
+              :expand-on-click-node="false"
+              :highlight-current="true"
+              class="ref-multi-category-tree"
+              @node-click="handleCategoryNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div
+                  class="tree-node-content"
+                  :class="{
+                    'is-selected': selectedCategoryId === data.id
+                  }"
+                >
+                  <span class="node-label">{{ node.label }}</span>
+                </div>
+              </template>
+            </el-tree>
+            <el-empty v-else description="暂无分类数据" :image-size="80" />
+          </div>
         </div>
         
         <!-- 右侧实体列表 -->
@@ -57,7 +101,7 @@
           >
             <el-table-column type="selection" width="55" />
             <el-table-column prop="name" label="实体名称" min-width="150" />
-            <el-table-column prop="categoryName" label="分类" min-width="120" />
+            <!-- <el-table-column prop="categoryName" label="分类" min-width="120" /> -->
           </el-table>
           <el-empty v-if="!loading && entities.length === 0" description="暂无数据" />
           <!-- 分页组件 -->
@@ -92,6 +136,8 @@ import { Search } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as CategoryApi from '@/api/system/category'
+import { PageConfigApi } from '@/api/system/pageConfig'
+import { EntityQueryScene, type EntityQueryParams } from '@/types/entity-query-scene'
 
 defineOptions({ name: 'RefMultiEntitySelector' })
 
@@ -145,6 +191,12 @@ const tableRef = ref()
 const pageNo = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
+// 收集的视图列表（rightContentBusinessType 匹配 targetBusinessType 的视图）
+const matchedViews = ref<any[]>([])
+// 当前激活的视图ID
+const activeViewId = ref<string>('')
+// 完整的分类树（用于根据 topLevelCategoryId 过滤）
+const fullCategoryTree = ref<any[]>([])
 
 // 规范化树节点数据，将 null 的 children 转换为 undefined
 const normalizeTreeData = (nodes: any[]): any[] => {
@@ -345,6 +397,47 @@ watch([entities], () => {
   setTableSelection()
 }, { immediate: false })
 
+// 加载页面配置
+const loadPageConfig = async () => {
+  try {
+    const res = await PageConfigApi.getPageConfigPage({
+      pageNo: 1,
+      pageSize: 200,
+      pageType: 'data_management'
+    })
+    
+    // 收集所有 config.views 中 rightContentBusinessType 等于 targetBusinessType 的视图
+    const views: any[] = []
+    if (res?.list && Array.isArray(res.list)) {
+      res.list.forEach((item: any) => {
+        if (item?.config?.views && Array.isArray(item.config.views)) {
+          item.config.views.forEach((view: any) => {
+            if (view.rightContentBusinessType === props.targetBusinessType) {
+              views.push(view)
+            }
+          })
+        }
+      })
+    }
+    
+    matchedViews.value = views
+    
+    // 如果有匹配的视图，默认选中第一个
+    if (views.length > 0 && !activeViewId.value) {
+      activeViewId.value = views[0].id || ''
+    }
+    
+    console.log('匹配的视图:', views)
+    
+    return res
+  } catch (error) {
+    console.error('加载页面配置失败:', error)
+    matchedViews.value = []
+    // 不抛出错误，允许继续执行其他逻辑
+    return null
+  }
+}
+
 // 加载实体列表（分页）
 const loadEntities = async () => {
   if (!props.targetBusinessType) {
@@ -354,27 +447,89 @@ const loadEntities = async () => {
   loading.value = true
   
   try {
-    // 构建请求参数
-    const params: any = {
-      businessTypeCode: props.targetBusinessType,
-      // status: '1', // 只获取启用状态的实体
-      pageNo: pageNo.value,
-      pageSize: pageSize.value
+    // 获取当前激活的视图（用于判断模式）
+    const activeView = matchedViews.value.find(v => v.id === activeViewId.value)
+    const currentPattern = activeView?.pattern || 'A' // 默认模式A
+    
+    // 根据参数和模式确定 Scene（与主页面逻辑一致）
+    let scene: EntityQueryScene
+    const isPatternA = currentPattern === 'A'
+    const isPatternB = currentPattern === 'B'
+    const isPatternC = currentPattern === 'C'
+    const categoryId = selectedCategoryId.value
+    const keyword = searchText.value?.trim() || ''
+    const hasKeyword = keyword !== ''
+    
+    if (isPatternC) {
+      // 模式C
+      if (categoryId) {
+        scene = EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS
+      } else {
+        scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
+      }
+    } else if (isPatternA) {
+      // 模式A
+      if (categoryId) {
+        scene = EntityQueryScene.PATTERN_A_CATEGORY_ENTITIES
+      } else {
+        scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
+      }
+    } else if (isPatternB) {
+      // 模式B（当前组件不支持模型选择，所以只考虑分类）
+      if (categoryId) {
+        scene = EntityQueryScene.PATTERN_B_CATEGORY_ENTITIES
+      } else {
+        scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
+      }
+    } else {
+      // 默认：查看全部
+      scene = EntityQueryScene.PATTERN_ABC_ALL_ENTITIES
     }
     
-    // 如果有搜索关键词，传递给后端
-    if (searchText.value && searchText.value.trim()) {
-      params.keyword = searchText.value.trim()
+    // 判断是否为"查看全部"场景（没有 categoryId 和搜索关键词）
+    const isViewAll = scene === EntityQueryScene.PATTERN_ABC_ALL_ENTITIES && !categoryId && !hasKeyword
+    
+    let res
+    if (isViewAll) {
+      // 对于"查看全部"的场景，使用分页接口
+      const pageParams: any = {
+        businessTypeCode: props.targetBusinessType,
+        pageNo: pageNo.value,
+        pageSize: pageSize.value
+      }
+      
+      res = await BusinessEntityApi.getBusinessEntityPage(pageParams)
+    } else {
+      // 对于其他场景，使用统一查询接口 queryEntities
+      const params: EntityQueryParams = {
+        scene,
+        businessTypeCode: props.targetBusinessType,
+        pageNo: pageNo.value,
+        pageSize: pageSize.value
+      }
+      
+      // 如果有搜索关键词，传递给后端
+      if (hasKeyword) {
+        params.keyword = keyword
+      }
+      
+      // 如果选中了分类，传递 categoryId 参数
+      if (categoryId !== null) {
+        params.categoryId = categoryId
+      }
+      
+      // 模式C：跨业务类型查询必须传递 entitySourceBusinessType
+      if (scene === EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS) {
+        const entitySourceBusinessType = activeView?.leftTreeBusinessType || props.targetBusinessType
+        if (entitySourceBusinessType) {
+          params.entitySourceBusinessType = entitySourceBusinessType
+        }
+      }
+      
+      // 调用统一查询接口
+      res = await BusinessEntityApi.queryEntities(params)
     }
     
-    // 注意：pageLightweight 接口目前不支持 categoryId 参数
-    // 如果后端支持，可以取消注释以下代码
-    // if (selectedCategoryId.value !== null) {
-    //   params.categoryId = selectedCategoryId.value
-    // }
-    
-    // 调用分页接口
-    const res = await BusinessEntityApi.getBusinessEntityPageLightweight(params)
     const pageResult = parsePageResponse(res)
     
     // 处理实体列表
@@ -428,6 +583,54 @@ const loadEntities = async () => {
   }
 }
 
+// 根据视图加载分类树
+const loadCategoryTreeByView = async (view: any) => {
+  if (!view) {
+    categoryTree.value = []
+    return
+  }
+  
+  // 确定要加载的业务类型：优先使用 leftTreeBusinessType，否则使用 targetBusinessType
+  const businessTypeCode = view.leftTreeBusinessType || props.targetBusinessType
+  
+  if (!businessTypeCode) {
+    categoryTree.value = []
+    return
+  }
+  
+  try {
+    // 加载完整的分类树
+    const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode }).catch(() => [])
+    const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
+    const normalizedTree = normalizeTreeData(treeData)
+    fullCategoryTree.value = normalizedTree
+    
+    // 如果视图配置了 topLevelCategoryId，则只显示该根分类的子节点
+    if (view.topLevelCategoryId != null) {
+      const rootCategoryNode = normalizedTree.find((node: any) => String(node.id) === String(view.topLevelCategoryId))
+      categoryTree.value = normalizeTreeData(rootCategoryNode?.children || [])
+    } else {
+      // 没有配置 topLevelCategoryId，显示整个分类树
+      categoryTree.value = normalizedTree
+    }
+  } catch (error) {
+    console.error('加载分类树失败:', error)
+    categoryTree.value = []
+    fullCategoryTree.value = []
+  }
+}
+
+// 视图 Tab 切换处理
+const handleViewTabChange = (viewId: string) => {
+  const view = matchedViews.value.find(v => v.id === viewId)
+  if (view) {
+    selectedCategoryId.value = null
+    pageNo.value = 1
+    loadCategoryTreeByView(view)
+    loadEntities()
+  }
+}
+
 // 加载数据（初始化）
 const loadData = async () => {
   if (!props.targetBusinessType) {
@@ -443,10 +646,21 @@ const loadData = async () => {
   // 注意：不要在这里清空 selectedEntities，等数据加载完成后再根据 props.selectedIds 恢复
   
   try {
-    // 加载分类树
-    const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
-    const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
-    categoryTree.value = normalizeTreeData(treeData)
+    // 加载页面配置
+    await loadPageConfig()
+    
+    // 如果有匹配的视图，加载第一个视图的分类树
+    if (matchedViews.value.length > 0) {
+      const firstView = matchedViews.value[0]
+      activeViewId.value = firstView.id
+      await loadCategoryTreeByView(firstView)
+    } else {
+      // 没有匹配的视图，使用默认方式加载分类树
+      const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
+      const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
+      categoryTree.value = normalizeTreeData(treeData)
+      fullCategoryTree.value = categoryTree.value
+    }
     
     // 加载实体列表
     await loadEntities()
@@ -454,6 +668,7 @@ const loadData = async () => {
     console.error('加载数据失败:', error)
     message.error('加载数据失败')
     categoryTree.value = []
+    fullCategoryTree.value = []
     entities.value = []
     total.value = 0
   }
@@ -519,6 +734,32 @@ const handleClose = () => {
 </script>
 
 <style scoped lang="scss">
+.category-tabs-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  
+  :deep(.el-tabs__content) {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  
+  :deep(.el-tab-pane) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.category-tree-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0;
+}
+
 .ref-multi-category-tree {
   :deep(.el-tree-node__content) {
     height: 32px;
@@ -532,8 +773,8 @@ const handleClose = () => {
   }
   
   :deep(.el-tree-node.is-current > .el-tree-node__content) {
-    background-color: #ecf5ff;
-    color: #409eff;
+    background-color: #eaeaee;
+    color: var(--el-color-primary);
   }
 }
 
@@ -543,7 +784,7 @@ const handleClose = () => {
   width: 100%;
   
   &.is-selected {
-    color: #409eff;
+    color: var(--el-color-primary);
     font-weight: 500;
   }
   
