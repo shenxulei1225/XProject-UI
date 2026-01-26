@@ -290,11 +290,44 @@ export function useCategorySystem() {
         continue
       }
 
-      const categorySystemName = viewName
+      // 修复：优先使用视图已有的 categorySystemName，如果没有则使用视图名称
+      // 这样可以确保复制视图时使用原有的分类体系名称，而不是使用新的视图名称
+      const categorySystemName = view.categorySystemName || viewName
 
-      // 如果视图已有 topLevelCategoryId，验证它是否有效
-      if (validateExistingCategory(view, categoryTree, categorySystemName)) {
-        continue
+      // 修复：如果视图已有 topLevelCategoryId，优先验证分类是否存在
+      // 这样可以避免因为名称不匹配而创建新分类
+      if (view.topLevelCategoryId) {
+        // 优先使用视图已有的 categorySystemName，如果没有则使用视图名称
+        const categorySystemNameForValidation = view.categorySystemName || viewName
+        
+        // 先验证名称匹配
+        if (validateExistingCategory(view, categoryTree, categorySystemNameForValidation)) {
+          continue
+        }
+        
+        // 如果验证失败（名称不匹配），检查分类是否存在（不验证名称）
+        const existingRootCategory = findCategoryById(categoryTree, view.topLevelCategoryId)
+        if (existingRootCategory) {
+          // 分类存在，使用原有的分类（即使名称不匹配）
+          view.categorySystemName = view.categorySystemName || existingRootCategory.name
+          console.log('[useCategorySystem] 使用视图已有的分类（名称不匹配但分类存在）:', {
+            viewId: view.id,
+            viewName,
+            topLevelCategoryId: view.topLevelCategoryId,
+            categoryName: existingRootCategory.name,
+            categorySystemName: view.categorySystemName,
+            note: '分类名称与视图名称不匹配，但分类存在，使用原有分类'
+          })
+          continue
+        }
+        
+        // 分类不存在，记录警告但继续后续流程（查找或创建）
+        console.warn('[useCategorySystem] 视图指定的分类ID不存在，将查找或创建新分类:', {
+          viewId: view.id,
+          viewName,
+          topLevelCategoryId: view.topLevelCategoryId,
+          categorySystemName
+        })
       }
 
       // 查找或创建分类体系根分类

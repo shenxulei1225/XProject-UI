@@ -83,7 +83,7 @@ export function useConfigGenerator() {
       }
 
       // 生成视图配置列表
-      const views: ViewConfig[] = sanitizedData.tabs.map((tab, index) => {
+      const views: ViewConfig[] = sanitizedData.tabs.map((tab: any, index) => {
         // 验证 Tab 数据
         if (!tab.name || tab.name.trim() === '') {
           throw new Error(`Tab ${index + 1} 的名称不能为空`)

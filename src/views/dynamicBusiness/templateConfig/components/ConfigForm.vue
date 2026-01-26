@@ -221,14 +221,14 @@
             </el-option>
           </el-select>
           <div class="form-item-tip">
-            左侧树显示的分类类型。如果不选择，将使用页面的数据业务类型
+            左侧树显示的分类类型。<span v-if="editingTab.isReused && !editingTab.leftTreeBusinessType" class="text-warning">⚠️ 复用的视图未配置左侧树业务类型，建议手动设置</span>
           </div>
         </el-form-item>
 
         <el-form-item label="右侧业务对象" prop="rightContentBusinessType">
           <el-select
             v-model="editingTab.rightContentBusinessType"
-            placeholder="请选择业务类型（可选，默认使用页面业务类型）"
+            placeholder="请选择业务类型（可选）"
             clearable
             filterable
             :loading="businessTypesLoading"
@@ -242,7 +242,7 @@
             />
           </el-select>
           <div class="form-item-tip">
-            右侧实体列表显示的业务对象类型。如果不选择，将使用页面的数据业务类型
+            右侧实体列表显示的业务对象类型。<span v-if="editingTab.isReused && !editingTab.rightContentBusinessType" class="text-warning">⚠️ 复用的视图未配置右侧业务对象，建议手动设置</span>
           </div>
         </el-form-item>
       </el-form>
@@ -728,12 +728,17 @@ const handleReuseTabConfirm = (views: any[]) => {
 
   // 将选中的视图转换为Tab配置
   views.forEach((view) => {
+    // 修复：只使用视图级别的业务类型，不使用页面 businessType 作为兜底
+    // 原因：跨业务视图（如区域视图）的 leftTreeBusinessType 可能与页面 businessType 不同
+    // 例如：当前页面是 Task，但区域视图的 leftTreeBusinessType 是 region
+    // 如果使用 Task 作为兜底，会导致区域视图的左侧树业务类型错误
+    // 如果视图没有配置业务类型，应该留空，让用户在配置表单中手动设置
     const newTab: ExtendedTabConfig = {
       id: `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       name: view.viewName,
       pattern: view.pattern,
-      leftTreeBusinessType: view.leftTreeBusinessType || view.businessType,
-      rightContentBusinessType: view.rightContentBusinessType || view.businessType,
+      leftTreeBusinessType: view.leftTreeBusinessType || undefined, // 修复：只使用视图级别的业务类型，不兜底
+      rightContentBusinessType: view.rightContentBusinessType || undefined, // 修复：只使用视图级别的业务类型，不兜底
       displayOrder: formData.tabs.length,
       topLevelCategoryId: view.topLevelCategoryId,
       categorySystemName: view.categorySystemName,
@@ -879,6 +884,11 @@ defineExpose({
     margin-top: 4px;
     font-size: 12px;
     color: #909399;
+
+    .text-warning {
+      color: #e6a23c;
+      font-weight: 500;
+    }
   }
 
   .form-item-error {

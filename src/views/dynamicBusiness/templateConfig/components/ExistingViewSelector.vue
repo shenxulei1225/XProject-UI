@@ -54,7 +54,9 @@
       </el-table-column>
       <el-table-column prop="leftTreeBusinessType" label="左侧树业务类型" min-width="110">
         <template #default="{ row }">
-          {{ row.leftTreeBusinessType || row.businessType }}
+          <span v-if="row.leftTreeBusinessType">{{ row.leftTreeBusinessType }}</span>
+          <span v-else-if="row.businessType">{{ row.businessType }}</span>
+          <span v-else class="text-muted">（未设置）</span>
         </template>
       </el-table-column>
     </el-table>
@@ -87,7 +89,9 @@
               :value="type.value"
             />
           </el-select>
-          <span class="hint-text">（默认：{{ view.businessType }}）</span>
+          <span class="hint-text">
+            （默认：{{ view.rightContentBusinessType || view.leftTreeBusinessType || view.businessType || '未设置' }}）
+          </span>
         </div>
       </div>
     </div>
@@ -246,15 +250,20 @@ const loadExistingViews = async () => {
       const pageBusinessType = cfg.businessType || ''
       views.forEach((v: any, index: number) => {
         const id = String(v.id || `${pc.menuId}-${index}`)
+        
+        // "来源业务"字段仅用于展示，不作为业务类型的兜底值
+        // 优先使用视图级别的业务类型用于展示，如果都没有则使用页面级别的 businessType（仅展示）
+        const viewBusinessType = v.rightContentBusinessType || v.leftTreeBusinessType || pageBusinessType
+        
         flattened.push({
           id,
           uniqueKey: `${pc.menuId}-${id}`,
           menuId: pc.menuId,
           pageName,
           viewName: v.name || '',
-          businessType: pageBusinessType,
-          leftTreeBusinessType: v.leftTreeBusinessType || undefined,
-          rightContentBusinessType: v.rightContentBusinessType || pageBusinessType, // 新增：默认使用视图来源业务的业务类型
+          businessType: viewBusinessType, // 仅用于展示，帮助用户了解视图来源
+          leftTreeBusinessType: v.leftTreeBusinessType || undefined, // 只使用视图级别的业务类型，不兜底
+          rightContentBusinessType: v.rightContentBusinessType || undefined, // 只使用视图级别的业务类型，不兜底
           pattern: (v.pattern || 'A') as any,
           categorySystemName: v.categorySystemName,
           topLevelCategoryId: v.topLevelCategoryId,
@@ -262,6 +271,29 @@ const loadExistingViews = async () => {
         })
       })
     }
+
+    // 添加验证：检查 businessType 是否有效，并记录警告
+    flattened.forEach((view) => {
+      if (!view.businessType || view.businessType.trim() === '') {
+        console.warn('[ExistingViewSelector] ⚠️ 视图缺少 businessType:', {
+          viewName: view.viewName,
+          pageName: view.pageName,
+          menuId: view.menuId,
+          viewId: view.id,
+          leftTreeBusinessType: view.leftTreeBusinessType,
+          rightContentBusinessType: view.rightContentBusinessType,
+          suggestion: '建议检查页面配置的 businessType 字段'
+        })
+        // 如果视图级别的业务类型也没有，标记为需要修复
+        if (!view.leftTreeBusinessType && !view.rightContentBusinessType) {
+          console.error('[ExistingViewSelector] ❌ 视图缺少所有业务类型信息，可能影响复用:', {
+            viewName: view.viewName,
+            pageName: view.pageName,
+            menuId: view.menuId
+          })
+        }
+      }
+    })
 
     viewOptions.value = flattened
   } catch (error: any) {
@@ -296,10 +328,12 @@ const handleToggle = (row: ExistingViewOption) => {
   if (idx >= 0) {
     selectedViewsInternal.value.splice(idx, 1)
   } else {
-    // 添加时，确保 rightContentBusinessType 有默认值
+    // 添加时，如果 rightContentBusinessType 未设置，使用 leftTreeBusinessType 或留空
+    // 修复：不使用 businessType 作为默认值，避免跨业务视图的业务类型错误
     const viewToAdd = { ...row }
     if (!viewToAdd.rightContentBusinessType) {
-      viewToAdd.rightContentBusinessType = row.businessType
+      // 优先使用 leftTreeBusinessType，如果也没有则留空（让用户手动选择）
+      viewToAdd.rightContentBusinessType = row.leftTreeBusinessType || undefined
     }
     selectedViewsInternal.value.push(viewToAdd)
   }
