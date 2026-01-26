@@ -264,7 +264,7 @@ export function useCategorySystem() {
    * 确保所有视图的分类体系配置完整
    * 
    * @param pageConfig 页面配置
-   * @param businessTypeCode 业务类型代码（作为兜底值）
+   * @param businessTypeCode 业务类型代码
    */
   const ensureTopLevelCategories = async (
     pageConfig: PageConfig,
@@ -320,11 +320,18 @@ export function useCategorySystem() {
         
         // 先验证名称匹配
         if (validateExistingCategory(view, categoryTree, categorySystemNameForValidation)) {
+          console.log('[useCategorySystem] 视图分类验证通过（名称匹配）:', {
+            viewId: view.id,
+            viewName,
+            topLevelCategoryId: view.topLevelCategoryId,
+            viewBusinessTypeCode
+          })
           continue
         }
         
         // 如果验证失败（名称不匹配），检查分类是否存在（不验证名称）
         const existingRootCategory = findCategoryById(categoryTree, view.topLevelCategoryId)
+        
         if (existingRootCategory) {
           // 分类存在，使用原有的分类（即使名称不匹配）
           view.categorySystemName = view.categorySystemName || existingRootCategory.name
@@ -334,6 +341,7 @@ export function useCategorySystem() {
             topLevelCategoryId: view.topLevelCategoryId,
             categoryName: existingRootCategory.name,
             categorySystemName: view.categorySystemName,
+            viewBusinessTypeCode,
             note: '分类名称与视图名称不匹配，但分类存在，使用原有分类'
           })
           continue
