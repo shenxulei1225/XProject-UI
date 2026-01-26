@@ -200,9 +200,9 @@
                     {{ getBoundFieldUnit(field) }}
                   </span>
                 </div>
-                <div class="field-desc" v-if="field.description">
+                <!-- <div class="field-desc" v-if="field.description">
                   {{ field.description }}
-                </div>
+                </div> -->
               </el-form-item>
             </el-form>
             <el-empty

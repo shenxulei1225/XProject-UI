@@ -42,6 +42,8 @@
             placeholder="搜索实体名称"
             clearable
             style="margin-bottom: 16px"
+            @input="handleSearchInput"
+            @clear="handleSearchClear"
           >
             <template #prefix>
               <el-icon><Search /></el-icon>
@@ -49,7 +51,7 @@
           </el-input>
           <el-table
             ref="tableRef"
-            :data="filteredEntities"
+            :data="entities"
             max-height="400px"
             @selection-change="handleSelectionChange"
           >
@@ -57,7 +59,18 @@
             <el-table-column prop="name" label="实体名称" min-width="150" />
             <el-table-column prop="categoryName" label="分类" min-width="120" />
           </el-table>
-          <el-empty v-if="!loading && filteredEntities.length === 0" description="暂无数据" />
+          <el-empty v-if="!loading && entities.length === 0" description="暂无数据" />
+          <!-- 分页组件 -->
+          <el-pagination
+            v-model:current-page="pageNo"
+            v-model:page-size="pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="total"
+            layout="total, sizes, prev, pager, next, jumper"
+            style="margin-top: 16px; justify-content: flex-end"
+            @size-change="handleSizeChange"
+            @current-change="handlePageChange"
+          />
         </div>
       </div>
     </div>
@@ -128,6 +141,10 @@ const categoryTree = ref<any[]>([])
 const selectedCategoryId = ref<number | null>(null)
 // 表格引用
 const tableRef = ref()
+// 分页相关
+const pageNo = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
 
 // 规范化树节点数据，将 null 的 children 转换为 undefined
 const normalizeTreeData = (nodes: any[]): any[] => {
@@ -181,30 +198,38 @@ const getCategoryAndChildrenIds = (categoryId: number, tree: any[]): number[] =>
   return ids
 }
 
-// 过滤实体列表（根据分类和搜索文本）
-const filteredEntities = computed(() => {
-  let filtered = entities.value
-  
-  // 根据分类筛选
-  if (selectedCategoryId.value !== null) {
-    const categoryIds = getCategoryAndChildrenIds(selectedCategoryId.value, categoryTree.value)
-    filtered = filtered.filter((entity: any) => 
-      entity.categoryId && categoryIds.includes(entity.categoryId)
-    )
+// 解析分页响应
+const parsePageResponse = (res: any): { list: any[], total: number } => {
+  // 如果是数组，直接返回（兼容旧格式）
+  if (Array.isArray(res)) {
+    return { list: res, total: res.length }
   }
   
-  // 根据搜索文本筛选
-  if (searchText.value) {
-    const searchTextLower = searchText.value.toLowerCase()
-    filtered = filtered.filter((entity: any) => 
-      entity.name?.toLowerCase().includes(searchTextLower) ||
-      entity.displayName?.toLowerCase().includes(searchTextLower) ||
-      entity.categoryName?.toLowerCase().includes(searchTextLower)
-    )
+  // 如果是 PageResult 格式 { list, total }
+  if (res?.list && Array.isArray(res.list) && typeof res.total === 'number') {
+    return { list: res.list, total: res.total }
   }
   
-  return filtered
-})
+  // 如果是其他格式 { records, total } 或 { data, total }
+  if (res?.records && Array.isArray(res.records) && typeof res.total === 'number') {
+    return { list: res.records, total: res.total }
+  }
+  
+  if (res?.data) {
+    // 如果 data 是数组
+    if (Array.isArray(res.data)) {
+      return { list: res.data, total: res.total || res.data.length }
+    }
+    // 如果 data 是对象，可能包含 list 和 total
+    if (res.data.list && Array.isArray(res.data.list) && typeof res.data.total === 'number') {
+      return { list: res.data.list, total: res.data.total }
+    }
+  }
+  
+  // 兼容旧格式：只有 list，没有 total
+  const list = Array.isArray(res) ? res : (res?.list || res?.records || res?.data || [])
+  return { list, total: list.length }
+}
 
 // 分类节点点击处理
 const handleCategoryNodeClick = (data: any) => {
@@ -214,10 +239,46 @@ const handleCategoryNodeClick = (data: any) => {
   } else {
     selectedCategoryId.value = data.id
   }
+  // 重新加载数据（重置到第一页）
+  pageNo.value = 1
+  loadEntities()
 }
 
 // 是否正在设置表格选中状态（避免在设置选中状态时触发选择变化事件）
 const isSettingSelection = ref(false)
+
+// 搜索输入处理（防抖）
+let searchTimer: any = null
+const handleSearchInput = () => {
+  // 清除之前的定时器
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+  }
+  // 延迟执行搜索，避免频繁请求
+  searchTimer = setTimeout(() => {
+    pageNo.value = 1
+    loadEntities()
+  }, 500)
+}
+
+// 搜索清除处理
+const handleSearchClear = () => {
+  pageNo.value = 1
+  loadEntities()
+}
+
+// 分页大小变化
+const handleSizeChange = (size: number) => {
+  pageSize.value = size
+  pageNo.value = 1
+  loadEntities()
+}
+
+// 页码变化
+const handlePageChange = (page: number) => {
+  pageNo.value = page
+  loadEntities()
+}
 
 // 表格选择变化
 const handleSelectionChange = (selection: any[]) => {
@@ -249,8 +310,8 @@ const setTableSelection = () => {
         tableRef.value.clearSelection()
         
         // 重新设置选中
-        if (currentSelected.length > 0 && filteredEntities.value.length > 0) {
-          filteredEntities.value.forEach((row: any) => {
+        if (currentSelected.length > 0 && entities.value.length > 0) {
+          entities.value.forEach((row: any) => {
             const isSelected = currentSelected.some((selected: any) => {
               // 确保ID匹配（支持数字和字符串）
               return selected.id === row.id || 
@@ -276,43 +337,48 @@ const setTableSelection = () => {
   })
 }
 
-// 监听搜索文本和过滤结果变化，更新表格选中状态
+// 监听实体列表变化，更新表格选中状态
 // 注意：在数据加载过程中不触发，避免清空选中状态
-watch([searchText, filteredEntities], () => {
+watch([entities], () => {
   // 如果正在加载数据，不更新表格选中状态
   if (loading.value) return
   setTableSelection()
 }, { immediate: false })
 
-// 加载数据
-const loadData = async () => {
+// 加载实体列表（分页）
+const loadEntities = async () => {
   if (!props.targetBusinessType) {
-    message.error('缺少目标业务类型配置')
     return
   }
   
   loading.value = true
-  searchText.value = ''
-  selectedCategoryId.value = null
-  // 注意：不要在这里清空 selectedEntities，等数据加载完成后再根据 props.selectedIds 恢复
   
   try {
-    // 并行加载分类树和实体列表
-    const [categoryTreeRes, entitiesRes] = await Promise.all([
-      CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => []),
-      BusinessEntityApi.getBusinessEntityList({
-        businessTypeCode: props.targetBusinessType,
-        status: '1' // 只获取启用状态的实体
-      })
-    ])
+    // 构建请求参数
+    const params: any = {
+      businessTypeCode: props.targetBusinessType,
+      // status: '1', // 只获取启用状态的实体
+      pageNo: pageNo.value,
+      pageSize: pageSize.value
+    }
     
-    // 处理分类树
-    const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
-    categoryTree.value = normalizeTreeData(treeData)
+    // 如果有搜索关键词，传递给后端
+    if (searchText.value && searchText.value.trim()) {
+      params.keyword = searchText.value.trim()
+    }
+    
+    // 注意：pageLightweight 接口目前不支持 categoryId 参数
+    // 如果后端支持，可以取消注释以下代码
+    // if (selectedCategoryId.value !== null) {
+    //   params.categoryId = selectedCategoryId.value
+    // }
+    
+    // 调用分页接口
+    const res = await BusinessEntityApi.getBusinessEntityPageLightweight(params)
+    const pageResult = parsePageResponse(res)
     
     // 处理实体列表
-    const entitiesData = (Array.isArray(entitiesRes) && entitiesRes) || entitiesRes?.list || entitiesRes?.records || entitiesRes?.data || []
-    const options = entitiesData.map((entity: any) => {
+    const options = pageResult.list.map((entity: any) => {
       let displayName = entity.name // 默认使用 name 字段
       
       // 如果指定了展示字段，尝试从 customFields 中获取
@@ -337,6 +403,7 @@ const loadData = async () => {
     })
     
     entities.value = options
+    total.value = pageResult.total
     
     // 等待DOM更新
     await nextTick()
@@ -348,89 +415,47 @@ const loadData = async () => {
     await nextTick()
     await nextTick()
     
-    // 使用多次尝试确保表格完全渲染后再设置选中状态
-    const trySetSelection = (retries = 3) => {
-      if (!dialogVisible.value || !tableRef.value) return
-      
-      // 每次尝试都重新恢复选中状态，确保使用最新的 props.selectedIds
-      restoreSelectedEntities()
-      
-      // 先保存当前的选中状态，避免被 clearSelection 清空
-      const currentSelected = [...selectedEntities.value]
-      
-      if (currentSelected.length > 0 && filteredEntities.value.length > 0) {
-        // 尝试设置选中状态
-        try {
-          // 设置标志位，避免在设置选中状态时触发选择变化事件
-          isSettingSelection.value = true
-          
-          tableRef.value.clearSelection()
-          filteredEntities.value.forEach((row: any) => {
-            const isSelected = currentSelected.some((selected: any) => {
-              return selected.id === row.id || 
-                     String(selected.id) === String(row.id) || 
-                     Number(selected.id) === Number(row.id)
-            })
-            if (isSelected) {
-              tableRef.value.toggleRowSelection(row, true)
-            }
-          })
-          
-          // 恢复 selectedEntities（因为 toggleRowSelection 会触发选择变化事件）
-          selectedEntities.value = currentSelected
-          
-          // 重置标志位
-          isSettingSelection.value = false
-          
-          // 验证是否设置成功（检查实际选中的数量是否匹配）
-          const currentSelection = tableRef.value.getSelectionRows()
-          const expectedCount = currentSelected.length
-          const actualCount = currentSelection.length
-          
-          // 如果设置失败，重试
-          if (actualCount !== expectedCount && retries > 0) {
-            setTimeout(() => trySetSelection(retries - 1), 100)
-          }
-        } catch (error) {
-          console.error('设置表格选中状态失败:', error)
-          isSettingSelection.value = false
-          if (retries > 0) {
-            setTimeout(() => trySetSelection(retries - 1), 100)
-          }
-        }
-      } else if (currentSelected.length === 0) {
-        // 如果没有选中项，确保表格也是未选中状态
-        try {
-          isSettingSelection.value = true
-          tableRef.value.clearSelection()
-          isSettingSelection.value = false
-        } catch (error) {
-          console.error('清空表格选中状态失败:', error)
-          isSettingSelection.value = false
-        }
-      }
-    }
+    // 设置表格选中状态
+    setTableSelection()
     
-    // 在设置选中状态完成后再设置 loading 为 false
-    // 使用较长的延迟，确保 props.selectedIds 已经更新
-    setTimeout(() => {
-      // 再次恢复选中状态，确保使用最新的 props.selectedIds
-      restoreSelectedEntities()
-      trySetSelection()
-      // 确保选中状态设置完成后再结束加载状态
-      setTimeout(() => {
-        // 在结束加载状态前，再次恢复选中状态，确保使用最新的 props.selectedIds
-        restoreSelectedEntities()
-        setTableSelection()
-        loading.value = false
-      }, 150)
-    }, 300)
+    loading.value = false
+  } catch (error) {
+    console.error('加载实体列表失败:', error)
+    message.error('加载实体列表失败')
+    entities.value = []
+    total.value = 0
+    loading.value = false
+  }
+}
+
+// 加载数据（初始化）
+const loadData = async () => {
+  if (!props.targetBusinessType) {
+    message.error('缺少目标业务类型配置')
+    return
+  }
+  
+  // 重置状态
+  searchText.value = ''
+  selectedCategoryId.value = null
+  pageNo.value = 1
+  pageSize.value = 20
+  // 注意：不要在这里清空 selectedEntities，等数据加载完成后再根据 props.selectedIds 恢复
+  
+  try {
+    // 加载分类树
+    const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
+    const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
+    categoryTree.value = normalizeTreeData(treeData)
+    
+    // 加载实体列表
+    await loadEntities()
   } catch (error) {
     console.error('加载数据失败:', error)
     message.error('加载数据失败')
-    entities.value = []
     categoryTree.value = []
-    loading.value = false
+    entities.value = []
+    total.value = 0
   }
 }
 
