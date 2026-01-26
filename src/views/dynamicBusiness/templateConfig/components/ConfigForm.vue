@@ -257,6 +257,7 @@
     <ExistingViewSelector
       v-model="existingViewSelectorVisible"
       :business-type="formData.businessType"
+      :exclude-menu-id="props.excludeMenuId"
       @confirm="handleReuseTabConfirm"
     />
   </div>
@@ -306,6 +307,8 @@ interface Props {
   modelValue: ConfigFormData
   /** 验证错误 */
   errors?: Record<string, string>
+  /** 编辑模式时需要排除的菜单ID（当前页面的 menuId） */
+  excludeMenuId?: number | null
 }
 
 /**

@@ -1,7 +1,6 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getBusinessPagesByCode, deleteBusiness, updateBusiness, type BusinessPortalRespVO, type BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
-import * as MenuApi from '@/api/system/menu'
 import { PageConfigApi } from '@/api/system/pageConfig'
 
 /**
@@ -14,38 +13,6 @@ export function usePageManage() {
   const savingSettings = ref(false)
 
   /**
-   * 尝试从菜单列表中推断业务的 menuId（兜底修复旧数据缺少 menuId 的情况）
-   * 规则：
-   * - 找到 /dynamicBusiness 目录（type = DIR, path = '/dynamicBusiness'）
-   * - 在其子菜单中，匹配 path 去掉 query 后与业务 code 相等
-   */
-  async function tryFillMenuIdByCode(code: string): Promise<number | null> {
-    try {
-      const menuList = await MenuApi.getMenuList({})
-      const menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-      const dir = menus.find((m: any) => m.path === '/dynamicBusiness' && m.type === 1 /* DIR */)
-      if (!dir) return null
-      // 先精确匹配：父级是 /dynamicBusiness，子菜单 path（去掉 ?）等于业务 code
-      let candidate = menus.find((m: any) => {
-        if (m.parentId !== dir.id) return false
-        const pathWithoutQuery = (m.path || '').split('?')[0]
-        return pathWithoutQuery === code
-      })
-      if (candidate) return Number(candidate.id)
-
-      // 兜底：在所有菜单里查 path 去掉 ? 后包含业务 code 的
-      candidate = menus.find((m: any) => {
-        const pathWithoutQuery = (m.path || '').split('?')[0]
-        return pathWithoutQuery?.includes(code)
-      })
-      return candidate ? Number(candidate.id) : null
-    } catch (error) {
-      console.warn('[usePageManage] 自动填充 menuId 失败:', error)
-      return null
-    }
-  }
-
-  /**
    * 加载业务信息和页面列表
    */
   async function loadBusinessPages(businessCode: string) {
@@ -56,17 +23,6 @@ export function usePageManage() {
       businessInfo.value = res
       console.log('[usePageManage] businessInfo.value:', businessInfo.value) // 添加日志
       pageList.value = res.pages || []
-
-      // 如果业务缺少 menuId，尝试从菜单列表中补全（修复旧数据）
-      if (businessInfo.value && !businessInfo.value.menuId) {
-        const filledId = await tryFillMenuIdByCode(businessInfo.value.code)
-        if (filledId) {
-          businessInfo.value = { ...businessInfo.value, menuId: filledId }
-          console.log('[usePageManage] 已自动补全业务 menuId:', filledId)
-        } else {
-          console.warn('[usePageManage] 未找到匹配的菜单，业务仍缺少 menuId，code=', businessInfo.value.code)
-        }
-      }
     } catch (error: any) {
       console.error('[usePageManage] 加载业务页面失败:', error)
       if (error.response?.status === 403) {

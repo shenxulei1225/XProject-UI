@@ -26,6 +26,7 @@
           v-else
           v-model="formData"
           :errors="errorsObj"
+          :exclude-menu-id="props.menuId || null"
         />
       </div>
 
@@ -883,7 +884,9 @@ const handleApply = async () => {
     // 步骤3: 确保分类体系
     console.log('[handleApply] 📋 步骤3: 开始确保分类体系');
     // ✅ 使用 pageConfig.businessType，而不是 formData.value.businessType
-    await ensureTopLevelCategories(pageConfig, pageConfig.businessType);
+    // ✅ 编辑模式时传递 menuId，用于排除当前页面的分类
+    const excludeMenuId = props.menuId && props.configId ? props.menuId : null
+    await ensureTopLevelCategories(pageConfig, pageConfig.businessType, excludeMenuId);
     console.log('[handleApply] ✅ 步骤3: 分类体系确保完成，最终配置:', {
       views: pageConfig.views.map(v => ({
         id: v.id,

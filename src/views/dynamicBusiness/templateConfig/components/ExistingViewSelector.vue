@@ -144,6 +144,8 @@ const props = defineProps<{
   modelValue: boolean
   /** 当前业务类型编码，例如 task/equipment */
   businessType?: string
+  /** 编辑模式时需要排除的菜单ID（当前页面的 menuId） */
+  excludeMenuId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -239,7 +241,19 @@ const loadExistingViews = async () => {
     const flattened: ExistingViewOption[] = []
 
     for (const pc of list) {
+      // 编辑模式：排除当前页面的视图
+      if (props.excludeMenuId && pc.menuId === props.excludeMenuId) {
+        console.log('[ExistingViewSelector] 排除当前页面的视图:', {
+          menuId: pc.menuId,
+          pageName: (pc.config as any)?.pageName
+        })
+        continue
+      }
+      
       const cfg = (pc.config || {}) as any
+      console.log('[ExistingViewSelector] 配置----->>:', {
+        cfg
+      })
       // 移除业务类型过滤：if (bt && cfg.businessType !== bt) continue
       const views = cfg.views || []
       const pageName = cfg.pageName || ''
@@ -252,7 +266,7 @@ const loadExistingViews = async () => {
           menuId: pc.menuId,
           pageName,
           viewName: v.name || '',
-          businessType: pageBusinessType,
+          businessType: v.businessType||v.leftTreeBusinessType,
           leftTreeBusinessType: v.leftTreeBusinessType || undefined,
           rightContentBusinessType: v.rightContentBusinessType || pageBusinessType, // 新增：默认使用视图来源业务的业务类型
           pattern: (v.pattern || 'A') as any,
@@ -264,6 +278,9 @@ const loadExistingViews = async () => {
     }
 
     viewOptions.value = flattened
+    console.log('[ExistingViewSelector] 视图选项----->>:', {
+      viewOptions: viewOptions.value
+    })
   } catch (error: any) {
     console.error('[ExistingViewSelector] 加载已有视图失败:', error)
     ElMessage.error(error?.message || '加载已有视图失败')

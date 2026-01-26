@@ -119,6 +119,12 @@ export function useCategorySystem() {
     }
 
     const existingRootCategory = findCategoryById(categoryTree, view.topLevelCategoryId)
+
+    console.log('[useCategorySystem] 查找分类----->>:', {
+      existingRootCategory,
+      categoryTree,
+      view
+    })
     
     if (!existingRootCategory) {
       console.warn('[useCategorySystem] 分类ID不存在:', {

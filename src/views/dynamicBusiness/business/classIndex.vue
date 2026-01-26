@@ -10,7 +10,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onActivated } from 'vue'
 import { useRoute } from 'vue-router'
 import TemplateRenderer from '@/engine/components/TemplateRenderer.vue'
 import { usePageConfigLoader } from '@/engine/hooks/usePageConfigLoader'
@@ -155,4 +155,23 @@ const patternConfig = computed(() => processedConfig.value?.patternConfig || nul
 const refresh = async () => {
   await refreshLoader()
 }
+
+// 记录上次刷新时间，避免频繁刷新
+let lastRefreshTime = 0
+const REFRESH_INTERVAL = 2000 // 2秒内的重复激活不刷新
+
+// 当页面激活时（包括从配置页面返回），检查并刷新配置
+// 这确保了即使页面使用了 keep-alive，也能在配置更新后获取最新数据
+onActivated(async () => {
+  // 如果 menuId 有效，且距离上次刷新超过间隔时间，才刷新
+  if (menuId.value > 0) {
+    const now = Date.now()
+    // 如果距离上次刷新时间超过间隔，或者配置未加载，则刷新
+    if (now - lastRefreshTime > REFRESH_INTERVAL || !rawConfig.value) {
+      console.log('[classIndex] 页面激活，刷新配置，menuId:', menuId.value)
+      lastRefreshTime = now
+      await refreshLoader()
+    }
+  }
+})
 </script>

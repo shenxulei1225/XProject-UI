@@ -116,7 +116,6 @@
           <el-button
           type="primary"
           @click="handleAddPage"
-          :disabled="!businessInfo?.menuId"
           style="margin-left: 16px;"
           size="small"
         >
@@ -340,9 +339,9 @@ const handleAddPage = () => {
   router.push({
     path: '/dynamicBusiness/templateConfig',
     query: {
-      parentMenuId: businessInfo.value.menuId,
-      businessType: businessInfo.value.code,
-      businessCode: businessInfo.value.code,
+      parentMenuId: businessInfo.value?.menuId,
+      businessType: businessInfo.value?.code,
+      businessCode: businessInfo.value?.code,
       from: 'pages'
     }
   })
