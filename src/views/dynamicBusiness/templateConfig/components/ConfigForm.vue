@@ -46,7 +46,7 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')">
+      <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')" > 
         <el-tree-select
           v-model="formData.parentMenuId"
           :data="menuTree"
@@ -257,6 +257,7 @@
     <ExistingViewSelector
       v-model="existingViewSelectorVisible"
       :business-type="formData.businessType"
+      :exclude-menu-id="props.excludeMenuId"
       @confirm="handleReuseTabConfirm"
     />
   </div>
@@ -306,6 +307,8 @@ interface Props {
   modelValue: ConfigFormData
   /** 验证错误 */
   errors?: Record<string, string>
+  /** 编辑模式时需要排除的菜单ID（当前页面的 menuId） */
+  excludeMenuId?: number | null
 }
 
 /**
@@ -405,6 +408,9 @@ const rules: FormRules = {
   ],
   businessType: [
     { required: true, message: '请选择业务类型', trigger: 'change' }
+  ],
+  parentMenuId: [
+    { required: true, message: '请选择', trigger: 'change' }
   ],
   tabs: [
     {
@@ -670,7 +676,7 @@ const initSortable = async () => {
 }
 
 /**
- * 判断业务类型是否已被其他Tab选择
+ * 判断业务类型是否已被其他Tab选择（需要同时匹配业务类型和模式）
  */
 const isBusinessTypeSelected = (businessType: string): boolean => {
   if (!businessType) return false
@@ -681,8 +687,8 @@ const isBusinessTypeSelected = (businessType: string): boolean => {
     if (editingTabIndex.value !== -1 && index === editingTabIndex.value) {
       return false
     }
-    // 检查该Tab是否选择了该业务类型
-    return tab.leftTreeBusinessType === businessType
+    // 检查该Tab是否选择了该业务类型，并且模式相同
+    return tab.leftTreeBusinessType === businessType && tab.pattern === editingTab.pattern
   })
 }
 

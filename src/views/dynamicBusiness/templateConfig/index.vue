@@ -50,6 +50,7 @@ import TemplateConfigurator from './components/TemplateConfigurator.vue'
 import ExistingViewSelector from './components/ExistingViewSelector.vue'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { useUserStoreWithOut } from '@/store/modules/user'
+import { clearPageConfigCache } from '@/engine/hooks/usePageConfigLoader'
 
 const route = useRoute()
 const router = useRouter()
@@ -185,14 +186,12 @@ const showTemplateSelector = () => {
 const handleTemplateSelect = (template: PageTemplate) => {
   selectedTemplate.value = template
   selectorVisible.value = false
+  // 选择新模板时，清空上一次“复用视图”的中间产物，避免残留影响本次配置
+  initialViews.value = []
 
-  if (template.pageType === 'multi-tab-data-management') {
-    // 多Tab数据管理页面：先选择要复用的视图（可多选），再进入配置器
-    existingViewSelectorVisible.value = true
-  } else {
-    // 其他类型暂时保持原有行为：直接进入配置器
-    configuratorVisible.value = true
-  }
+  // 任何模板选择后：直接进入页面配置页（TemplateConfigurator）
+  existingViewSelectorVisible.value = false
+  configuratorVisible.value = true
 }
 
 /**
@@ -243,6 +242,17 @@ const checkRouteExists = (targetPath: string): boolean => {
  */
 const handleConfigSuccess = async (data: { menuId: number; path: string; continue?: boolean }) => {
   configuratorVisible.value = false
+  
+  // 清除页面配置缓存，确保返回业务页面时能读取最新数据
+  if (data.menuId) {
+    console.log('[templateConfig] 清除页面配置缓存，menuId:', data.menuId)
+    clearPageConfigCache(data.menuId)
+  }
+  // 如果是在编辑模式下，也清除当前 menuId 的缓存
+  if (isEditMode.value && currentMenuId.value) {
+    console.log('[templateConfig] 清除当前页面配置缓存，menuId:', currentMenuId.value)
+    clearPageConfigCache(currentMenuId.value)
+  }
   
   if (isEditMode.value) {
     // 编辑模式：返回来源页面
