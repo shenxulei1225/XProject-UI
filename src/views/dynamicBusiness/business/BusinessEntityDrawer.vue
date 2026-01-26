@@ -223,8 +223,8 @@
         </div>
         <!-- 关联字段类型（ENTITY_REF） -->
         <div v-else-if="field.field.type === 'ENTITY_REF'" class="field-input-wrapper">
-        <el-select
-          v-model="formData.customFields[field.field.id]"
+          <el-select
+            v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             filterable
             clearable
@@ -245,8 +245,8 @@
           </el-select>
         </div>
         <div v-else-if="field.field.type === 'ENTITY_REF_MULTI'" class="field-input-wrapper">
-        <el-select
-          v-model="formData.customFields[field.field.id]"
+          <el-select
+            v-model="formData.customFields[field.field.id]"
             :placeholder="`请选择${field.field.name}`"
             multiple
             filterable
@@ -337,7 +337,7 @@
         >
           {{ getRelatedBusinessButtonText(view) }}
         </el-button>
-      </el-form-item>
+      </el-form-item> -->
     </el-form>
 
     <!-- 关联业务弹窗 -->
@@ -1417,6 +1417,18 @@ const openForEdit = async (entity: any) => {
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
+      }
+    }
+  } catch (error) {
+    console.error('加载实体详情失败', error)
+    message.error('加载实体详情失败')
+  } finally {
+    // 数据加载完成后，再次清除验证状态，确保没有残留的验证提示
+    await nextTick()
+    formRef.value?.clearValidate?.()
+  }
+}
+
 // 提交表单
 const submitForm = async () => {
   try {
@@ -1468,13 +1480,6 @@ defineExpose({
   open,
   openForEdit,
   submitForm
-})
-</script>
-
-// 暴露方法给父组件
-defineExpose({
-  open,
-  openForEdit
 })
 </script>
 

@@ -55,11 +55,7 @@
           >
             <el-table-column type="selection" width="55" />
             <el-table-column prop="name" label="实体名称" min-width="150" />
-            <el-table-column prop="categoryName" label="分类" min-width="120">
-              <template #default="{ row }">
-                <!-- {{ row.categoryName || '未分类' }} -->
-              </template>
-            </el-table-column>
+            <el-table-column prop="categoryName" label="分类" min-width="120" />
           </el-table>
           <el-empty v-if="!loading && filteredEntities.length === 0" description="暂无数据" />
         </div>

@@ -25,6 +25,16 @@ export interface ViewConfig {
    */
   leftTreeBusinessType?: string | null
   /** 
+   * 右侧内容业务类型（实体列表的业务类型）
+   * - null/undefined: 使用页面级别的 businessType（默认值）
+   * - 具体值: 使用指定的业务类型，允许不同视图使用不同的右侧业务对象
+   * 
+   * 用途：支持视图级别的右侧业务对象配置，例如：
+   * - 左侧"区域视图"（task）+ 右侧"设备对象"（equipment）
+   * - 左侧"设备分类视图"（equipment）+ 右侧"任务对象"（task）
+   */
+  rightContentBusinessType?: string | null
+  /** 
    * 视图使用的模式（可覆盖页面基础模式）
    * 如果不指定，则使用页面的基础模式
    */

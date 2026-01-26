@@ -76,6 +76,7 @@ interface ExistingViewConfig {
   viewName: string;
   businessType: string;
   leftTreeBusinessType?: string;
+  rightContentBusinessType?: string; // 新增：右侧内容业务类型
   pattern: 'A' | 'B' | 'C' | 'D';
   categorySystemName?: string;
   topLevelCategoryId?: number | string | null;
@@ -124,6 +125,7 @@ const dialogVisible = computed({
 const formData = ref<ConfigFormData>({
   pageName: '',
   businessType: '',
+  parentMenuId: null,
   tabs: [],
   fields: [],
 });
@@ -194,6 +196,7 @@ const initFromTemplate = async () => {
     formData.value = {
       pageName: config.pageName || '',
       businessType: props.businessType || config.businessType || '',
+      parentMenuId: props.parentMenuId || null,
       tabs: reusedViews.map((view, index) => {
         const tabId = view.id || ('tab-' + index);
         console.log('[TemplateConfigurator] 创建复用 Tab:', {
@@ -206,6 +209,7 @@ const initFromTemplate = async () => {
           name: view.viewName || '',
           pattern: view.pattern || 'A',
           leftTreeBusinessType: view.leftTreeBusinessType || view.businessType,
+          rightContentBusinessType: view.rightContentBusinessType || view.businessType, // 新增：优先使用视图配置的，否则使用来源业务的
           displayOrder: index,
         };
       }),
@@ -219,6 +223,7 @@ const initFromTemplate = async () => {
     formData.value = {
       pageName: config.pageName || '',
       businessType: props.businessType || config.businessType || '',
+      parentMenuId: props.parentMenuId || null,
       tabs:
         config.views?.map((view: any, index: number) => {
           const tabId = view.id || ('tab-' + index);
@@ -228,6 +233,7 @@ const initFromTemplate = async () => {
             name: view.name || '',
             pattern: view.pattern || 'A',
             leftTreeBusinessType: view.leftTreeBusinessType,
+            rightContentBusinessType: view.rightContentBusinessType, // 新增：支持从已有配置加载
             displayOrder: view.displayOrder ?? index,
           };
         }) || [],
@@ -517,6 +523,10 @@ const generateAndValidateConfig = (): PageConfig | null => {
       if (source) {
         (view as any).topLevelCategoryId = source.topLevelCategoryId ?? (view as any).topLevelCategoryId;
         (view as any).categorySystemName = source.categorySystemName ?? (view as any).categorySystemName;
+        // 复用视图的右侧业务对象配置：如果来源视图有配置，则使用来源视图的配置
+        if (source.rightContentBusinessType) {
+          (view as any).rightContentBusinessType = source.rightContentBusinessType;
+        }
         // 复用视图字段配置：如果生成的视图未设置 fields，则使用来源视图字段
         if ((!view.fields || view.fields.length === 0) && source.fields && source.fields.length > 0) {
           view.fields = source.fields.slice();
@@ -568,13 +578,14 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
   // 编辑模式：使用现有的 menuId；创建模式：使用 0 表示自动创建菜单
   const menuId = isEditMode ? props.menuId! : 0;
   
-  // ⚠️ 重要：从 pageConfig.views 构建 tabs，确保包含 topLevelCategoryId 和 categorySystemName
+  // ⚠️ 重要：从 pageConfig.views 构建 tabs，确保包含 topLevelCategoryId、categorySystemName 和 rightContentBusinessType
   // 因为 ensureTopLevelCategories 修改的是 pageConfig.views，而不是 formData.value.tabs
   const tabs = pageConfig.views.map(view => ({
     id: view.id,
     name: view.name,
     pattern: view.pattern,
     leftTreeBusinessType: view.leftTreeBusinessType,
+    rightContentBusinessType: view.rightContentBusinessType, // 新增：右侧内容业务类型
     displayOrder: view.displayOrder,
     // ✅ 关键：包含 topLevelCategoryId 和 categorySystemName
     topLevelCategoryId: view.topLevelCategoryId,
@@ -583,9 +594,10 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
   
   // ⚠️ 重要：完全使用 pageConfig 中的值，不使用 formData，确保使用经过验证和处理后的配置
   // fields 从 pageConfig.views[0].fields 获取（所有视图共享相同的字段列表）
+  // parentMenuId 优先使用表单中的值，如果没有则使用 props 中的值
   const requestData = {
     menuId: menuId,
-    parentMenuId: props.parentMenuId || undefined,
+    parentMenuId: formData.value.parentMenuId || props.parentMenuId || undefined,
     templateId: props.template?.templateId || '',
     pageName: pageConfig.pageName, // ✅ 使用 pageConfig.pageName
     businessType: pageConfig.businessType, // ✅ 使用 pageConfig.businessType
@@ -606,6 +618,7 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
         name: t.name,
         pattern: t.pattern,
         leftTreeBusinessType: t.leftTreeBusinessType,
+        rightContentBusinessType: t.rightContentBusinessType, // 新增
         displayOrder: t.displayOrder,
         topLevelCategoryId: t.topLevelCategoryId,
         categorySystemName: t.categorySystemName
@@ -665,6 +678,8 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
           id: t.id,
           name: t.name,
           pattern: t.pattern,
+          leftTreeBusinessType: t.leftTreeBusinessType,
+          rightContentBusinessType: t.rightContentBusinessType, // 新增
           hasTopLevelCategoryId: !!t.topLevelCategoryId,
           topLevelCategoryId: t.topLevelCategoryId
         }))
@@ -774,7 +789,16 @@ const askUserContinueOrNavigate = async (menuPath: string, menuId: number): Prom
     });
   } catch (action) {
     // 用户选择进入新页面或关闭
-    router.push(menuPath);
+    // 如果路径不是以 /dynamicBusiness 开头，添加前缀
+    let path = menuPath
+    if (!path.startsWith('/dynamicBusiness')) {
+      if (path.startsWith('/')) {
+        path = '/dynamicBusiness' + path
+      } else {
+        path = '/dynamicBusiness/' + path
+      }
+    }
+    router.push(path);
   }
 };
 

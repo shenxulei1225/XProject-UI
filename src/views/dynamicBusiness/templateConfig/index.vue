@@ -209,12 +209,27 @@ const handleExistingViewsSelected = (views: any[]) => {
 const checkRouteExists = (targetPath: string): boolean => {
   const allRoutes = router.getRoutes()
   // 移除路径中的查询参数
-  const pathWithoutQuery = targetPath.split('?')[0]
+  let pathWithoutQuery = targetPath.split('?')[0]
+  
+  // 如果路径不是以 /dynamicBusiness 开头，添加前缀（用于匹配）
+  if (!pathWithoutQuery.startsWith('/dynamicBusiness')) {
+    if (pathWithoutQuery.startsWith('/')) {
+      pathWithoutQuery = '/dynamicBusiness' + pathWithoutQuery
+    } else {
+      pathWithoutQuery = '/dynamicBusiness/' + pathWithoutQuery
+    }
+  }
   
   // 查找匹配的路由
   const targetRoute = allRoutes.find(r => {
     const routePath = typeof r.path === 'string' ? r.path : ''
     // 精确匹配或路径包含目标路径
+    // 对于动态路由 /dynamicBusiness/:code，需要检查路径是否匹配模式
+    if (routePath.includes(':code')) {
+      // 动态路由匹配：检查路径是否以路由前缀开头
+      const routePrefix = routePath.replace(':code', '').replace(/\/$/, '')
+      return pathWithoutQuery.startsWith(routePrefix)
+    }
     return routePath === pathWithoutQuery || 
            routePath === targetPath ||
            (routePath && pathWithoutQuery.startsWith(routePath))
@@ -314,8 +329,21 @@ const handleConfigSuccess = async (data: { menuId: number; path: string; continu
         try {
           // 解析路径和查询参数
           const pathParts = data.path.split('?')
-          const path = pathParts[0]
+          let path = pathParts[0]
           const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+          
+          // 如果路径不是以 /dynamicBusiness 开头，添加前缀
+          // 后端生成的路径格式可能是 /task/xxx-123，需要转换为 /dynamicBusiness/task/xxx-123
+          if (!path.startsWith('/dynamicBusiness')) {
+            // 如果路径以 / 开头，去掉第一个 /，然后拼接
+            if (path.startsWith('/')) {
+              path = '/dynamicBusiness' + path
+            } else {
+              path = '/dynamicBusiness/' + path
+            }
+          }
+          
+          console.log('[templateConfig] 跳转路径:', path, '查询参数:', query)
           
           await router.push({
             path: path,
@@ -341,8 +369,17 @@ const handleConfigSuccess = async (data: { menuId: number; path: string; continu
             setTimeout(async () => {
               try {
                 const pathParts = data.path.split('?')
-                const path = pathParts[0]
+                let path = pathParts[0]
                 const query = pathParts[1] ? Object.fromEntries(new URLSearchParams(pathParts[1])) : {}
+                
+                // 如果路径不是以 /dynamicBusiness 开头，添加前缀
+                if (!path.startsWith('/dynamicBusiness')) {
+                  if (path.startsWith('/')) {
+                    path = '/dynamicBusiness' + path
+                  } else {
+                    path = '/dynamicBusiness/' + path
+                  }
+                }
                 
                 await router.push({
                   path: path,

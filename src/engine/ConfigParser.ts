@@ -67,6 +67,7 @@ export class ConfigParser {
           name: parsed.config.views[0].name,
           topLevelCategoryId: (parsed.config.views[0] as any).topLevelCategoryId,
           categorySystemName: (parsed.config.views[0] as any).categorySystemName,
+          rightContentBusinessType: (parsed.config.views[0] as any).rightContentBusinessType, // 新增
           allKeys: Object.keys(parsed.config.views[0]),
           fullView: JSON.parse(JSON.stringify(parsed.config.views[0]))
         } : null

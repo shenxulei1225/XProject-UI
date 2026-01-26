@@ -8,11 +8,13 @@ import type { PreviewData } from '../components/TemplatePreview.vue'
 export interface ConfigFormData {
   pageName: string
   businessType: string
+  parentMenuId?: number | null  // 新增：父菜单ID
   tabs: Array<{
     id: string
     name: string
     pattern: 'A' | 'B' | 'C' | 'D'
     leftTreeBusinessType?: string
+    rightContentBusinessType?: string  // 新增：右侧内容业务类型
     displayOrder: number
   }>
   fields: string[]

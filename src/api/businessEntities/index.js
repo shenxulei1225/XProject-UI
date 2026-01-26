@@ -45,6 +45,15 @@ export const getBusinessEntityList = (params) => {
   return request.get({ url: '/system/business/entities/list', params })
 }
 
+// 查询业务实体列表（轻量级，不分页）
+// 只返回必要字段，不包含字段定义信息，避免性能问题
+// businessTypeCode 业务类型编码（必填）
+// modelId 模型ID（可选）
+// status 状态（可选，0-禁用，1-启用）
+export const getBusinessEntityListLightweight = (params) => {
+  return request.get({ url: '/system/business/entities/list-lightweight', params })
+}
+
 // 分页查询业务实体列表
 // businessTypeCode 业务类型编码（可选）
 // modelId 模型ID（可选，用于查询特定模型下的实体）

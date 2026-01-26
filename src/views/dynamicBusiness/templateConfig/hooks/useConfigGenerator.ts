@@ -23,6 +23,8 @@ export interface ViewConfig {
   name: string
   pattern: 'A' | 'B' | 'C' | 'D'
   leftTreeBusinessType?: string
+  /** 右侧内容业务类型（实体列表的业务类型），如果未设置则使用页面级别的businessType */
+  rightContentBusinessType?: string
   displayOrder: number
   isDefault: boolean
   enabled: boolean
@@ -96,6 +98,7 @@ export function useConfigGenerator() {
           name: tab.name.trim(),
           pattern: tab.pattern,
           leftTreeBusinessType: tab.leftTreeBusinessType || undefined,
+          rightContentBusinessType: tab.rightContentBusinessType || undefined, // 新增：右侧内容业务类型
           displayOrder: tab.displayOrder ?? index,
           isDefault: index === 0, // 第一个 Tab 为默认视图
           enabled: true, // 所有视图默认启用

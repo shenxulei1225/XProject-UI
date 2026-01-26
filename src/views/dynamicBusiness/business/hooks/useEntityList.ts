@@ -829,66 +829,101 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         const hasKeyword = keyword !== ''
         const isViewAll = scene === EntityQueryScene.PATTERN_ABC_ALL_ENTITIES && !modelId && !categoryId && !hasKeyword
         
-        // 对于"查看全部"的场景，不传递分页参数，返回所有实体
-        // 对于其他场景（包括有搜索关键词的情况），使用分页参数
-        if (!isViewAll) {
+        // 对于"查看全部"的场景，使用轻量级接口，避免性能问题
+        // 对于其他场景（包括有搜索关键词的情况），使用统一查询接口
+        let res
+        if (isViewAll) {
+          // 使用轻量级接口（只返回必要字段，不包含字段定义信息）
+          const lightweightParams: any = {
+            businessTypeCode: rightListBusinessType
+          }
+          if (modelId) {
+            lightweightParams.modelId = modelId
+          }
+          if (entityQueryParams.status !== undefined && entityQueryParams.status !== null) {
+            lightweightParams.status = entityQueryParams.status
+          }
+          
+          console.log('[loadEntityList] 🚀 使用轻量级接口 list-lightweight（查看全部场景）', {
+            params: lightweightParams,
+            businessTypeCode: rightListBusinessType
+          })
+          
+          res = await BusinessEntityApi.getBusinessEntityListLightweight(lightweightParams)
+        } else {
+          // 对于其他场景，使用统一查询接口
+          // 对于其他场景（包括有搜索关键词的情况），使用分页参数
           params.pageNo = entityQueryParams.pageNo || 1
           params.pageSize = entityQueryParams.pageSize || 20
-        }
-        
-        // 如果有搜索关键词，传递给后端进行过滤
-        if (hasKeyword) {
-          params.keyword = keyword
-        }
-        
-        if (modelId) {
-          params.modelId = modelId
-        }
-        
-        if (categoryId) {
-          params.categoryId = categoryId
-        }
-        
-        // 模式C：跨业务类型查询必须传递 entitySourceBusinessType
-        // 优先使用 patternStrategy.entitySourceBusinessType，否则使用 rightListBusinessType
-        if (scene === EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS) {
-          const entitySourceBusinessType = patternStrategy.entitySourceBusinessType.value || rightListBusinessType
-          if (!entitySourceBusinessType) {
-            console.error('[loadEntityList] ❌ 模式C查询跨业务类型实体时，entitySourceBusinessType 参数不能为空', {
-              patternStrategyEntitySourceBusinessType: patternStrategy.entitySourceBusinessType.value,
-              rightListBusinessType,
-              categoryId
-            })
-            entityList.value = []
-            entityLoading.value = false
-            return
+          
+          // 如果有搜索关键词，传递给后端进行过滤
+          if (hasKeyword) {
+            params.keyword = keyword
           }
-          params.entitySourceBusinessType = entitySourceBusinessType
-          console.log('[loadEntityList] 📋 模式C参数设置:', {
+          
+          if (modelId) {
+            params.modelId = modelId
+          }
+          
+          if (categoryId) {
+            params.categoryId = categoryId
+          }
+          
+          // 模式C：跨业务类型查询必须传递 entitySourceBusinessType
+          // 优先使用 patternStrategy.entitySourceBusinessType，否则使用 rightListBusinessType
+          if (scene === EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS) {
+            const entitySourceBusinessType = patternStrategy.entitySourceBusinessType.value || rightListBusinessType
+            if (!entitySourceBusinessType) {
+              console.error('[loadEntityList] ❌ 模式C查询跨业务类型实体时，entitySourceBusinessType 参数不能为空', {
+                patternStrategyEntitySourceBusinessType: patternStrategy.entitySourceBusinessType.value,
+                rightListBusinessType,
+                categoryId
+              })
+              entityList.value = []
+              entityLoading.value = false
+              return
+            }
+            params.entitySourceBusinessType = entitySourceBusinessType
+            console.log('[loadEntityList] 📋 模式C参数设置:', {
+              categoryId,
+              entitySourceBusinessType,
+              source: patternStrategy.entitySourceBusinessType.value ? 'patternStrategy' : 'rightListBusinessType'
+            })
+          }
+          
+          console.log('[loadEntityList] 🔵 调用新统一接口 queryEntities', {
+            params,
+            scene,
+            businessTypeCode: rightListBusinessType,
+            modelId,
             categoryId,
-            entitySourceBusinessType,
-            source: patternStrategy.entitySourceBusinessType.value ? 'patternStrategy' : 'rightListBusinessType'
+            entitySourceBusinessType: params.entitySourceBusinessType
           })
+          
+          // 调用新接口
+          res = await BusinessEntityApi.queryEntities(params)
         }
         
-        console.log('[loadEntityList] 🔵 调用新统一接口 queryEntities', {
-          params,
-          scene,
-          businessTypeCode: rightListBusinessType,
-          modelId,
-          categoryId,
-          entitySourceBusinessType: params.entitySourceBusinessType
-        })
+        // 轻量级接口返回的是数组，需要转换为分页格式
+        let list: any[]
+        let total: number
+        if (isViewAll) {
+          // 轻量级接口返回的是数组，直接使用
+          list = parseApiResponse(res)
+          total = list.length
+        } else {
+          // 统一查询接口返回的是分页格式
+          const pageResult = parsePageResponse(res)
+          list = pageResult.list
+          total = pageResult.total
+        }
         
-        // 调用新接口
-        const res = await BusinessEntityApi.queryEntities(params)
-        const { list, total } = parsePageResponse(res)
-        
-        console.log('[loadEntityList] 🔵 API 响应: queryEntities', {
+        console.log('[loadEntityList] 🔵 API 响应:', {
           resultCount: list.length,
           total,
           scene,
-          hasPagination: !isViewAll
+          hasPagination: !isViewAll,
+          isLightweight: isViewAll
         })
 
         // 打印接口原始返回数据（只截取前 10 条，避免控制台卡顿）

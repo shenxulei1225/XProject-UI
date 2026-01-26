@@ -33,9 +33,9 @@ interface Props {
   businessType?: string | null
 }
 const props = defineProps<Props>()
-  const route = useRoute()
-  console.log('props :', props.config)
-  
+const route = useRoute()
+console.log('props :', props.config)
+
 /**
  * 路由携带的业务类型
  * 优先级： 
@@ -119,31 +119,47 @@ const activeView = computed(() => {
  * 用途：确定右侧实体列表应该加载哪个业务类型的数据
  * 
  * 取值逻辑（优先级从高到低）：
- * 1. Props 中传递的 businessType（从原始配置中提取，最可靠）
- * 2. 路由参数中的业务类型（routeBusinessType）
- * 3. 如果都没有，返回空字符串
+ * 1. 视图配置中的 rightContentBusinessType（新增：支持视图级别的右侧业务对象配置）
+ * 2. Props 中传递的 businessType（从原始配置中提取，作为默认值）
+ * 3. 路由参数中的业务类型（routeBusinessType）
+ * 4. 如果都没有，返回空字符串
  * 
  * 问题分析：
  * - 如果创建任务关联页面时，路由参数可能指向维修页面（maintenance）
  * - 但页面配置中应该存储了正确的业务类型（task）
  * - 优先使用配置中的业务类型可以避免路由参数错误导致的数据混淆
  * 
+ * 新功能：
+ * - 支持视图级别的 rightContentBusinessType，允许不同视图使用不同的右侧业务对象
+ * - 例如：左侧"区域视图"（task）+ 右侧"设备对象"（equipment）
+ * 
  * 注意：不应该使用 leftTreeBusinessType，因为那是左侧树的业务类型
  */
 const rightContentBusinessType = computed<string>(() => {
-  // 优先使用 Props 中传递的 businessType（从原始配置中提取）
+  // 优先级1：视图配置中的 rightContentBusinessType（新增）
+  if (activeView.value?.rightContentBusinessType) {
+    console.log('[MultiTabDataManagementPage] ✅ 使用视图配置的右侧业务类型:', {
+      viewName: activeView.value.name,
+      rightContentBusinessType: activeView.value.rightContentBusinessType,
+      source: 'view.rightContentBusinessType'
+    })
+    return String(activeView.value.rightContentBusinessType)
+  }
+  
+  // 优先级2：Props 中传递的 businessType（从原始配置中提取，作为默认值）
   console.log('[MultiTabDataManagementPage] 检查业务类型:', {
     propsBusinessType: props.businessType,
     routeBusinessType: routeBusinessType.value,
+    activeViewRightContentBusinessType: activeView.value?.rightContentBusinessType,
     allProps: Object.keys(props)
   })
   
   if (props.businessType) {
-    console.log('[MultiTabDataManagementPage] ✅ 使用配置中的业务类型:', props.businessType)
+    console.log('[MultiTabDataManagementPage] ✅ 使用页面配置的业务类型（默认值）:', props.businessType)
     return String(props.businessType)
   }
   
-  // 如果配置中没有，使用路由参数
+  // 优先级3：如果配置中没有，使用路由参数
   if (routeBusinessType.value) {
     console.log('[MultiTabDataManagementPage] 使用路由参数中的业务类型:', routeBusinessType.value, {
       routeParams: route.params,
@@ -157,6 +173,7 @@ const rightContentBusinessType = computed<string>(() => {
   console.warn('[MultiTabDataManagementPage] 未找到业务类型，可能导致数据加载错误', {
     routeBusinessType: routeBusinessType.value,
     propsBusinessType: props.businessType,
+    activeViewRightContentBusinessType: activeView.value?.rightContentBusinessType,
     routeParams: route.params,
     routeQuery: route.query,
     routeMeta: route.meta

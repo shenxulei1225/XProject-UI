@@ -124,6 +124,8 @@ export interface ParsedViewConfig {
   pattern: ArchitecturePattern
   /** 左侧树业务类型 */
   leftTreeBusinessType?: string
+  /** 右侧内容业务类型（实体列表的业务类型），如果未设置则使用页面级别的businessType */
+  rightContentBusinessType?: string
   /** 是否为默认视图 */
   isDefault: boolean
   /** 

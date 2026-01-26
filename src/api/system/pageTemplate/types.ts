@@ -64,6 +64,8 @@ export interface TabConfig {
   pattern: 'A' | 'B' | 'C' | 'D'
   /** 左侧树业务类型 */
   leftTreeBusinessType?: string
+  /** 右侧内容业务类型（实体列表的业务类型），如果未设置则使用页面级别的businessType */
+  rightContentBusinessType?: string
   /** 显示顺序 */
   displayOrder: number
   /** 视图分类体系的根分类ID（见 ViewConfig.topLevelCategoryId 的语义说明） */

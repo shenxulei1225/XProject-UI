@@ -1,15 +1,15 @@
 <template>
   <el-dialog
     v-model="internalVisible"
-    title="选择要复用的视图"
-    width="720px"
+    title="选择视图和业务对象"
+    width="900px"
     :close-on-click-modal="false"
   >
     <el-alert
       type="info"
       :closable="false"
       class="mb-2"
-      title="可以从当前业务下已存在的页面中，复用已有视图（工作台），避免重复配置和重复创建分类。"
+      title="可以从所有业务类型中复用已有视图（工作台），并为每个视图选择右侧显示的业务对象。"
     />
 
     <el-table
@@ -31,14 +31,19 @@
           />
         </template>
       </el-table-column>
-      <el-table-column prop="viewName" label="视图名称" min-width="140" />
-      <el-table-column prop="pageName" label="所属页面" min-width="140" />
-      <el-table-column prop="pattern" label="模式" width="80">
+      <el-table-column prop="viewName" label="视图名称" min-width="120" />
+      <el-table-column prop="businessType" label="来源业务" width="100">
+        <template #default="{ row }">
+          <el-tag size="small" type="info">{{ row.businessType }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="pageName" label="所属页面" min-width="120" />
+      <el-table-column prop="pattern" label="模式" width="70">
         <template #default="{ row }">
           <el-tag size="small">{{ row.pattern }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="categorySystemName" label="分类体系" min-width="120">
+      <el-table-column prop="categorySystemName" label="分类体系" min-width="100">
         <template #default="{ row }">
           <span v-if="row.topLevelCategoryId">
             {{ row.categorySystemName || '（未命名）' }}
@@ -46,12 +51,45 @@
           <span v-else class="text-muted">无分类树</span>
         </template>
       </el-table-column>
-      <el-table-column prop="leftTreeBusinessType" label="左侧树业务类型" min-width="120">
+      <el-table-column prop="leftTreeBusinessType" label="左侧树业务类型" min-width="110">
         <template #default="{ row }">
           {{ row.leftTreeBusinessType || row.businessType }}
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 业务对象映射区域 -->
+    <div v-if="selectedViewsInternal.length > 0" class="business-object-mapping mt-3">
+      <el-divider content-position="left">
+        <span class="section-title">为每个视图选择右侧业务对象</span>
+      </el-divider>
+      <div class="mapping-list">
+        <div
+          v-for="(view, index) in selectedViewsInternal"
+          :key="view.uniqueKey"
+          class="mapping-item"
+        >
+          <span class="view-name">{{ view.viewName }}</span>
+          <el-select
+            :model-value="view.rightContentBusinessType"
+            @update:model-value="(val) => updateViewRightContentBusinessType(index, val)"
+            placeholder="选择业务对象"
+            size="small"
+            style="width: 200px; margin-left: 12px;"
+            filterable
+            :loading="businessTypesLoading"
+          >
+            <el-option
+              v-for="type in businessTypes"
+              :key="type.value"
+              :label="type.label"
+              :value="type.value"
+            />
+          </el-select>
+          <span class="hint-text">（默认：{{ view.businessType }}）</span>
+        </div>
+      </div>
+    </div>
 
     <template #footer>
       <span class="dialog-footer">
@@ -72,6 +110,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { PageConfigApi, type PageConfigRespVO } from '@/api/system/pageConfig'
+import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
 
 interface ExistingViewOption {
   /** 视图ID（来自视图配置） */
@@ -82,10 +121,12 @@ interface ExistingViewOption {
   pageName: string
   /** 视图名称 */
   viewName: string
-  /** 业务类型 */
+  /** 业务类型（视图来源业务） */
   businessType: string
   /** 左侧树业务类型 */
   leftTreeBusinessType?: string
+  /** 右侧内容业务类型（用户选择的右侧业务对象） */
+  rightContentBusinessType?: string
   /** 模式 */
   pattern: 'A' | 'B' | 'C' | 'D'
   /** 分类体系名称 */
@@ -118,6 +159,10 @@ const loading = ref(false)
 const viewOptions = ref<ExistingViewOption[]>([])
 const selectedViewsInternal = ref<ExistingViewOption[]>([])
 
+// 业务类型选项
+const businessTypes = ref<{ label: string; value: string }[]>([])
+const businessTypesLoading = ref(false)
+
 // 为了在模板中方便绑定 checkbox，构造一个映射：uniqueKey -> boolean
 const selectedIdsSetMap = computed(() => {
   const map: Record<string, boolean> = {}
@@ -137,15 +182,15 @@ const loadExistingViews = async () => {
     })
     const list: PageConfigRespVO[] = (pageResp as any)?.list || (pageResp as any)?.data?.list || []
 
-    const bt = props.businessType
+    // 移除业务类型过滤，显示所有业务类型的视图（支持跨业务类型共享）
     const flattened: ExistingViewOption[] = []
 
     for (const pc of list) {
       const cfg = (pc.config || {}) as any
-      if (bt && cfg.businessType !== bt) continue
+      // 移除业务类型过滤：if (bt && cfg.businessType !== bt) continue
       const views = cfg.views || []
       const pageName = cfg.pageName || ''
-      const pageBusinessType = cfg.businessType || bt || ''
+      const pageBusinessType = cfg.businessType || ''
       views.forEach((v: any, index: number) => {
         const id = String(v.id || `${pc.menuId}-${index}`)
         flattened.push({
@@ -156,6 +201,7 @@ const loadExistingViews = async () => {
           viewName: v.name || '',
           businessType: pageBusinessType,
           leftTreeBusinessType: v.leftTreeBusinessType || undefined,
+          rightContentBusinessType: v.rightContentBusinessType || pageBusinessType, // 新增：默认使用视图来源业务的业务类型
           pattern: (v.pattern || 'A') as any,
           categorySystemName: v.categorySystemName,
           topLevelCategoryId: v.topLevelCategoryId,
@@ -173,12 +219,45 @@ const loadExistingViews = async () => {
   }
 }
 
+/**
+ * 加载业务类型列表
+ */
+const loadBusinessTypes = async () => {
+  businessTypesLoading.value = true
+  try {
+    const list: BusinessTypeRespVO[] = await BusinessTypeApi.getList()
+    businessTypes.value = list.map(item => ({
+      label: item.label,
+      value: item.value
+    }))
+  } catch (error) {
+    console.error('[ExistingViewSelector] 加载业务类型列表失败:', error)
+    ElMessage.error('加载业务类型列表失败')
+  } finally {
+    businessTypesLoading.value = false
+  }
+}
+
 const handleToggle = (row: ExistingViewOption) => {
   const idx = selectedViewsInternal.value.findIndex(v => v.uniqueKey === row.uniqueKey)
   if (idx >= 0) {
     selectedViewsInternal.value.splice(idx, 1)
   } else {
-    selectedViewsInternal.value.push(row)
+    // 添加时，确保 rightContentBusinessType 有默认值
+    const viewToAdd = { ...row }
+    if (!viewToAdd.rightContentBusinessType) {
+      viewToAdd.rightContentBusinessType = row.businessType
+    }
+    selectedViewsInternal.value.push(viewToAdd)
+  }
+}
+
+/**
+ * 更新视图的右侧业务对象
+ */
+const updateViewRightContentBusinessType = (index: number, value: string) => {
+  if (index >= 0 && index < selectedViewsInternal.value.length) {
+    selectedViewsInternal.value[index].rightContentBusinessType = value
   }
 }
 
@@ -203,6 +282,8 @@ watch(
 )
 
 onMounted(() => {
+  // 加载业务类型列表
+  loadBusinessTypes()
   if (internalVisible.value) {
     loadExistingViews()
   }
@@ -213,8 +294,48 @@ onMounted(() => {
 .mb-2 {
   margin-bottom: 12px;
 }
+.mt-3 {
+  margin-top: 16px;
+}
 .text-muted {
   color: #999;
+}
+
+.business-object-mapping {
+  .section-title {
+    font-weight: 500;
+    font-size: 14px;
+  }
+
+  .mapping-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    background-color: #f5f7fa;
+    border-radius: 4px;
+  }
+
+  .mapping-item {
+    display: flex;
+    align-items: center;
+    padding: 8px;
+    background-color: #fff;
+    border-radius: 4px;
+    border: 1px solid #e4e7ed;
+
+    .view-name {
+      font-weight: 500;
+      min-width: 120px;
+      color: #303133;
+    }
+
+    .hint-text {
+      margin-left: 8px;
+      font-size: 12px;
+      color: #909399;
+    }
+  }
 }
 </style>
 

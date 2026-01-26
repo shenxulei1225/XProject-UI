@@ -160,13 +160,14 @@ export class ConfigNormalizer {
       // 否则，只有第一个视图才默认为默认视图
       const isDefault = v.isDefault === true || (v.isDefault === undefined && index === 0)
 
-      // 调试日志：检查原始视图配置是否包含第一级别分类字段
+      // 调试日志：检查原始视图配置是否包含第一级别分类字段和右侧业务类型
       if (index === 0) {
         console.log('[ConfigNormalizer] 处理第一个视图配置:', {
           viewId: v.id,
           viewName: v.name,
           originalTopLevelCategoryId: (v as any).topLevelCategoryId,
           originalCategorySystemName: (v as any).categorySystemName,
+          originalRightContentBusinessType: (v as any).rightContentBusinessType, // 新增
           allKeys: Object.keys(v),
           fullView: JSON.parse(JSON.stringify(v))
         })
@@ -177,6 +178,7 @@ export class ConfigNormalizer {
         name: v.name,
         pattern: v.pattern || 'B', // 默认使用模式B
         leftTreeBusinessType: v.leftTreeBusinessType || undefined,
+        rightContentBusinessType: (v as any).rightContentBusinessType || undefined, // 新增：右侧内容业务类型
         isDefault,
         // 保留第一级别分类相关字段
         topLevelCategoryId: (v as any).topLevelCategoryId,

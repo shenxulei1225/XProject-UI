@@ -46,6 +46,24 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')">
+        <el-tree-select
+          v-model="formData.parentMenuId"
+          :data="menuTree"
+          :props="{ label: 'name', value: 'id', children: 'children' }"
+          placeholder="请选择父菜单（可选，不选择则根据业务类型自动选择）"
+          clearable
+          filterable
+          :loading="menusLoading"
+          style="width: 100%"
+          check-strictly
+          :render-after-expand="false"
+        />
+        <div class="form-item-tip">
+          选择父菜单后，新创建的页面将挂载到该菜单下。如果不选择，系统将根据业务类型自动选择父菜单
+        </div>
+      </el-form-item>
+
       <!-- Tab配置 -->
       <el-divider content-position="left">
         <span class="section-title">Tab配置</span>
@@ -199,6 +217,27 @@
             左侧树显示的分类类型。如果不选择，将使用页面的数据业务类型
           </div>
         </el-form-item>
+
+        <el-form-item label="右侧业务对象" prop="rightContentBusinessType">
+          <el-select
+            v-model="editingTab.rightContentBusinessType"
+            placeholder="请选择业务类型（可选，默认使用页面业务类型）"
+            clearable
+            filterable
+            :loading="businessTypesLoading"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="type in businessTypes"
+              :key="type.value"
+              :label="type.label"
+              :value="type.value"
+            />
+          </el-select>
+          <div class="form-item-tip">
+            右侧实体列表显示的业务对象类型。如果不选择，将使用页面的数据业务类型
+          </div>
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -217,6 +256,8 @@ import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
 import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
+import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
+import { handleTree } from '@/utils/tree'
 
 /**
  * 配置表单数据
@@ -226,6 +267,8 @@ export interface ConfigFormData {
   pageName: string
   /** 业务类型 */
   businessType: string
+  /** 父菜单ID（可选） */
+  parentMenuId?: number | null
   /** Tab配置列表 */
   tabs: TabConfig[]
   /** 字段列表 */
@@ -267,6 +310,7 @@ let sortableInstance: Sortable | null = null
 const formData = reactive<ConfigFormData>({
   pageName: '',
   businessType: '',
+  parentMenuId: null,
   tabs: [],
   fields: []
 })
@@ -275,6 +319,11 @@ const formData = reactive<ConfigFormData>({
 const businessTypes = ref<{ label: string; value: string }[]>([])
 // 业务类型加载状态
 const businessTypesLoading = ref(false)
+
+// 菜单树数据
+const menuTree = ref<any[]>([])
+// 菜单加载状态
+const menusLoading = ref(false)
 
 /**
  * 加载业务类型列表
@@ -292,6 +341,24 @@ const loadBusinessTypes = async () => {
     ElMessage.error('加载业务类型列表失败')
   } finally {
     businessTypesLoading.value = false
+  }
+}
+
+/**
+ * 加载菜单列表
+ */
+const loadMenus = async () => {
+  menusLoading.value = true
+  try {
+    const res = await getSimpleMenusList()
+    const menuList: MenuVO[] = res || []
+    // 转换为树形结构
+    menuTree.value = handleTree(menuList, 'id', 'parentId')
+  } catch (error) {
+    console.error('加载菜单列表失败:', error)
+    ElMessage.error('加载菜单列表失败')
+  } finally {
+    menusLoading.value = false
   }
 }
 
@@ -361,6 +428,7 @@ const editingTab = reactive<TabConfig>({
   name: '',
   pattern: 'A',
   leftTreeBusinessType: '',
+  rightContentBusinessType: '', // 新增：右侧内容业务类型
   displayOrder: 0
 })
 
@@ -439,6 +507,8 @@ const getFieldError = (fieldName: string): string => {
 onMounted(() => {
   // 加载业务类型列表
   loadBusinessTypes()
+  // 加载菜单列表
+  loadMenus()
   
   if (formData.tabs.length > 0) {
     initSortable()
@@ -463,6 +533,7 @@ const handleAddTab = () => {
     name: '',
     pattern: 'A',
     leftTreeBusinessType: '',
+    rightContentBusinessType: '', // 新增：右侧内容业务类型
     displayOrder: formData.tabs.length
   })
   tabDialogVisible.value = true
