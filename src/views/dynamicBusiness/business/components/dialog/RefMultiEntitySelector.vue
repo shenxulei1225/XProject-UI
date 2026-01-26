@@ -5,7 +5,7 @@
     width="70%"
     @close="handleClose"
   >
-    <div v-loading="loading" style="min-height: 400px">
+    <div style="min-height: 400px">
       <div style="display: flex; gap: 16px; height: 500px">
         <!-- 左侧分类树 -->
         <div style="width: 35%; border-right: 1px solid #e4e7ed; padding-right: 16px; display: flex; flex-direction: column; height: 100%">
@@ -24,7 +24,7 @@
               :label="view.name"
               :name="view.id"
             >
-              <div class="category-tree-container">
+              <div class="category-tree-container" v-loading="categoryTreeLoading">
                 <el-tree
                   v-if="categoryTree.length > 0"
                   :data="categoryTree"
@@ -47,12 +47,12 @@
                     </div>
                   </template>
                 </el-tree>
-                <el-empty v-else description="暂无分类数据" :image-size="80" />
+                <el-empty v-else-if="!categoryTreeLoading" description="暂无分类数据" :image-size="80" />
               </div>
             </el-tab-pane>
           </el-tabs>
           <!-- 没有匹配视图时显示分类树 -->
-          <div v-else style="flex: 1; overflow-y: auto">
+          <div v-else style="flex: 1; overflow-y: auto" v-loading="categoryTreeLoading">
             <el-tree
               v-if="categoryTree.length > 0"
               :data="categoryTree"
@@ -75,12 +75,12 @@
                 </div>
               </template>
             </el-tree>
-            <el-empty v-else description="暂无分类数据" :image-size="80" />
+            <el-empty v-else-if="!categoryTreeLoading" description="暂无分类数据" :image-size="80" />
           </div>
         </div>
         
         <!-- 右侧实体列表 -->
-        <div style="flex: 1; display: flex; flex-direction: column">
+        <div style="flex: 1; display: flex; flex-direction: column" v-loading="entityListLoading">
           <el-input
             v-model="searchText"
             placeholder="搜索实体名称"
@@ -103,7 +103,7 @@
             <el-table-column prop="name" label="实体名称" min-width="150" />
             <!-- <el-table-column prop="categoryName" label="分类" min-width="120" /> -->
           </el-table>
-          <el-empty v-if="!loading && entities.length === 0" description="暂无数据" />
+          <el-empty v-if="!entityListLoading && entities.length === 0" description="暂无数据" />
           <!-- 分页组件 -->
           <el-pagination
             v-model:current-page="pageNo"
@@ -174,7 +174,8 @@ const dialogTitle = computed(() => {
 })
 
 // 加载状态
-const loading = ref(false)
+const categoryTreeLoading = ref(false) // 分类树加载状态
+const entityListLoading = ref(false) // 实体列表加载状态
 // 搜索文本
 const searchText = ref('')
 // 实体列表
@@ -344,12 +345,12 @@ const setTableSelection = () => {
   if (!tableRef.value || !dialogVisible.value) return
   
   // 如果正在加载数据，不更新表格选中状态
-  if (loading.value) return
+  if (entityListLoading.value) return
   
   // 使用双重 nextTick 确保表格已经渲染完成
   nextTick(() => {
     nextTick(() => {
-      if (!tableRef.value || !dialogVisible.value || loading.value) return
+      if (!tableRef.value || !dialogVisible.value || entityListLoading.value) return
       
       try {
         // 设置标志位，避免在设置选中状态时触发选择变化事件
@@ -393,7 +394,7 @@ const setTableSelection = () => {
 // 注意：在数据加载过程中不触发，避免清空选中状态
 watch([entities], () => {
   // 如果正在加载数据，不更新表格选中状态
-  if (loading.value) return
+  if (entityListLoading.value) return
   setTableSelection()
 }, { immediate: false })
 
@@ -444,7 +445,7 @@ const loadEntities = async () => {
     return
   }
   
-  loading.value = true
+  entityListLoading.value = true
   
   try {
     // 获取当前激活的视图（用于判断模式）
@@ -503,7 +504,7 @@ const loadEntities = async () => {
       // 对于其他场景，使用统一查询接口 queryEntities
       const params: EntityQueryParams = {
         scene,
-        businessTypeCode: props.targetBusinessType,
+        businessTypeCode: String(props.targetBusinessType),
         pageNo: pageNo.value,
         pageSize: pageSize.value
       }
@@ -573,13 +574,13 @@ const loadEntities = async () => {
     // 设置表格选中状态
     setTableSelection()
     
-    loading.value = false
+    entityListLoading.value = false
   } catch (error) {
     console.error('加载实体列表失败:', error)
     message.error('加载实体列表失败')
     entities.value = []
     total.value = 0
-    loading.value = false
+    entityListLoading.value = false
   }
 }
 
@@ -597,6 +598,8 @@ const loadCategoryTreeByView = async (view: any) => {
     categoryTree.value = []
     return
   }
+  
+  categoryTreeLoading.value = true
   
   try {
     // 加载完整的分类树
@@ -617,6 +620,8 @@ const loadCategoryTreeByView = async (view: any) => {
     console.error('加载分类树失败:', error)
     categoryTree.value = []
     fullCategoryTree.value = []
+  } finally {
+    categoryTreeLoading.value = false
   }
 }
 
@@ -626,8 +631,12 @@ const handleViewTabChange = (viewId: string) => {
   if (view) {
     selectedCategoryId.value = null
     pageNo.value = 1
+    // 切换 tab 时只加载分类树，不加载实体列表
+    // 等用户点击分类节点时再加载对应的实体列表
     loadCategoryTreeByView(view)
-    loadEntities()
+    // 清空实体列表
+    entities.value = []
+    total.value = 0
   }
 }
 
@@ -656,10 +665,19 @@ const loadData = async () => {
       await loadCategoryTreeByView(firstView)
     } else {
       // 没有匹配的视图，使用默认方式加载分类树
-      const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
-      const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
-      categoryTree.value = normalizeTreeData(treeData)
-      fullCategoryTree.value = categoryTree.value
+      categoryTreeLoading.value = true
+      try {
+        const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
+        const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
+        categoryTree.value = normalizeTreeData(treeData)
+        fullCategoryTree.value = categoryTree.value
+      } catch (error) {
+        console.error('加载分类树失败:', error)
+        categoryTree.value = []
+        fullCategoryTree.value = []
+      } finally {
+        categoryTreeLoading.value = false
+      }
     }
     
     // 加载实体列表
@@ -710,7 +728,7 @@ watch(() => props.modelValue, (newVal) => {
 // 监听弹窗打开和 selectedIds 的组合变化，确保在弹窗打开时能够正确恢复选中状态
 watch([() => props.modelValue, () => props.selectedIds], ([isOpen, selectedIds]) => {
   // 只有当弹窗打开且数据已加载完成时才处理
-  if (isOpen && !loading.value && entities.value.length > 0) {
+  if (isOpen && !entityListLoading.value && entities.value.length > 0) {
     // 恢复已选中的实体
     restoreSelectedEntities()
     // 延迟设置表格选中状态，确保表格已完全渲染
