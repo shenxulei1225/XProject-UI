@@ -25,7 +25,7 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
+      <!-- <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
         <el-select
           v-model="formData.businessType"
           placeholder="请选择业务类型"
@@ -44,7 +44,7 @@
         <div class="form-item-tip">
           右侧表格显示的数据类型（设备、区域、人员等）
         </div>
-      </el-form-item>
+      </el-form-item> -->
 
       <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')" > 
         <el-tree-select

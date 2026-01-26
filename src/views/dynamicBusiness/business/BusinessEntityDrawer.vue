@@ -41,31 +41,33 @@
               </template>
             </el-input>
           </template>
-          <el-tree
-            v-if="categoryTree.length > 0"
-            :data="categoryTree"
-            :props="{ children: 'children', label: 'name' }"
-            node-key="id"
-            :default-expand-all="true"
-            :expand-on-click-node="false"
-            class="category-select-tree"
-            @node-click="handleCategoryNodeClick"
-          >
-            <template #default="{ node, data }">
-              <div
-                class="tree-node-content"
-                :class="{
-                  'is-selected': formData.categoryId === data.id,
-                  'is-leaf': isLeafCategory(data),
-                  'is-parent': !isLeafCategory(data)
-                }"
-              >
-                <span class="node-label">{{ node.label }}</span>
-                <!-- <el-tag v-if="!isLeafCategory(data)" size="small" type="info">父级</el-tag> -->
-              </div>
-            </template>
-          </el-tree>
-          <el-empty v-else description="暂无分类数据" />
+          <div class="category-tree-wrapper">
+            <el-tree
+              v-if="categoryTree.length > 0"
+              :data="categoryTree"
+              :props="{ children: 'children', label: 'name' }"
+              node-key="id"
+              :default-expand-all="true"
+              :expand-on-click-node="false"
+              class="category-select-tree"
+              @node-click="handleCategoryNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div
+                  class="tree-node-content"
+                  :class="{
+                    'is-selected': formData.categoryId === data.id,
+                    'is-leaf': isLeafCategory(data),
+                    'is-parent': !isLeafCategory(data)
+                  }"
+                >
+                  <span class="node-label">{{ node.label }}</span>
+                  <!-- <el-tag v-if="!isLeafCategory(data)" size="small" type="info">父级</el-tag> -->
+                </div>
+              </template>
+            </el-tree>
+            <el-empty v-else description="暂无分类数据" />
+          </div>
         </el-popover>
       </el-form-item>
 
@@ -1499,5 +1501,11 @@ defineExpose({
     white-space: nowrap;
     flex-shrink: 0;
   }
+}
+
+.category-tree-wrapper {
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 </style>
