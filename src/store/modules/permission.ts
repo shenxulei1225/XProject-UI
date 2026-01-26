@@ -36,8 +36,23 @@ export const usePermissionStore = defineStore('permission', {
         // 获得菜单列表，它在登录的时候，setUserInfoAction 方法中已经进行获取
         let res: AppCustomRouteRecordRaw[] = []
         const roleRouters = wsCache.get(CACHE_KEY.ROLE_ROUTERS)
-        if (roleRouters) {
-          res = roleRouters as AppCustomRouteRecordRaw[]
+        if (Array.isArray(roleRouters)) {
+          // 过滤掉缺少 id 的菜单，避免后续 meta.id 丢失
+          const invalidMenus = (roleRouters as any[]).filter((m) => m == null || m.id == null)
+          if (invalidMenus.length > 0) {
+            console.error('[permissionStore.generateRoutes] ROLE_ROUTERS 中存在缺少 id 的菜单，将过滤:', {
+              invalidCount: invalidMenus.length,
+              sample: invalidMenus.slice(0, 5)
+            })
+          }
+          res = (roleRouters as any[]).filter((m) => m != null && m.id != null) as AppCustomRouteRecordRaw[]
+        } else if (roleRouters != null) {
+          console.error('[permissionStore.generateRoutes] ROLE_ROUTERS 缓存不是数组，无法生成动态路由:', {
+            roleRoutersType: typeof roleRouters,
+            roleRoutersValue: roleRouters
+          })
+        } else {
+          console.warn('[permissionStore.generateRoutes] ROLE_ROUTERS 缓存为空，将生成空路由列表')
         }
         const routerMap: AppRouteRecordRaw[] = generateRoute(res)
         // 动态路由，404一定要放到最后面

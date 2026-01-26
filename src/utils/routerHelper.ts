@@ -65,6 +65,13 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
   const res: AppRouteRecordRaw[] = []
   const modulesRoutesKeys = Object.keys(modules)
   for (const route of routes) {
+    // menuId 校验：后续页面配置加载依赖 route.id → meta.id
+    if (route == null || (route as any).id == null) {
+      console.error('[routerHelper] 路由数据缺少 id，已跳过该路由，避免 meta.id 丢失导致页面无法加载:', {
+        route
+      })
+      continue
+    }
     // 兼容后端返回 Windows 风格路径（反斜杠），避免 modules key 匹配失败
     if (route.component) {
       route.component = route.component.replace(/\\/g, '/')
