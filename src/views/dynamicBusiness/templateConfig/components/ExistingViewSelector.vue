@@ -19,6 +19,7 @@
       border
       size="small"
       style="width: 100%"
+      :span-method="handleSpanMethod"
     >
       <el-table-column
         width="60"
@@ -31,13 +32,13 @@
           />
         </template>
       </el-table-column>
+      <el-table-column prop="pageName" label="所属页面" min-width="120" />
       <el-table-column prop="viewName" label="视图名称" min-width="120" />
       <el-table-column prop="businessType" label="来源业务" width="100">
         <template #default="{ row }">
           <el-tag size="small" type="info">{{ row.businessType }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="pageName" label="所属页面" min-width="120" />
       <el-table-column prop="pattern" label="模式" width="70">
         <template #default="{ row }">
           <el-tag size="small">{{ row.pattern }}</el-tag>
@@ -171,6 +172,58 @@ const selectedIdsSetMap = computed(() => {
   }
   return map
 })
+
+/**
+ * 计算每个 pageName 的合并信息
+ * 返回一个 Map，key 是行索引，value 是该行应该合并的行数
+ */
+const pageNameSpanMap = computed(() => {
+  const map = new Map<number, number>()
+  const data = viewOptions.value
+  
+  if (data.length === 0) {
+    return map
+  }
+  
+  let currentPageName = data[0].pageName
+  let startIndex = 0
+  
+  for (let i = 1; i < data.length; i++) {
+    if (data[i].pageName !== currentPageName) {
+      // 当前 pageName 组结束，记录合并行数
+      const rowspan = i - startIndex
+      map.set(startIndex, rowspan)
+      
+      // 开始新的 pageName 组
+      currentPageName = data[i].pageName
+      startIndex = i
+    }
+  }
+  
+  // 处理最后一组
+  const lastRowspan = data.length - startIndex
+  map.set(startIndex, lastRowspan)
+  
+  return map
+})
+
+/**
+ * 表格单元格合并方法
+ * Element Plus 的 span-method 返回格式：[rowspan, colspan]
+ */
+const handleSpanMethod = ({ rowIndex, columnIndex }: any): [number, number] => {
+  // 所属页面列（columnIndex === 1）需要合并
+  if (columnIndex === 1) {
+    const rowspan = pageNameSpanMap.value.get(rowIndex)
+    if (rowspan !== undefined) {
+      return [rowspan, 1]
+    }
+    return [0, 0]
+  }
+  
+  // 其他列正常显示
+  return [1, 1]
+}
 
 const loadExistingViews = async () => {
   loading.value = true

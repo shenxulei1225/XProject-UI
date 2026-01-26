@@ -790,15 +790,15 @@ const askUserContinueOrNavigate = async (menuPath: string, menuId: number): Prom
   } catch (action) {
     // 用户选择进入新页面或关闭
     // 如果路径不是以 /dynamicBusiness 开头，添加前缀
-    let path = menuPath
-    if (!path.startsWith('/dynamicBusiness')) {
-      if (path.startsWith('/')) {
-        path = '/dynamicBusiness' + path
-      } else {
-        path = '/dynamicBusiness/' + path
-      }
-    }
-    router.push(path);
+    // let path = menuPath
+    // if (!path.startsWith('/dynamicBusiness')) {
+    //   if (path.startsWith('/')) {
+    //     path = '/dynamicBusiness' + path
+    //   } else {
+    //     path = '/dynamicBusiness/' + path
+    //   }
+    // }
+    router.push(menuPath);
   }
 };
 

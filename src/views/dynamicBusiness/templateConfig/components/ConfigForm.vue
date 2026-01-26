@@ -87,6 +87,7 @@
                 </div>
                 <div class="tab-item-actions">
                   <el-button
+                    v-if="!tab.isReused"
                     type="primary"
                     link
                     size="small"
@@ -105,6 +106,9 @@
                 </div>
               </div>
               <div class="tab-item-info">
+                <el-tag v-if="tab.isReused" size="small" type="warning">
+                  复用Tab
+                </el-tag>
                 <el-tag size="small" type="info">
                   模式: {{ tab.pattern }}
                 </el-tag>
@@ -121,14 +125,17 @@
             </div>
           </div>
 
+
           <el-button
             type="primary"
             :icon="Plus"
-            style="width: 100%"
+            style="width: 48%"
             @click="handleAddTab"
           >
             添加Tab
           </el-button>
+          
+          <el-button type="primary" :icon="CopyDocument" style="width: 48%; margin-left: 4%;" @click="handleReuseTabData">复用已有tab数据</el-button>
         </div>
         <div v-if="getFieldError('tabs')" class="form-item-error">
           {{ getFieldError('tabs') }}
@@ -245,12 +252,19 @@
         <el-button type="primary" @click="handleSaveTab">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 复用已有Tab数据选择器 -->
+    <ExistingViewSelector
+      v-model="existingViewSelectorVisible"
+      :business-type="formData.businessType"
+      @confirm="handleReuseTabConfirm"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { Plus, Rank } from '@element-plus/icons-vue'
+import { Plus, Rank, CopyDocument } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
@@ -258,6 +272,15 @@ import type { TabConfig } from '@/api/system/pageTemplate'
 import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
+import ExistingViewSelector from './ExistingViewSelector.vue'
+
+/**
+ * 扩展的Tab配置（包含复用标记）
+ */
+interface ExtendedTabConfig extends TabConfig {
+  /** 是否为复用的Tab */
+  isReused?: boolean
+}
 
 /**
  * 配置表单数据
@@ -270,7 +293,7 @@ export interface ConfigFormData {
   /** 父菜单ID（可选） */
   parentMenuId?: number | null
   /** Tab配置列表 */
-  tabs: TabConfig[]
+  tabs: ExtendedTabConfig[]
   /** 字段列表 */
   fields: string[]
 }
@@ -419,11 +442,14 @@ const rules: FormRules = {
 // Tab对话框显示状态
 const tabDialogVisible = ref(false)
 
+// 复用已有Tab数据选择器显示状态
+const existingViewSelectorVisible = ref(false)
+
 // 正在编辑的Tab索引（-1表示新增）
 const editingTabIndex = ref(-1)
 
 // 正在编辑的Tab数据
-const editingTab = reactive<TabConfig>({
+const editingTab = reactive<ExtendedTabConfig>({
   id: '',
   name: '',
   pattern: 'A',
@@ -554,6 +580,13 @@ const handleEditTab = (index: number) => {
     return
   }
 
+  // 检查是否为复用的Tab
+  const tab = formData.tabs[index]
+  if (tab.isReused) {
+    ElMessage.warning('复用的Tab不能编辑')
+    return
+  }
+
   editingTabIndex.value = index
   Object.assign(editingTab, formData.tabs[index])
   tabDialogVisible.value = true
@@ -675,6 +708,44 @@ const handleSaveTab = async () => {
   } catch (error) {
     console.error('Tab表单验证失败:', error)
   }
+}
+
+/**
+ * 处理复用已有Tab数据
+ */
+const handleReuseTabData = () => {
+  existingViewSelectorVisible.value = true
+}
+
+/**
+ * 处理复用Tab确认
+ */
+const handleReuseTabConfirm = (views: any[]) => {
+  if (!views || views.length === 0) {
+    ElMessage.warning('请至少选择一个视图')
+    return
+  }
+
+  // 将选中的视图转换为Tab配置
+  views.forEach((view) => {
+    const newTab: ExtendedTabConfig = {
+      id: `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      name: view.viewName,
+      pattern: view.pattern,
+      leftTreeBusinessType: view.leftTreeBusinessType || view.businessType,
+      rightContentBusinessType: view.rightContentBusinessType || view.businessType,
+      displayOrder: formData.tabs.length,
+      topLevelCategoryId: view.topLevelCategoryId,
+      categorySystemName: view.categorySystemName,
+      isReused: true // 标记为复用的Tab
+    }
+    formData.tabs.push(newTab)
+  })
+
+  // 更新显示顺序
+  updateDisplayOrder()
+
+  ElMessage.success(`成功添加 ${views.length} 个复用Tab`)
 }
 
 /**
