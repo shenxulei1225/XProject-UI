@@ -258,7 +258,7 @@ export function useCategorySystem() {
    * 确保所有视图的分类体系配置完整
    * 
    * @param pageConfig 页面配置
-   * @param businessTypeCode 业务类型代码
+   * @param businessTypeCode 业务类型代码（作为默认值）
    */
   const ensureTopLevelCategories = async (
     pageConfig: PageConfig,
@@ -274,9 +274,6 @@ export function useCategorySystem() {
       viewsCount: pageConfig.views.length
     })
 
-    // 加载分类树
-    let categoryTree = await loadCategoryTree(businessTypeCode)
-
     // 处理每个需要分类的视图
     for (const view of pageConfig.views) {
       // 只处理需要分类的模式
@@ -290,6 +287,23 @@ export function useCategorySystem() {
         continue
       }
 
+      // 修复：确定视图的业务类型
+      // 优先使用 leftTreeBusinessType（跨业务视图），如果没有则使用页面级别的 businessType
+      const viewBusinessType = (view as any).leftTreeBusinessType || businessTypeCode
+
+      console.log('[useCategorySystem] 处理视图分类体系:', {
+        viewId: view.id,
+        viewName,
+        viewBusinessType,
+        pageBusinessType: businessTypeCode,
+        leftTreeBusinessType: (view as any).leftTreeBusinessType,
+        topLevelCategoryId: view.topLevelCategoryId
+      })
+
+      // 修复：为每个视图加载对应的分类树
+      // 跨业务视图的分类属于 leftTreeBusinessType 业务类型，需要使用正确的业务类型来查询
+      let categoryTree = await loadCategoryTree(viewBusinessType)
+
       // 修复：优先使用视图已有的 categorySystemName，如果没有则使用视图名称
       // 这样可以确保复制视图时使用原有的分类体系名称，而不是使用新的视图名称
       const categorySystemName = view.categorySystemName || viewName
@@ -302,11 +316,18 @@ export function useCategorySystem() {
         
         // 先验证名称匹配
         if (validateExistingCategory(view, categoryTree, categorySystemNameForValidation)) {
+          console.log('[useCategorySystem] 视图分类验证通过（名称匹配）:', {
+            viewId: view.id,
+            viewName,
+            topLevelCategoryId: view.topLevelCategoryId,
+            viewBusinessType
+          })
           continue
         }
         
         // 如果验证失败（名称不匹配），检查分类是否存在（不验证名称）
         const existingRootCategory = findCategoryById(categoryTree, view.topLevelCategoryId)
+        
         if (existingRootCategory) {
           // 分类存在，使用原有的分类（即使名称不匹配）
           view.categorySystemName = view.categorySystemName || existingRootCategory.name
@@ -316,6 +337,7 @@ export function useCategorySystem() {
             topLevelCategoryId: view.topLevelCategoryId,
             categoryName: existingRootCategory.name,
             categorySystemName: view.categorySystemName,
+            viewBusinessType,
             note: '分类名称与视图名称不匹配，但分类存在，使用原有分类'
           })
           continue
@@ -326,7 +348,9 @@ export function useCategorySystem() {
           viewId: view.id,
           viewName,
           topLevelCategoryId: view.topLevelCategoryId,
-          categorySystemName
+          categorySystemName,
+          viewBusinessType,
+          pageBusinessType: businessTypeCode
         })
       }
 
@@ -336,12 +360,13 @@ export function useCategorySystem() {
           view,
           categoryTree,
           categorySystemName,
-          businessTypeCode
+          viewBusinessType  // 修复：使用视图的业务类型，而不是页面级别的 businessType
         )
       } catch (error: any) {
         console.error('[useCategorySystem] 处理视图分类体系失败:', {
           viewId: view.id,
           viewName,
+          viewBusinessType,
           error: error?.message || error
         })
         throw new Error(
