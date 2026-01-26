@@ -337,7 +337,7 @@
         >
           {{ getRelatedBusinessButtonText(view) }}
         </el-button>
-      </el-form-item>
+      </el-form-item> -->
     </el-form>
 
     <!-- 关联业务弹窗 -->
@@ -1417,6 +1417,14 @@ const openForEdit = async (entity: any) => {
         if (entityRefFields.length > 0) {
           await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
         }
+      }
+    }
+  } catch (error) {
+    console.error('加载实体详情失败', error)
+    message.error('加载实体详情失败')
+  }
+}
+
 // 提交表单
 const submitForm = async () => {
   try {
@@ -1468,13 +1476,6 @@ defineExpose({
   open,
   openForEdit,
   submitForm
-})
-</script>
-
-// 暴露方法给父组件
-defineExpose({
-  open,
-  openForEdit
 })
 </script>
 
