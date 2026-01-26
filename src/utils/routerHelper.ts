@@ -123,7 +123,9 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
     //处理顶级非目录路由
     if (!route.children && route.parentId == 0 && route.component) {
       data.component = Layout
+      // 修复：保留 meta.id，确保页面可以获取到 menuId
       data.meta = {
+        id: meta.id, // 保留菜单ID
         hidden: meta.hidden
       }
       data.name = toCamelCase(route.path, true) + 'Parent'
@@ -164,6 +166,7 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
           path: '/external-link',
           component: Layout,
           meta: {
+            ...meta, // 保留所有 meta 属性（包括 id）
             name: route.name
           },
           children: [data]
@@ -303,7 +306,17 @@ const addToChildren = (
     }
     routeModule.children = routeModule.children || []
     if (!routeModule.children.find((item) => item.name === route.name)) {
-      routeModule.children?.push(route as unknown as AppRouteRecordRaw)
+      // 修复：保留原始 child 的 meta 信息（特别是 meta.id）
+      // Vue Router 返回的 route 可能不包含完整的 meta，所以使用原始 child 的 meta
+      const routeWithMeta = {
+        ...(route as unknown as AppRouteRecordRaw),
+        meta: {
+          ...route.meta,
+          ...child.meta, // 使用原始 child 的 meta，确保 id 不丢失
+          id: child.meta?.id ?? route.meta?.id // 优先使用 child.meta.id
+        }
+      }
+      routeModule.children?.push(routeWithMeta)
     }
     if (child.children?.length) {
       addToChildren(routes, child.children, routeModule)

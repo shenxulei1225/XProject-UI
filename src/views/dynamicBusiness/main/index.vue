@@ -687,44 +687,42 @@ const handleNext = async () => {
         // 如果是分类管理，创建第一级别分类（作为分类体系根节点）
         // 使用视图名称作为分类体系名称
         if (formData.manageType === 'category' && viewName) {
-          try {
-            loadingInstance?.setText('正在创建分类体系...')
-            const categorySystemName = viewName
-            // 生成分类代码（从名称生成，使用拼音）
-            const categoryCode = String(pinyin(categorySystemName, { toneType: 'none', type: 'all' }))
-              .replace(/\s+/g, '_')
-              .toLowerCase()
-            
-            // 创建第一级别分类（parentId = null，作为根分类）
-            const categoryPayload: any = {
-              name: categorySystemName,
-              code: categoryCode,
-              businessTypeCode: dictValue,
-              parentId: null, // 根分类
-              status: CommonStatusEnum.ENABLE,
-              sort: 0,
-              description: `${categorySystemName}分类体系`
-            }
-            
-            const createdCategory = await CategoryApi.createCategory(categoryPayload)
-            const topLevelCategoryId = createdCategory?.id || createdCategory?.data?.id
-            
-            // 更新视图配置中的 topLevelCategoryId
-            if (configData.views && configData.views.length > 0) {
-              configData.views[0].topLevelCategoryId = topLevelCategoryId
-            }
-            
-            console.log('[创建业务] 第一级别分类创建成功:', {
-              categorySystemName,
-              categoryCode,
-              topLevelCategoryId,
-              businessTypeCode: dictValue
-            })
-          } catch (error: any) {
-            console.warn('创建第一级别分类失败:', error)
-            message.warning('创建分类体系失败: ' + (error?.msg || error?.message || '未知错误'))
-            // 不阻止后续流程，继续创建页面配置
+          loadingInstance?.setText('正在创建分类体系...')
+          const categorySystemName = viewName
+          // 生成分类代码（从名称生成，使用拼音）
+          const categoryCode = String(pinyin(categorySystemName, { toneType: 'none', type: 'all' }))
+            .replace(/\s+/g, '_')
+            .toLowerCase()
+          
+          // 创建第一级别分类（parentId = null，作为根分类）
+          const categoryPayload: any = {
+            name: categorySystemName,
+            code: categoryCode,
+            businessTypeCode: dictValue,
+            parentId: null, // 根分类
+            status: CommonStatusEnum.ENABLE,
+            sort: 0,
+            description: `${categorySystemName}分类体系`
           }
+          
+          const createdCategory = await CategoryApi.createCategory(categoryPayload)
+          const topLevelCategoryId = createdCategory?.id || createdCategory?.data?.id
+          
+          if (!topLevelCategoryId) {
+            throw new Error('创建分类体系失败：未返回分类ID')
+          }
+          
+          // 更新视图配置中的 topLevelCategoryId
+          if (configData.views && configData.views.length > 0) {
+            configData.views[0].topLevelCategoryId = topLevelCategoryId
+          }
+          
+          console.log('[创建业务] 第一级别分类创建成功:', {
+            categorySystemName,
+            categoryCode,
+            topLevelCategoryId,
+            businessTypeCode: dictValue
+          })
         }
         
         await PageConfigApi.savePageConfig({
