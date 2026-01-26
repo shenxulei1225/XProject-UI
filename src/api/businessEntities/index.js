@@ -54,6 +54,10 @@ export const getBusinessEntityListLightweight = (params) => {
   return request.get({ url: '/system/business/entities/list-lightweight', params })
 }
 
+export const getBusinessEntityPageLightweight = (params) => {
+  return request.get({ url: '/system/business/entities/page-lightweight', params })
+}
+
 // 分页查询业务实体列表
 // businessTypeCode 业务类型编码（可选）
 // modelId 模型ID（可选，用于查询特定模型下的实体）

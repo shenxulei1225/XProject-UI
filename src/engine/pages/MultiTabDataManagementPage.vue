@@ -589,6 +589,9 @@ watch(() => activeView.value, async (newView, oldView) => {
             <el-button type="primary" @click="handleCreateEntity">
               添加实体
             </el-button>
+            <el-button type="primary" @click="handleOpenModelManage">
+              模型管理
+            </el-button>
           </template>
 
           <!-- 工具栏右侧 - 操作按钮 -->

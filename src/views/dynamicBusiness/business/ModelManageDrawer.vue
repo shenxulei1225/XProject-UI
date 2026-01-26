@@ -73,8 +73,8 @@
                 <div 
                   class="tree-node-content"
                   :draggable="true"
-                  @mouseenter="handleModelPreviewShow(data)"
-                  @mouseleave="handleModelPreviewHide"
+                  @mouseenter="handleModelNodeHover(data)"
+                  @mouseleave="handleModelNodeLeave"
                   @dragstart="handleModelDragStart(data, $event)"
                   @dragend="handleModelDragEnd"
                 >
@@ -84,7 +84,11 @@
                     </el-tag> -->
                     <span class="node-label">{{ node.label }}</span>
                   </span>
-                  <div class="tree-node-actions" @click.stop>
+                  <div 
+                    class="tree-node-actions"
+                    :class="{ 'is-visible': hoveredModelId === data.id }"
+                    @click.stop
+                  >
                     <el-button
                       type="primary"
                       link
@@ -287,11 +291,12 @@
                         :key="fieldItem?.id || fieldItem?.field?.id"
                         :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
                         class="preview-field-item"
+                        :required="fieldItem?.required"
                       >
-                        <template #label>
+                        <!-- <template #label>
                           <span v-if="fieldItem?.required" class="required-mark">*</span>
                           <span class="field-name">{{ fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段' }}</span>
-                        </template>
+                        </template> -->
 
                         <!-- 字符串类型 -->
                         <div v-if="getBoundFieldType(fieldItem) === 'STRING'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
@@ -1547,6 +1552,9 @@ let hideTimer: NodeJS.Timeout | null = null
 
 // 用于触发位置重新计算的响应式变量
 const windowResizeTrigger = ref(0)
+
+// 当前悬停的模型ID，用于控制编辑和删除按钮的显示
+const hoveredModelId = ref<number | null>(null)
 
 // 表单标题
 const formSectionTitle = computed(() => {
@@ -2854,6 +2862,26 @@ const handleModelNodeClick = async (data: any) => {
   await loadModelPreview(data.id)
 }
 
+// 模型节点悬停（同时显示按钮和预览）
+const handleModelNodeHover = async (data: any) => {
+  if (!data?.id) return
+  
+  // 设置当前悬停的模型ID，用于显示编辑和删除按钮
+  hoveredModelId.value = data.id
+  
+  // 同时触发预览显示
+  await handleModelPreviewShow(data)
+}
+
+// 模型节点离开（同时隐藏按钮和预览）
+const handleModelNodeLeave = () => {
+  // 清除悬停状态，隐藏编辑和删除按钮
+  hoveredModelId.value = null
+  
+  // 同时触发预览隐藏
+  handleModelPreviewHide()
+}
+
 // 模型节点悬浮预览
 const handleModelPreviewShow = async (data: any) => {
   if (!data?.id) return
@@ -3795,10 +3823,16 @@ defineExpose({ open })
       display: flex;
       align-items: center;
       gap: 4px;
-      opacity: 1;
-      transition: opacity 0.2s ease;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
       flex-shrink: 0;
       margin-left: 8px;
+      
+      &.is-visible {
+        opacity: 1;
+        visibility: visible;
+      }
       
       .el-button {
         padding: 4px;
@@ -3967,6 +4001,15 @@ defineExpose({ open })
       }
     }
     
+    :deep(.el-form-item__label) {
+      .required-mark {
+        color: var(--el-color-primary) !important;
+        font-size: 14px !important;
+        margin-right: 4px !important;
+        flex-shrink: 0 !important;
+      }
+    }
+    
     .required-checkbox {
       margin-right: 0;
       flex-shrink: 0;
@@ -3988,10 +4031,10 @@ defineExpose({ open })
     }
     
     .required-mark {
-      color: var(--el-color-danger);
-      font-size: 14px;
-      margin-right: 4px;
-      flex-shrink: 0;
+      // color: var(--el-color-primary) !important;
+      font-size: 14px !important;
+      margin-right: 4px !important;
+      flex-shrink: 0 !important;
     }
     
     .field-name {

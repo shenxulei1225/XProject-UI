@@ -181,7 +181,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   const isUsingPagination = ref(false) // 标记是否使用分页
   const entityQueryParams = reactive<EntityQueryParams>({
     pageNo: 1,
-    pageSize: 10,
+    pageSize: 20,
     name: undefined,
     modelName: undefined,
     status: undefined
@@ -833,9 +833,11 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         // 对于其他场景（包括有搜索关键词的情况），使用统一查询接口
         let res
         if (isViewAll) {
-          // 使用轻量级接口（只返回必要字段，不包含字段定义信息）
+          // 使用轻量级分页接口（只返回必要字段，不包含字段定义信息）
           const lightweightParams: any = {
-            businessTypeCode: rightListBusinessType
+            businessTypeCode: rightListBusinessType,
+            pageNo: entityQueryParams.pageNo || 1,
+            pageSize: entityQueryParams.pageSize || 20
           }
           if (modelId) {
             lightweightParams.modelId = modelId
@@ -844,12 +846,12 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
             lightweightParams.status = entityQueryParams.status
           }
           
-          console.log('[loadEntityList] 🚀 使用轻量级接口 list-lightweight（查看全部场景）', {
+          console.log('[loadEntityList] 🚀 使用轻量级分页接口 page-lightweight（查看全部场景）', {
             params: lightweightParams,
             businessTypeCode: rightListBusinessType
           })
           
-          res = await BusinessEntityApi.getBusinessEntityListLightweight(lightweightParams)
+          res = await BusinessEntityApi.getBusinessEntityPageLightweight(lightweightParams)
         } else {
           // 对于其他场景，使用统一查询接口
           // 对于其他场景（包括有搜索关键词的情况），使用分页参数
@@ -904,13 +906,14 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           res = await BusinessEntityApi.queryEntities(params)
         }
         
-        // 轻量级接口返回的是数组，需要转换为分页格式
+        // 轻量级分页接口返回的是分页格式 { list, total }
         let list: any[]
         let total: number
         if (isViewAll) {
-          // 轻量级接口返回的是数组，直接使用
-          list = parseApiResponse(res)
-          total = list.length
+          // 轻量级分页接口返回的是分页格式
+          const pageResult = parsePageResponse(res)
+          list = pageResult.list
+          total = pageResult.total
         } else {
           // 统一查询接口返回的是分页格式
           const pageResult = parsePageResponse(res)
@@ -922,7 +925,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           resultCount: list.length,
           total,
           scene,
-          hasPagination: !isViewAll,
+          hasPagination: true,
           isLightweight: isViewAll
         })
 
@@ -955,13 +958,13 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
             entityTotal.value = 0
           } else {
             entityList.value = enrichedTree
-            // 设置是否使用分页标记
-            isUsingPagination.value = !isViewAll
-            // 对于分页场景，使用后端返回的 total；对于"查看全部"场景，使用前端计算的总数
-            if (!isViewAll && typeof total === 'number') {
+            // 设置是否使用分页标记（轻量级接口也支持分页了）
+            isUsingPagination.value = true
+            // 使用后端返回的 total
+            if (typeof total === 'number') {
               entityTotal.value = total
             } else {
-              // "查看全部"场景：返回了所有数据，使用前端计算的总数
+              // 如果后端没有返回 total，使用前端计算的总数作为降级方案
               entityTotal.value = countTreeNodes(enrichedTree)
             }
             console.log('[loadEntityList] ✅ 数据已更新到 entityList:', {
@@ -1065,33 +1068,41 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   /**
    * 处理实体搜索
    */
-  const handleEntitySearch = (searchParams: Record<string, any>) => {
+  const handleEntitySearch = async (searchParams: Record<string, any>) => {
     Object.assign(entityQueryParams, searchParams)
     entityQueryParams.pageNo = 1
+    // 重新加载数据
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   }
 
   /**
    * 处理实体重置
    */
-  const handleEntityReset = () => {
+  const handleEntityReset = async () => {
     entityQueryParams.name = undefined
     entityQueryParams.status = undefined
     entityQueryParams.pageNo = 1
+    // 重新加载数据
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   }
 
   /**
    * 处理分页变化
    */
-  const handleEntityPageChange = (page: number) => {
+  const handleEntityPageChange = async (page: number) => {
     entityQueryParams.pageNo = page
+    // 重新加载数据
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   }
 
   /**
    * 处理每页数量变化
    */
-  const handleEntityPageSizeChange = (size: number) => {
+  const handleEntityPageSizeChange = async (size: number) => {
     entityQueryParams.pageSize = size
     entityQueryParams.pageNo = 1
+    // 重新加载数据
+    await loadEntityList(selectedModelId.value, selectedCategoryId.value)
   }
 
   /**

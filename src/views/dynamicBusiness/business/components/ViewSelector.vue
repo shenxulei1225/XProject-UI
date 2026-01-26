@@ -57,8 +57,8 @@ const emit = defineEmits<{
 /** 当前激活的视图ID（内部状态） */
 const activeViewId = ref(props.activeView || (props.views.length > 0 ? props.views[0].id : ''))
 
-/** 是否显示 Tab 栏（只有多个视图时才显示 Tab，单个视图时不显示） */
-const showTabs = computed(() => props.views.length > 1)
+/** 是否显示 Tab 栏（至少有一个视图时显示，确保当前业务的分类 tab 始终显示） */
+const showTabs = computed(() => props.views.length >= 1)
 
 // 监听外部 activeView 变化，同步内部状态
 watch(() => props.activeView, (newVal) => {
@@ -71,6 +71,7 @@ watch(() => props.activeView, (newVal) => {
 // 注意：这里只更新内部状态，不触发 view-change 事件
 // view-change 事件只在用户主动切换时触发
 watch(() => props.views, (newViews) => {
+  console.log('newViews----->>> :', newViews)
   if (newViews.length > 0) {
     const viewExists = newViews.some(v => v.id === activeViewId.value)
     if (!viewExists) {
