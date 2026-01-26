@@ -398,12 +398,16 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
      * 
      * 语义说明：
      * - topLevelCategoryId 有值：该视图配置了独立的分类体系，显示该根分类的子节点
-     * - topLevelCategoryId 为 null/undefined：该视图没有配置分类体系，不显示分类树（返回空数组）
+     * - topLevelCategoryId 为 null/undefined 但 leftTreeBusinessType 有值（跨业务视图）：
+     *   显示整个分类树（因为跨业务视图通常需要显示完整的其他业务类型的分类树）
+     * - topLevelCategoryId 为 null/undefined 且 leftTreeBusinessType 也为空：
+     *   不显示分类树（返回空数组）
      * 
      * 这样设计的原因：
      * 1. 数据隔离：不同视图可以使用不同的分类体系，避免显示错误的分类数据
      * 2. 业务逻辑清晰：只有配置了分类体系的视图才显示分类树
-     * 3. 避免混淆：防止在未配置分类体系时显示其他页面的分类数据
+     * 3. 跨业务视图支持：区域视图等跨业务视图需要显示完整的其他业务类型的分类树
+     * 4. 避免混淆：防止在未配置分类体系时显示其他页面的分类数据
      */
     let treeToFilter: CategoryTreeNode[] = []
     
@@ -428,14 +432,25 @@ export function useCategoryTree(options: UseCategoryTreeOptions): UseCategoryTre
           childrenType: Array.isArray(treeToFilter[0].children) ? 'array' : typeof treeToFilter[0].children
         } : null
       })
+    } else if (activeView?.leftTreeBusinessType) {
+      // 跨业务视图（如区域视图）：没有配置 topLevelCategoryId，但配置了 leftTreeBusinessType
+      // 显示整个分类树（因为跨业务视图需要显示完整的其他业务类型的分类树）
+      treeToFilter = currentTree
+      console.log('[filteredCategoryTree] 跨业务视图（leftTreeBusinessType 有值），显示整个分类树:', {
+        activeViewId: activeView?.id,
+        activeViewName: activeView?.name,
+        activeViewLeftTreeBusinessType: activeView?.leftTreeBusinessType,
+        currentTreeRootNodesCount: currentTree.length,
+        reason: '跨业务视图（如区域视图）需要显示完整的其他业务类型的分类树'
+      })
     } else {
-      // 视图未配置分类体系：不显示分类树，返回空数组
+      // 视图未配置分类体系且不是跨业务视图：不显示分类树，返回空数组
       console.log('[filteredCategoryTree] 视图未配置分类体系（topLevelCategoryId 为 null/undefined），不显示分类树:', {
         activeViewId: activeView?.id,
         activeViewName: activeView?.name,
         activeViewLeftTreeBusinessType: activeView?.leftTreeBusinessType,
         currentTreeRootNodesCount: currentTree.length,
-        reason: '视图未配置 topLevelCategoryId，表示该视图没有独立的分类体系，应该不显示分类树'
+        reason: '视图未配置 topLevelCategoryId 且不是跨业务视图，表示该视图没有独立的分类体系，应该不显示分类树'
       })
       treeToFilter = []
     }

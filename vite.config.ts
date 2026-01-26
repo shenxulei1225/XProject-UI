@@ -66,7 +66,7 @@ export default ({command, mode}: ConfigEnv): UserConfig => {
             include, 
             exclude,
             // 优化：强制预构建常用依赖，减少首次加载时间
-            force: false, // 设置为 true 可强制重新预构建，开发时设为 false 以利用缓存
+            force: true, // 临时设置为 true 以强制重新预构建，解决 504 错误后可以改回 false
             // 优化：esbuild 选项，提升预构建速度
             esbuildOptions: {
                 target: 'esnext'

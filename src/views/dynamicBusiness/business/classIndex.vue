@@ -17,6 +17,7 @@ import { usePageConfigLoader } from '@/engine/hooks/usePageConfigLoader'
 import { useTemplateEngine } from '@/engine/hooks/useTemplateEngine'
 import { TemplateEngine } from '@/engine/TemplateEngine'
 import { getBusinessList } from '@/api/system/businessPortal'
+import { PageConfigApi } from '@/api/system/pageConfig'
 
 // 兼容入口：后端菜单仍可能配置 component = "dynamicBusiness/business/classIndex"
 // 在此完成 menuId 解析与模板加载
@@ -38,9 +39,44 @@ const menuIdInitializing = ref(false)
 const findMenuIdByBusinessType = async (code: string): Promise<number | undefined> => {
   if (!code) return undefined
   try {
+    // 方法1：从业务列表获取 menuId
     const businessList = await getBusinessList()
     const business = businessList.find((b: any) => b.code === code)
-    return business?.menuId ? Number(business.menuId) : undefined
+    if (business?.menuId) {
+      console.log('[classIndex] ✅ 从业务列表获取到 menuId:', {
+        code,
+        menuId: business.menuId
+      })
+      return Number(business.menuId)
+    }
+    
+    // 方法2：如果业务列表中 menuId 为 null，尝试从页面配置列表查找
+    console.log('[classIndex] ⚠️ 业务列表中 menuId 为 null，尝试从页面配置列表查找:', {
+      code,
+      businessName: business?.name
+    })
+    try {
+      const pageConfigs = await PageConfigApi.getPageConfigListByPageType('data_management')
+      const pageConfig = pageConfigs.find((c: any) => 
+        c.config?.businessType === code
+      )
+      if (pageConfig?.menuId) {
+        console.log('[classIndex] ✅ 从页面配置列表获取到 menuId:', {
+          code,
+          menuId: pageConfig.menuId,
+          pageName: pageConfig.config?.pageName
+        })
+        return Number(pageConfig.menuId)
+      }
+    } catch (pageConfigError) {
+      console.warn('[classIndex] 从页面配置列表查找 menuId 失败:', pageConfigError)
+    }
+    
+    console.warn('[classIndex] ❌ 无法找到业务类型对应的 menuId:', {
+      code,
+      businessName: business?.name
+    })
+    return undefined
   } catch (error) {
     // API 调用失败是预期情况，使用 warn 而不是 error
     console.warn('[classIndex] 查找业务 menuId 失败，将使用默认值:', error)

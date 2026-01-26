@@ -170,12 +170,12 @@ const handleRenderError = (error: Error) => {
         :businessType="businessType"
       />
 
-      <!-- 不支持的页面类型 -->
+      <!-- 不支持的页面类型或配置未加载 -->
       <el-result
         v-else
         icon="warning"
-        title="不支持的页面类型"
-        :sub-title="`pageType: ${config?.pageType || '未知'}`"
+        :title="config ? '不支持的页面类型' : '页面配置未加载'"
+        :sub-title="config ? `pageType: ${config.pageType || '未知'}` : '请检查菜单配置或刷新页面重试'"
       >
         <template #extra>
           <el-button @click="handleRefresh">刷新页面</el-button>

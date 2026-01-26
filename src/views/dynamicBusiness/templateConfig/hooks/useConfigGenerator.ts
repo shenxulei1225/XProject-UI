@@ -83,7 +83,7 @@ export function useConfigGenerator() {
       }
 
       // 生成视图配置列表
-      const views: ViewConfig[] = sanitizedData.tabs.map((tab, index) => {
+      const views: ViewConfig[] = sanitizedData.tabs.map((tab: any, index) => {
         // 验证 Tab 数据
         if (!tab.name || tab.name.trim() === '') {
           throw new Error(`Tab ${index + 1} 的名称不能为空`)
@@ -102,7 +102,10 @@ export function useConfigGenerator() {
           displayOrder: tab.displayOrder ?? index,
           isDefault: index === 0, // 第一个 Tab 为默认视图
           enabled: true, // 所有视图默认启用
-          fields: sanitizedData.fields // 所有视图共享字段列表
+          fields: sanitizedData.fields, // 所有视图共享字段列表
+          // 复制视图时需要保留的分类体系信息
+          topLevelCategoryId: tab.topLevelCategoryId !== undefined ? tab.topLevelCategoryId : undefined,
+          categorySystemName: tab.categorySystemName || undefined
         }
       })
 

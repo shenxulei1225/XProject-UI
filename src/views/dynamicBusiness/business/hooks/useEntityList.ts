@@ -829,29 +829,29 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
         const hasKeyword = keyword !== ''
         const isViewAll = scene === EntityQueryScene.PATTERN_ABC_ALL_ENTITIES && !modelId && !categoryId && !hasKeyword
         
-        // 对于"查看全部"的场景，使用轻量级接口，避免性能问题
+        // 对于"查看全部"的场景：后端当前未提供 /page-lightweight，统一使用 /page
         // 对于其他场景（包括有搜索关键词的情况），使用统一查询接口
         let res
         if (isViewAll) {
-          // 使用轻量级分页接口（只返回必要字段，不包含字段定义信息）
-          const lightweightParams: any = {
+          // 使用分页接口
+          const pageParams: any = {
             businessTypeCode: rightListBusinessType,
             pageNo: entityQueryParams.pageNo || 1,
             pageSize: entityQueryParams.pageSize || 20
           }
           if (modelId) {
-            lightweightParams.modelId = modelId
+            pageParams.modelId = modelId
           }
           if (entityQueryParams.status !== undefined && entityQueryParams.status !== null) {
-            lightweightParams.status = entityQueryParams.status
+            pageParams.status = entityQueryParams.status
           }
           
-          console.log('[loadEntityList] 🚀 使用轻量级分页接口 page-lightweight（查看全部场景）', {
-            params: lightweightParams,
+          console.log('[loadEntityList] 🚀 使用分页接口 page（查看全部场景）', {
+            params: pageParams,
             businessTypeCode: rightListBusinessType
           })
           
-          res = await BusinessEntityApi.getBusinessEntityPageLightweight(lightweightParams)
+          res = await BusinessEntityApi.getBusinessEntityPage(pageParams)
         } else {
           // 对于其他场景，使用统一查询接口
           // 对于其他场景（包括有搜索关键词的情况），使用分页参数

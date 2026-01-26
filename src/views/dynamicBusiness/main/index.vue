@@ -547,7 +547,7 @@ const handleNext = async () => {
       } else {
         // 如果不存在，创建 /dynamicBusiness 目录
         loadingInstance?.setText('正在创建动态业务目录...')
-        await MenuApi.createMenu({
+        const createDirResult = await MenuApi.createMenu({
           name: '动态业务',
           permission: '',
           type: SystemMenuTypeEnum.DIR,
@@ -563,17 +563,38 @@ const handleNext = async () => {
           alwaysShow: true
         } as unknown as MenuApi.MenuVO)
         
-        // 重新查询获取新创建的目录ID
-        menuList = await MenuApi.getMenuList({})
-        menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-        dynamicBusinessDir = menus.find((menu: any) => 
-          menu.path === '/dynamicBusiness' && 
-          menu.type === SystemMenuTypeEnum.DIR &&
-          menu.parentId === 0
-        )
-        if (dynamicBusinessDir) {
-          dynamicBusinessDirId = dynamicBusinessDir.id
+        // 增强目录ID提取逻辑：支持多种可能的数据结构
+        const extractDirId = (result: any): number | null => {
+          const possiblePaths = [
+            result?.id,
+            result?.data?.id,
+            result?.menuId,
+            result?.data?.menuId,
+            result?.result?.id,
+            result?.result?.menuId,
+            result?.body?.id,
+            result?.body?.menuId
+          ]
+          
+          for (const id of possiblePaths) {
+            if (id != null && typeof id === 'number' && id > 0) {
+              return id
+            }
+          }
+          
+          return null
         }
+        
+        const createdDirId = extractDirId(createDirResult)
+        
+        if (!createdDirId) {
+          // ❌ 不使用兜底查询：列表查询无法保证正确性
+          throw new Error('创建动态业务目录失败：后端未返回目录ID，请检查后端接口实现。如果后端接口正常，请检查返回数据结构是否符合预期。')
+        }
+        
+        // ✅ 直接使用后端返回的目录ID
+        dynamicBusinessDirId = createdDirId
+        console.log('[创建业务] ✅ 从创建接口返回值获取目录ID:', createdDirId)
       }
     } catch (error: any) {
       console.error('查找/创建动态业务目录失败:', error)
@@ -596,7 +617,7 @@ const handleNext = async () => {
     let newMenuId: number | null = null
     try {
       loadingInstance?.setText('正在创建业务菜单...')
-      await MenuApi.createMenu({
+      const createMenuResult = await MenuApi.createMenu({
         alwaysShow: true,
         // component 路径应该去掉开头的 /，以便匹配 glob 导入的路径
         component: `dynamicBusiness/business/${componentName}`,
@@ -613,31 +634,63 @@ const handleNext = async () => {
         visible: true
       } as unknown as MenuApi.MenuVO)
       
-      // 获取新创建的菜单ID
-      const menuList = await MenuApi.getMenuList({})
-      const menus = Array.isArray(menuList) ? menuList : menuList?.list || []
-      const newMenu = menus.find((menu: any) => {
-        // 匹配路径时，需要去掉 query 参数部分进行比较
-        const menuPathWithoutQuery = menu.path?.split('?')[0] || ''
-        const targetPathWithoutQuery = menuPath.split('?')[0]
-        return menuPathWithoutQuery === targetPathWithoutQuery && 
-               menu.type === SystemMenuTypeEnum.MENU &&
-               menu.parentId === dynamicBusinessDirId
+      // 增强 menuId 提取逻辑：支持多种可能的数据结构
+      const extractMenuId = (result: any): number | null => {
+        const possiblePaths = [
+          result?.id,
+          result?.data?.id,
+          result?.menuId,
+          result?.data?.menuId,
+          result?.result?.id,
+          result?.result?.menuId,
+          result?.body?.id,
+          result?.body?.menuId
+        ]
+        
+        for (const id of possiblePaths) {
+          if (id != null && typeof id === 'number' && id > 0) {
+            return id
+          }
+        }
+        
+        return null
+      }
+      
+      const createdMenuId = extractMenuId(createMenuResult)
+      
+      if (!createdMenuId) {
+        // ❌ 不使用兜底查询：列表查询无法保证正确性（路径可能重复、并发问题、缓存问题等）
+        // 如果后端接口正常，应该总是返回 menuId
+        throw new Error('创建业务菜单失败：后端未返回 menuId，请检查后端接口实现。如果后端接口正常，请检查返回数据结构是否符合预期。')
+      }
+      
+      // ✅ 直接使用后端返回的 menuId（最可靠的方式）
+      newMenuId = createdMenuId
+      console.log('[创建业务] ✅ 从创建接口返回值获取 menuId:', {
+        menuId: newMenuId,
+        menuName: formData.businessName.trim(),
+        menuPath
       })
-      if (newMenu) {
-        newMenuId = newMenu.id
+      
+      // 验证 menuId 是否有效
+      if (!newMenuId || newMenuId <= 0) {
+        throw new Error(`创建业务菜单失败：menuId 无效 (${newMenuId})`)
       }
       
       loadingInstance?.setText('正在创建页面配置...')
     } catch (error: any) {
-      console.error('菜单创建失败:', error)
+      console.error('[创建业务] ❌ 菜单创建失败:', error)
       message.error(error?.msg || error?.message || '菜单创建失败，请重试')
       return
     }
 
     // 2.3 创建页面配置（仅数据管理页面需要）
-    if (newMenuId) {
-      try {
+    // 验证 menuId 是否存在，如果不存在则抛出错误
+    if (!newMenuId || newMenuId <= 0) {
+      throw new Error('创建页面配置失败：menuId 无效，无法保存页面配置')
+    }
+    
+    try {
         // 确定 pattern 配置
         // 列表管理 -> 模式A（无分类）
         // 分类管理 -> 模式B（极速分类）
@@ -687,44 +740,42 @@ const handleNext = async () => {
         // 如果是分类管理，创建第一级别分类（作为分类体系根节点）
         // 使用视图名称作为分类体系名称
         if (formData.manageType === 'category' && viewName) {
-          try {
-            loadingInstance?.setText('正在创建分类体系...')
-            const categorySystemName = viewName
-            // 生成分类代码（从名称生成，使用拼音）
-            const categoryCode = String(pinyin(categorySystemName, { toneType: 'none', type: 'all' }))
-              .replace(/\s+/g, '_')
-              .toLowerCase()
-            
-            // 创建第一级别分类（parentId = null，作为根分类）
-            const categoryPayload: any = {
-              name: categorySystemName,
-              code: categoryCode,
-              businessTypeCode: dictValue,
-              parentId: null, // 根分类
-              status: CommonStatusEnum.ENABLE,
-              sort: 0,
-              description: `${categorySystemName}分类体系`
-            }
-            
-            const createdCategory = await CategoryApi.createCategory(categoryPayload)
-            const topLevelCategoryId = createdCategory?.id || createdCategory?.data?.id
-            
-            // 更新视图配置中的 topLevelCategoryId
-            if (configData.views && configData.views.length > 0) {
-              configData.views[0].topLevelCategoryId = topLevelCategoryId
-            }
-            
-            console.log('[创建业务] 第一级别分类创建成功:', {
-              categorySystemName,
-              categoryCode,
-              topLevelCategoryId,
-              businessTypeCode: dictValue
-            })
-          } catch (error: any) {
-            console.warn('创建第一级别分类失败:', error)
-            message.warning('创建分类体系失败: ' + (error?.msg || error?.message || '未知错误'))
-            // 不阻止后续流程，继续创建页面配置
+          loadingInstance?.setText('正在创建分类体系...')
+          const categorySystemName = viewName
+          // 生成分类代码（从名称生成，使用拼音）
+          const categoryCode = String(pinyin(categorySystemName, { toneType: 'none', type: 'all' }))
+            .replace(/\s+/g, '_')
+            .toLowerCase()
+          
+          // 创建第一级别分类（parentId = null，作为根分类）
+          const categoryPayload: any = {
+            name: categorySystemName,
+            code: categoryCode,
+            businessTypeCode: dictValue,
+            parentId: null, // 根分类
+            status: CommonStatusEnum.ENABLE,
+            sort: 0,
+            description: `${categorySystemName}分类体系`
           }
+          
+          const createdCategory = await CategoryApi.createCategory(categoryPayload)
+          const topLevelCategoryId = createdCategory?.id || createdCategory?.data?.id
+          
+          if (!topLevelCategoryId) {
+            throw new Error('创建分类体系失败：未返回分类ID')
+          }
+          
+          // 更新视图配置中的 topLevelCategoryId
+          if (configData.views && configData.views.length > 0) {
+            configData.views[0].topLevelCategoryId = topLevelCategoryId
+          }
+          
+          console.log('[创建业务] 第一级别分类创建成功:', {
+            categorySystemName,
+            categoryCode,
+            topLevelCategoryId,
+            businessTypeCode: dictValue
+          })
         }
         
         await PageConfigApi.savePageConfig({
@@ -732,12 +783,31 @@ const handleNext = async () => {
           pageType: PAGE_TYPE_DATA_MANAGEMENT,
           config: configData
         })
-        console.log(`[PageConfig] 页面配置创建成功: menuId=${newMenuId}, pattern=${pattern}`)
+        console.log('[创建业务] ✅ 页面配置创建成功:', {
+          menuId: newMenuId,
+          pageName: formData.businessName.trim(),
+          pattern,
+          topLevelCategoryId: configData.views?.[0]?.topLevelCategoryId
+        })
       } catch (error: any) {
-        console.warn('创建页面配置失败:', error)
-        // 不阻止后续流程，页面配置创建失败不影响业务创建
+        console.error('[创建业务] ❌ 创建页面配置失败:', error)
+        
+        // ⚠️ 页面配置创建失败是严重问题，回滚菜单创建
+        if (newMenuId) {
+          try {
+            console.warn('[创建业务] 开始回滚菜单创建...')
+            await MenuApi.deleteMenu(newMenuId)
+            console.log('[创建业务] ✅ 菜单回滚成功')
+          } catch (rollbackError: any) {
+            console.error('[创建业务] ❌ 菜单回滚失败:', rollbackError)
+            // 即使回滚失败，也要告知用户
+            message.error('创建页面配置失败，且无法回滚菜单创建，请联系管理员')
+          }
+        }
+        
+        message.error(`创建页面配置失败: ${error?.msg || error?.message || '未知错误'}，已回滚菜单创建`)
+        return // 阻止后续流程
       }
-    }
 
     // 3. 创建业务类型配置
     try {

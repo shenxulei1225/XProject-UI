@@ -1,6 +1,7 @@
 import { ref, watch, type Ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import type { PreviewData } from '../components/TemplatePreview.vue'
+import type { TabConfig } from '@/api/system/pageTemplate'
 
 /**
  * 配置表单数据接口
@@ -9,14 +10,7 @@ export interface ConfigFormData {
   pageName: string
   businessType: string
   parentMenuId?: number | null  // 新增：父菜单ID
-  tabs: Array<{
-    id: string
-    name: string
-    pattern: 'A' | 'B' | 'C' | 'D'
-    leftTreeBusinessType?: string
-    rightContentBusinessType?: string  // 新增：右侧内容业务类型
-    displayOrder: number
-  }>
+  tabs: TabConfig[]  // 使用 TabConfig 类型，包含 topLevelCategoryId 和 categorySystemName
   fields: string[]
 }
 

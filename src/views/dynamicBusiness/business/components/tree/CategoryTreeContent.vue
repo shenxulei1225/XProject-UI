@@ -628,6 +628,10 @@ defineExpose({
     align-items: center;
     flex-wrap: nowrap; /* 防止内容换行 */
     
+    // 防止文本选择（不影响点击功能）
+    user-select: none;
+    -webkit-user-select: none;
+    
     // 根据 Element Plus 官方文档：展开图标和 label 是并列的
     // 确保展开图标可见且可点击
     .el-tree-node__expand-icon {
@@ -653,6 +657,7 @@ defineExpose({
     width: 100%;
     flex-wrap: nowrap !important; /* 强制不换行 */
     pointer-events: auto !important; /* 恢复默认点击行为 */
+    cursor: pointer; /* 添加指针样式 */
     
     .tree-node-main {
       flex: 1;

@@ -62,7 +62,24 @@ export const useUserStore = defineStore('admin-user', {
       this.user = userInfo.user
       this.isSetUser = true
       wsCache.set(CACHE_KEY.USER, userInfo)
-      wsCache.set(CACHE_KEY.ROLE_ROUTERS, userInfo.menus)
+      // 菜单数据校验：确保 menus 为数组且每个菜单都有 id
+      const rawMenus = userInfo.menus
+      const menusArray = Array.isArray(rawMenus) ? rawMenus : []
+      if (!Array.isArray(rawMenus)) {
+        console.error('[setUserInfoAction] userInfo.menus 不是数组，无法生成动态路由:', {
+          menusType: typeof rawMenus,
+          menusValue: rawMenus
+        })
+      }
+      const invalidMenus = menusArray.filter((m: any) => m == null || m.id == null)
+      if (invalidMenus.length > 0) {
+        console.error('[setUserInfoAction] 发现缺少 id 的菜单，将过滤这些菜单避免路由 meta.id 丢失:', {
+          invalidCount: invalidMenus.length,
+          sample: invalidMenus.slice(0, 5)
+        })
+      }
+      const sanitizedMenus = menusArray.filter((m: any) => m != null && m.id != null)
+      wsCache.set(CACHE_KEY.ROLE_ROUTERS, sanitizedMenus)
       } else {
         // 有缓存时直接使用，不请求接口，提升页面打开速度
         this.permissions = new Set(userInfo.permissions || [])
@@ -75,7 +92,24 @@ export const useUserStore = defineStore('admin-user', {
           this.roles = freshUserInfo.roles
           this.user = freshUserInfo.user
           wsCache.set(CACHE_KEY.USER, freshUserInfo)
-          wsCache.set(CACHE_KEY.ROLE_ROUTERS, freshUserInfo.menus)
+          // 菜单数据校验：确保 menus 为数组且每个菜单都有 id
+          const rawMenus = (freshUserInfo as any)?.menus
+          const menusArray = Array.isArray(rawMenus) ? rawMenus : []
+          if (!Array.isArray(rawMenus)) {
+            console.error('[setUserInfoAction] freshUserInfo.menus 不是数组，无法生成动态路由:', {
+              menusType: typeof rawMenus,
+              menusValue: rawMenus
+            })
+          }
+          const invalidMenus = menusArray.filter((m: any) => m == null || m.id == null)
+          if (invalidMenus.length > 0) {
+            console.error('[setUserInfoAction] freshUserInfo 发现缺少 id 的菜单，将过滤这些菜单避免路由 meta.id 丢失:', {
+              invalidCount: invalidMenus.length,
+              sample: invalidMenus.slice(0, 5)
+            })
+          }
+          const sanitizedMenus = menusArray.filter((m: any) => m != null && m.id != null)
+          wsCache.set(CACHE_KEY.ROLE_ROUTERS, sanitizedMenus)
         }).catch(() => {
           // 静默更新失败不影响使用
         })
