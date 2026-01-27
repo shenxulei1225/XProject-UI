@@ -1,7 +1,7 @@
 <template>
-  <div class="business-card" :style="{ '--icon-size': `${iconSize}px` }">
+  <div class="business-card" :style="{ '--icon-size': `${iconSize}px` }" >
     <!-- 上方：业务名称 -->
-    <div class="business-card-header">
+    <div class="business-card-header" @click.stop="handleClick">
       <!-- 模糊背景图标图层 -->
       <div class="business-card-header-icon-bg">
         <Icon v-if="business.icon" :icon="business.icon" :size="iconSize * 3" />
@@ -15,13 +15,13 @@
     <!-- 下方：图标、详情、页面数、管理按钮 -->
     <div class="business-card-body">
       <!-- 左侧：图标 -->
-      <div class="business-card-icon">
+      <div class="business-card-icon" @click.stop="handleEditClick">
         <Icon v-if="business.icon" :icon="business.icon" :size="iconSize" />
         <span v-else class="icon-placeholder">📦</span>
       </div>
       
       <!-- 中间：业务详情和页面数 -->
-      <div class="business-card-middle">
+      <div class="business-card-middle" @click.stop="handleEditClick">
         <div class="business-card-description">
           {{ business.description || '暂无描述' }}
         </div>
@@ -32,7 +32,7 @@
       
       <!-- 右侧：管理按钮 -->
       <div class="business-card-action">
-        <el-button type="primary" size="small" @click.stop="handleClick">
+        <el-button type="primary" size="small" @click.stop="handleClick" style="border-radius: 15px;">
           进入
         </el-button>
       </div>
@@ -54,6 +54,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'click', business: BusinessPortalRespVO): void
+  (e: 'edit', business: BusinessPortalRespVO): void
 }>()
 
 const pageCountText = computed(() => {
@@ -66,6 +67,10 @@ const pageCountText = computed(() => {
 
 const handleClick = () => {
   emit('click', props.business)
+}
+
+const handleEditClick = () => {
+  emit('edit', props.business)
 }
 </script>
 
@@ -81,10 +86,19 @@ const handleClick = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  cursor: pointer;
 
   &:hover {
     border-color: #409eff;
     box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  }
+  
+  // hover 时：背景图标动
+  // 注意：这里加上 .business-card-header 提高优先级，避免被后面的 blur(4px) 覆盖
+  &:hover .business-card-header .business-card-header-icon-bg {
+    animation: business-card-icon-bg-float 2s ease-in-out infinite alternate;
+    opacity: 0.95;
+    filter: none;
   }
 
   // 上方：业务名称区域（占比70%）
@@ -109,6 +123,9 @@ const handleClick = () => {
       display: flex;
       align-items: center;
       justify-content: center;
+      transform: translate3d(0, 0, 0);
+      will-change: transform;
+      transition: filter 0.95s ease, opacity 0.95s ease;
       
       .icon-placeholder {
         font-size: calc(var(--icon-size) * 3);
@@ -147,6 +164,12 @@ const handleClick = () => {
       flex-shrink: 0;
       padding: 16px 0 16px 10px;
       height: 100%;
+      cursor: pointer;
+      transition: opacity 0.2s;
+
+      &:hover {
+        opacity: 0.7;
+      }
 
       .icon-placeholder {
         font-size: var(--icon-size);
@@ -162,6 +185,12 @@ const handleClick = () => {
       gap: 0px;
       min-width: 0;
       padding: 0px 0;
+      cursor: pointer;
+      transition: opacity 0.2s;
+
+      &:hover {
+        opacity: 0.7;
+      }
 
       .business-card-description {
         font-size: 11px;
@@ -191,6 +220,24 @@ const handleClick = () => {
       padding: 16px 10px 16px 0;
       height: 100%;
     }
+  }
+}
+
+@keyframes business-card-icon-bg-float {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(3px, -2px, 0) rotate(-1.2deg);
+  }
+  100% {
+    transform: translate3d(6px, -4px, 0) rotate(1.2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .business-card:hover .business-card-header-icon-bg {
+    animation: none !important;
   }
 }
 </style>

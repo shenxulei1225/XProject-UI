@@ -47,6 +47,7 @@
           :key="business.id"
           :business="business"
           @click="handleBusinessClick"
+          @edit="handleBusinessEdit"
         />
       </div>
       
@@ -79,6 +80,13 @@
       @success="handleCreateSuccess"
       @cancel="createDialogVisible = false"
     />
+
+    <EditBusinessDialog
+      v-model:visible="editDialogVisible"
+      :business="currentEditBusiness"
+      @success="handleEditSuccess"
+      @cancel="editDialogVisible = false"
+    />
   </div>
 </template>
 
@@ -89,16 +97,19 @@ import { Search, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import BusinessCard from './components/BusinessCard.vue'
 import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
+import EditBusinessDialog from './components/EditBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'
-import type { BusinessPortalRespVO, BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
+import type { BusinessPortalRespVO, BusinessPortalCreateReqVO, BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 
 const router = useRouter()
-const { businessList, loading, loadBusinessList, handleCreateBusiness, handleDeleteBusiness } = useBusinessManage()
+const { businessList, loading, loadBusinessList, handleCreateBusiness, handleUpdateBusiness, handleDeleteBusiness } = useBusinessManage()
 const permissionStore = usePermissionStoreWithOut()
 
 const searchKeyword = ref('')
 const createDialogVisible = ref(false)
+const editDialogVisible = ref(false)
+const currentEditBusiness = ref<BusinessPortalRespVO | null>(null)
 
 const filteredBusinessList = computed(() => {
   if (!searchKeyword.value) {
@@ -144,6 +155,25 @@ const handleCreateSuccess = async (data: BusinessPortalCreateReqVO) => {
 const handleBusinessClick = async (business: BusinessPortalRespVO) => {
   // 跳转到功能页面管理界面（/dynamicBusiness/:code/pages）
   router.push(`/dynamicBusiness/${business.code}/pages`)
+}
+
+const handleBusinessEdit = (business: BusinessPortalRespVO) => {
+  currentEditBusiness.value = business
+  editDialogVisible.value = true
+}
+
+const handleEditSuccess = async (data: BusinessPortalUpdateReqVO) => {
+  if (!currentEditBusiness.value) return
+  
+  try {
+    await handleUpdateBusiness(currentEditBusiness.value.id, data)
+    ElMessage.success('业务更新成功')
+    editDialogVisible.value = false
+    currentEditBusiness.value = null
+  } catch (error) {
+    // 错误已在 hook 中处理，保持弹窗打开以便用户修改
+    // loading 状态会在弹窗关闭时重置
+  }
 }
 
 
