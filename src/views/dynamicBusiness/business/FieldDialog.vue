@@ -89,6 +89,33 @@
               </el-select>
               <div class="preview-desc">下拉选择框，从预定义的选项中选择一个值</div>
             </template>
+            <!-- 链接类型 -->
+            <template v-else-if="currentPreviewType === 'LINK'">
+              <el-input v-model="previewValue.link" placeholder="请输入链接地址，如：www.baidu.com">
+                <template #append>
+                  <el-button
+                    @click="handlePreviewOpenLink"
+                  >
+                    打开
+                  </el-button>
+                </template>
+              </el-input>
+              <div class="preview-desc">链接输入框，用于输入URL地址，支持点击跳转</div>
+            </template>
+            <!-- 图片类型 -->
+            <template v-else-if="currentPreviewType === 'IMAGE'">
+              <div style="width: 100%;">
+                <UploadImg v-model="previewValue.image" :disabled="false" />
+              </div>
+              <div class="preview-desc">图片上传组件，支持上传一张图片，支持预览和删除</div>
+            </template>
+            <!-- 文件上传类型 -->
+            <template v-else-if="currentPreviewType === 'UPLOAD'">
+              <div style="width: 100%;">
+                <UploadFile v-model="previewValue.upload" :disabled="false" :limit="5" />
+              </div>
+              <div class="preview-desc">文件上传组件，支持上传多个文件，支持下载和删除</div>
+            </template>
           </div>
         </div>
           </template>
@@ -233,6 +260,8 @@ import { ref, reactive, nextTick, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as FieldApi from '@/api/fields'
 import { Plus, Delete } from '@element-plus/icons-vue'
+import { UploadImg } from '@/components/UploadFile'
+import { UploadFile } from '@/components/UploadFile'
 defineOptions({ name: 'FieldDialog' })
 
 const emit = defineEmits(['success'])
@@ -260,7 +289,10 @@ const previewValue = ref({
   date: '',
   datetime: '',
   text: '',
-  enum: ''
+  enum: '',
+  link: '',
+  image: '',
+  upload: []
 })
 
 // 当前悬停的字段类型
@@ -312,6 +344,21 @@ const fieldTypeOptions = [
     label: '枚举',
     value: 'ENUM',
     desc: '下拉选择框，从预定义的选项中选择一个值'
+  },
+  {
+    label: '链接',
+    value: 'LINK',
+    desc: '链接输入框，用于输入URL地址'
+  },
+  {
+    label: '图片',
+    value: 'IMAGE',
+    desc: '图片上传组件，支持上传一张图片'
+  },
+  {
+    label: '文件上传',
+    value: 'UPLOAD',
+    desc: '文件上传组件，支持上传多个文件'
   }
 ]
 
@@ -667,6 +714,20 @@ const resetForm = () => {
     unit: '',
     options: []
   }
+  // 重置预览值
+  previewValue.value = {
+    string: '',
+    integer: 0,
+    float: 0,
+    boolean: true,
+    date: '',
+    datetime: '',
+    text: '',
+    enum: '',
+    link: '',
+    image: '',
+    upload: []
+  }
 }
 
 // 抽屉关闭后的处理
@@ -725,6 +786,18 @@ const handleSubmit = async () => {
     ElMessage.error(editingFieldId.value ? '更新字段失败' : '创建字段失败')
   } finally {
     submitLoading.value = false
+  }
+}
+
+// 预览时打开链接
+const handlePreviewOpenLink = () => {
+  if (previewValue.value.link) {
+    const url = String(previewValue.value.link)
+    // 如果链接没有协议，添加 https://
+    const finalUrl = url.startsWith('http://') || url.startsWith('https://') 
+      ? url 
+      : `https://${url}`
+    window.open(finalUrl, '_blank')
   }
 }
 

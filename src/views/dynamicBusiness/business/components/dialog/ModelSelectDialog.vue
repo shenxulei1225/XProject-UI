@@ -50,7 +50,7 @@
 /**
  * 模型选择对话框
  * 
- * 通用的模型选择组件，替代 DeviceTypeSelectDialog
+ * 通用的模型选择组件，替代 ModelTypeSelectDialog
  */
 import { ref, computed, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'

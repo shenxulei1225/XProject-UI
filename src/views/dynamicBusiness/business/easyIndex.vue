@@ -193,7 +193,7 @@
     </el-card>
   </div>
   <!-- 设备类型选择弹窗 -->
-  <DeviceTypeSelectDialog
+  <ModelTypeSelectDialog
     ref="deviceTypeSelectDialogRef"
     :business-type-code="currentBusinessType"
     @select="handleDeviceTypeSelect"
@@ -220,7 +220,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
+import ModelTypeSelectDialog from './ModelTypeSelectDialog.vue'
 import easyEntityDrawer  from './easyEntityDrawer.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
 import * as CategoryApi from '@/api/system/category'

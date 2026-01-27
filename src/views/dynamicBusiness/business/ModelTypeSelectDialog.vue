@@ -116,57 +116,13 @@
             :label="field.name || field.fieldName || '未命名字段'"
             class="preview-form-item"
           >
-            <div class="preview-field-control">
-              <el-switch
-                v-if="getPreviewFieldType(field) === 'BOOLEAN'"
-                :model-value="field.previewValue ?? false"
-                disabled
-              />
-              <el-input-number
-                v-else-if="['INTEGER', 'FLOAT', 'NUMBER'].includes(getPreviewFieldType(field))"
-                :model-value="field.previewValue ?? null"
-                :controls="false"
-                disabled
-                style="width: 100%;"
-              />
-              <el-date-picker
-                v-else-if="getPreviewFieldType(field) === 'DATE'"
-                type="date"
-                :model-value="field.previewValue || null"
-                placeholder="日期"
-                disabled
-                style="width: 100%;"
-              />
-              <el-date-picker
-                v-else-if="getPreviewFieldType(field) === 'DATETIME'"
-                type="datetime"
-                :model-value="field.previewValue || null"
-                placeholder="日期时间"
-                disabled
-                style="width: 100%;"
-              />
-              <el-select
-                v-else-if="getPreviewFieldType(field) === 'ENUM'"
-                :model-value="field.previewValue"
-                disabled
-                style="width: 100%;"
-              >
-                <el-option
-                  v-for="option in getPreviewEnumOptions(field)"
-                  :key="option.value"
-                  :label="option.label"
-                  :value="option.value"
-                />
-              </el-select>
-              <el-input
-                v-else
-                :model-value="field.previewValue ?? ''"
-                disabled
-              />
-              <span class="field-unit" v-if="getPreviewFieldUnit(field)">
-                {{ getPreviewFieldUnit(field) }}
-              </span>
-            </div>
+            <DynamicFieldRenderer
+              :model-value="field.previewValue"
+              :field="field"
+              :disabled="true"
+              :size="'small'"
+              mode="preview"
+            />
             <div class="field-desc" v-if="field.description">
               {{ field.description }}
             </div>
@@ -187,8 +143,9 @@ import { ref, computed, watch, reactive, onMounted, onUnmounted } from 'vue'
 import { Document, Plus, Search } from '@element-plus/icons-vue'
 import * as BusinessModelApi from '@/api/businessModels'
 import { getModelFields } from '@/api/businessModels'
+import { DynamicFieldRenderer } from './components/field'
 
-defineOptions({ name: 'DeviceTypeSelectDialog' })
+defineOptions({ name: 'ModelTypeSelectDialog' })
 
 const props = defineProps({
   modelValue: {
@@ -470,7 +427,7 @@ const close = () => {
 
 // 打开弹窗方法
 const open = () => {
-  console.log('DeviceTypeSelectDialog open 方法被调用')
+  console.log('ModelTypeSelectDialog open 方法被调用')
   selectedType.value = null
   if (props.modelValue !== undefined) {
     console.log('使用 v-model 模式')
@@ -735,18 +692,7 @@ defineExpose({
 }
 
 .model-preview-popover {
-  .preview-field-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-  }
-
-  .field-unit {
-    white-space: nowrap;
-    flex-shrink: 0;
-    color: #606266;
-  }
+  // 样式已移至 DynamicFieldRenderer 组件
 }
 
 /* 固定位置的模型预览悬浮框 */

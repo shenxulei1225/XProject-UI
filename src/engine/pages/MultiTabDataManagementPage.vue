@@ -15,7 +15,7 @@ import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelect
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
 import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from '@/views/dynamicBusiness/business/BusinessEntityDetailDrawer.vue'
-import ModelSelectDialog from '@/views/dynamicBusiness/business/DeviceTypeSelectDialog.vue'
+import ModelSelectDialog from '@/views/dynamicBusiness/business/ModelTypeSelectDialog.vue'
 import ModelManageDrawer from '@/views/dynamicBusiness/business/ModelManageDrawer.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import type { ParsedPageConfig } from '../types'

@@ -95,48 +95,50 @@
               </template>
             </el-input>
           </template>
-          <el-tree
-            v-if="modelTreeData.length > 0"
-            :data="modelTreeData"
-            :props="{ children: 'children', label: 'name' }"
-            node-key="id"
-            :default-expand-all="true"
-            :expand-on-click-node="false"
-            class="model-select-tree"
-            @node-click="handleModelTreeNodeClick"
-          >
-            <template #default="{ node, data }">
-              <div 
-                class="tree-node-content" 
-                :class="{ 
-                  'is-model': !data.isTemplate,
-                  'is-template': data.isTemplate,
-                  'is-selected': formData.modelId === data.id
-                }"
-              >
-                <span class="node-label">
-                  <el-tag
-                    v-if="data.isTemplate"
-                    size="small"
-                    type="warning"
-                    style="margin-right: 6px"
-                  >
-                    模板
-                  </el-tag>
-                  <el-tag
-                    v-else
-                    size="small"
-                    type="primary"
-                    style="margin-right: 6px"
-                  >
-                    模型
-                  </el-tag>
-                  {{ node.label }}
-                </span>
-              </div>
-            </template>
-          </el-tree>
-          <el-empty v-else description="暂无模型数据" />
+          <div class="model-tree-wrapper">
+            <el-tree
+              v-if="modelTreeData.length > 0"
+              :data="modelTreeData"
+              :props="{ children: 'children', label: 'name' }"
+              node-key="id"
+              :default-expand-all="true"
+              :expand-on-click-node="false"
+              class="model-select-tree"
+              @node-click="handleModelTreeNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div 
+                  class="tree-node-content" 
+                  :class="{ 
+                    'is-model': !data.isTemplate,
+                    'is-template': data.isTemplate,
+                    'is-selected': formData.modelId === data.id
+                  }"
+                >
+                  <span class="node-label">
+                    <el-tag
+                      v-if="data.isTemplate"
+                      size="small"
+                      type="warning"
+                      style="margin-right: 6px"
+                    >
+                      模板
+                    </el-tag>
+                    <el-tag
+                      v-else
+                      size="small"
+                      type="primary"
+                      style="margin-right: 6px"
+                    >
+                      模型
+                    </el-tag>
+                    {{ node.label }}
+                  </span>
+                </div>
+              </template>
+            </el-tree>
+            <el-empty v-else description="暂无模型数据" />
+          </div>
         </el-popover>
       </el-form-item>
 
@@ -147,177 +149,18 @@
         :prop="`customFields.${field?.field?.id}`"
         :required="field?.required"
       >
-        <!-- 字符串和文本类型 -->
-        <div v-if="field.field.type === 'STRING' || field.field.type === 'TEXT'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-input
-            v-model="formData.customFields[field.field.id]"
-            :type="field.field.type === 'TEXT' ? 'textarea' : 'text'"
-            :rows="field.field.type === 'TEXT' ? 3 : 1"
-            :placeholder="`请输入${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text" :style="field.field.type === 'TEXT' ? 'margin-top: 8px;' : ''">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 整数和数字类型 -->
-        <div v-else-if="field.field.type === 'INTEGER' || field.field.type === 'NUMBER'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-input-number
-            v-model="formData.customFields[field.field.id]"
-            :precision="0"
-            :placeholder="`请输入${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 浮点数类型 -->
-        <div v-else-if="field.field.type === 'FLOAT'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-input-number
-            v-model="formData.customFields[field.field.id]"
-            :precision="2"
-            :placeholder="`请输入${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 布尔类型 -->
-        <div v-else-if="field.field.type === 'BOOLEAN'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-switch
-            v-model="formData.customFields[field.field.id]"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 日期类型 -->
-        <div v-else-if="field.field.type === 'DATE'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-date-picker
-            v-model="formData.customFields[field.field.id]"
-            type="date"
-            value-format="YYYY-MM-DD"
-            :placeholder="`请选择${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 日期时间类型 -->
-        <div v-else-if="field.field.type === 'DATETIME'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-date-picker
-            v-model="formData.customFields[field.field.id]"
-            type="datetime"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            :placeholder="`请选择${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 枚举类型 -->
-        <div v-else-if="field.field.type === 'ENUM'" class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-select
-            v-model="formData.customFields[field.field.id]"
-            :placeholder="`请选择${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          >
-            <el-option
-              v-for="option in getEnumOptions(field.field)"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
-        <!-- 关联字段类型（ENTITY_REF） -->
-        <div v-else-if="field.field.type === 'ENTITY_REF'" class="field-input-wrapper">
-          <el-select
-            v-model="formData.customFields[field.field.id]"
-            :placeholder="`请选择${field.field.name}`"
-            filterable
-            clearable
-            :loading="entityRefOptionsLoading[field.field.id]"
-            style="width: 100%"
-            @focus="loadEntityRefOptions(field)"
-          >
-            <template v-for="group in getGroupedEntityRefOptions(field.field.id)" :key="group.label">
-              <el-option-group :label="group.label">
-                <el-option
-                  v-for="option in group.options"
-                  :key="option.id"  
-                  :label="option.displayName || option.name"
-                  :value="option.id"
-                />
-              </el-option-group>
-            </template>
-          </el-select>
-        </div>
-        <div v-else-if="field.field.type === 'ENTITY_REF_MULTI'" class="field-input-wrapper">
-          <el-select
-            v-model="formData.customFields[field.field.id]"
-            :placeholder="`请选择${field.field.name}`"
-            multiple
-            filterable
-            clearable
-            :loading="entityRefOptionsLoading[field.field.id]"
-            style="width: 100%"
-            @focus="loadEntityRefOptions(field)"
-          >
-            <template v-for="group in getGroupedEntityRefOptions(field.field.id)" :key="group.label">
-              <el-option-group :label="group.label">
-                <el-option
-                  v-for="option in group.options"
-                  :key="option.id" 
-                  :label="option.displayName || option.name"
-                  :value="option.id"
-                />
-              </el-option-group>
-            </template>
-          </el-select>
-        </div>
-        <!-- TODO: FileUpload 组件未实现，暂时注释 -->
-        <!-- <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
-          <FileUpload
-            v-model="formData.customFields[field.field.id]"
-            :limit="field.field.options?.limit || 1"
-            :file-type="field.field.options?.fileType || []"
-          />
-        </div> -->
-        <div v-else-if="field.field.type === 'FILE'" class="field-input-wrapper">
-          <el-alert
-            type="info"
-            :closable="false"
-            show-icon
-          >
-            <template #default>
-              <span>文件上传功能暂未实现</span>
-            </template>
-          </el-alert>
-        </div>
-        <div v-else-if="field.field.type === 'REF_Multi'" class="field-input-wrapper">
-          <el-input
-            :model-value="getRefMultiDisplayText(field.field.id)"
-            placeholder="请选择实体"
-            readonly
-            clearable
-            style="width: 100%"
-            @clear="handleClearRefMulti(field.field.id)"
-          >
-            <template #suffix>
-              <el-button
-                type="primary"
-                link
-                size="small"
-                @click="handleOpenRefMultiDialog(field)"
-              >
-                选择
-              </el-button>
-            </template>
-          </el-input>
-        </div>
-        <!-- 其他类型 -->
-        <div v-else class="field-input-wrapper" :class="{ 'has-unit': getFieldUnit(field.field) }">
-          <el-input
-            v-model="formData.customFields[field.field.id]"
-            :placeholder="`请输入${field.field.name}`"
-            :style="getFieldUnit(field.field) ? 'flex: 1' : 'width: 100%'"
-          />
-          <span v-if="getFieldUnit(field.field)" class="unit-text">{{ getFieldUnit(field.field) }}</span>
-        </div>
+        <DynamicFieldRenderer
+          v-model="formData.customFields[field.field.id]"
+          :field="field"
+          :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
+          :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+          :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
+          :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
+          mode="form"
+          @load-entity-ref-options="loadEntityRefOptions"
+          @open-ref-multi-dialog="handleOpenRefMultiDialog"
+          @clear-ref-multi="handleClearRefMulti"
+        />
       </el-form-item>
 
       <el-form-item label="状态" prop="status">
@@ -384,6 +227,7 @@ import * as CategoryApi from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
 import type { ParsedViewConfig } from '@/engine/types'
 import RefMultiEntitySelector from './components/dialog/RefMultiEntitySelector.vue'
+import { DynamicFieldRenderer } from './components/field'
 
 
 defineOptions({ name: 'BusinessEntityDrawer' })
@@ -1486,24 +1330,13 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-.field-input-wrapper {
-  width: 100%;
-  
-  &.has-unit {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  
-  .unit-text {
-    font-size: 14px;
-    color: #606266;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
+.category-tree-wrapper {
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
-.category-tree-wrapper {
+.model-tree-wrapper {
   max-height: 45vh;
   overflow-y: auto;
   overflow-x: hidden;
