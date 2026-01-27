@@ -4,7 +4,7 @@
     :title="drawerTitle"
     direction="rtl"
     size="60%"
-    :close-on-click-modal="false"
+    :close-on-click-modal="true"
     @close="handleClose"
   >
     <div class="drawer-content">
@@ -132,11 +132,17 @@
 import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
-import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO, type BusinessTypeRelationCreateReqVO, type AvailableTarget, type BusinessTypeRespVO } from '@/api/system/businessType'
+import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO, type BusinessTypeRelationCreateReqVO, type AvailableTarget } from '@/api/system/businessType'
+import { useMessage } from '@/hooks/web/useMessage'
 
 defineOptions({ name: 'BusinessRelationDrawer' })
 
 const message = useMessage()
+
+interface SimpleBusinessType {
+  value: string
+  label?: string
+}
 
 const visible = ref(false)
 const loading = ref(false)
@@ -144,7 +150,7 @@ const addLoading = ref(false)
 const addDialogVisible = ref(false)
 const relationList = ref<BusinessTypeRelationRespVO[]>([])
 const availableTargets = ref<AvailableTarget[]>([])
-const currentBusinessType = ref<BusinessTypeRespVO | null>(null)
+const currentBusinessType = ref<SimpleBusinessType | null>(null)
 
 const drawerTitle = computed(() => {
   if (!currentBusinessType.value) return '关联关系配置'
@@ -167,7 +173,7 @@ const addFormRules = {
 }
 
 /** 打开抽屉 */
-const open = async (businessType: any) => {
+const open = async (businessType: SimpleBusinessType) => {
   currentBusinessType.value = businessType
   visible.value = true
   await loadRelationList()

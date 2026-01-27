@@ -764,6 +764,7 @@ const handleOpenRefMultiDialog = async (field: ModelField) => {
     message.error('字段缺少目标业务类型配置')
     return
   }
+  console.log('field:', field)
   
   refMultiTargetBusinessType.value = targetBusinessType
   refMultiDialogVisible.value = true

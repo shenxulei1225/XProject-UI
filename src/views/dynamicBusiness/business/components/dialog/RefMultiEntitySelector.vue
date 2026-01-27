@@ -343,10 +343,7 @@ const handleSelectionChange = (selection: any[]) => {
 // 设置表格选中状态的辅助函数
 const setTableSelection = () => {
   if (!tableRef.value || !dialogVisible.value) return
-  
-  // 如果正在加载数据，不更新表格选中状态
-  if (entityListLoading.value) return
-  
+
   // 使用双重 nextTick 确保表格已经渲染完成
   nextTick(() => {
     nextTick(() => {
@@ -358,6 +355,11 @@ const setTableSelection = () => {
         
         // 先保存当前的选中状态，避免被 clearSelection 清空
         const currentSelected = [...selectedEntities.value]
+
+        console.log('[RefMulti] setTableSelection 开始', {
+          currentSelectedIds: currentSelected.map(e => e.id),
+          entitiesIds: entities.value.map(e => e.id)
+        })
         
         // 清除所有选中
         tableRef.value.clearSelection()
@@ -372,6 +374,7 @@ const setTableSelection = () => {
                      Number(selected.id) === Number(row.id)
             })
             if (isSelected) {
+              console.log('[RefMulti] 表格打勾行', row.id)
               tableRef.value.toggleRowSelection(row, true)
             }
           })
@@ -560,6 +563,14 @@ const loadEntities = async () => {
     
     entities.value = options
     total.value = pageResult.total
+
+    console.log('[RefMulti] loadEntities 返回数据', {
+      pageNo: pageNo.value,
+      pageSize: pageSize.value,
+      total: total.value,
+      entitiesIds: entities.value.map(e => e.id),
+      propsSelectedIds: props.selectedIds
+    })
     
     // 等待DOM更新
     await nextTick()
@@ -694,32 +705,50 @@ const loadData = async () => {
 
 // 恢复已选中实体的辅助函数
 const restoreSelectedEntities = () => {
+  console.log('[RefMulti] restoreSelectedEntities 调用', {
+    propsSelectedIds: props.selectedIds,
+    entitiesIds: entities.value.map(e => e.id)
+  })
+
   if (!Array.isArray(props.selectedIds) || props.selectedIds.length === 0) {
     selectedEntities.value = []
+    console.log('[RefMulti] props.selectedIds 为空，直接清空 selectedEntities')
     return
   }
   
   if (entities.value.length === 0) {
+    console.log('[RefMulti] 当前页 entities 为空，暂时无法恢复选中')
     return
   }
   
   // 使用更严格的匹配逻辑
   selectedEntities.value = entities.value.filter((opt: any) => {
     const optId = opt.id
-    return props.selectedIds.some((id: any) => {
+    const matched = props.selectedIds.some((id: any) => {
       // 确保ID匹配（支持数字和字符串）
       return id === optId || 
              String(id) === String(optId) || 
              Number(id) === Number(optId)
     })
+    if (matched) {
+      console.log('[RefMulti] 命中选中实体', { optId, propsSelectedIds: props.selectedIds })
+    }
+    return matched
   })
+
+  console.log('[RefMulti] 恢复后的 selectedEntities', selectedEntities.value.map(e => e.id))
 }
 
 // 监听弹窗打开，加载数据
 watch(() => props.modelValue, (newVal) => {
   if (newVal) {
+    console.log('[RefMulti] modelValue 变化为 true，开始加载数据', {
+      propsSelectedIds: props.selectedIds,
+      targetBusinessType: props.targetBusinessType
+    })
     loadData()
   } else {
+    console.log('[RefMulti] 弹窗关闭，清空 selectedEntities')
     // 弹窗关闭时，清空选中状态
     selectedEntities.value = []
   }
@@ -741,6 +770,7 @@ watch([() => props.modelValue, () => props.selectedIds], ([isOpen, selectedIds])
 // 确认选择
 const handleConfirm = () => {
   const selectedIds = selectedEntities.value.map((entity: any) => entity.id)
+  console.log('[RefMulti] handleConfirm 提交 selectedIds', selectedIds)
   emit('confirm', selectedIds)
   dialogVisible.value = false
 }

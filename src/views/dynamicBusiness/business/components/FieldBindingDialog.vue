@@ -22,6 +22,7 @@
             @update:bound-fields-form-data="handleUpdateBoundFieldsFormData"
             @update:view-mode="handleUpdateViewMode"
             @unbind-field="handleUnbindField"
+            @focus-field="handleFocusFieldFromBound"
             @drag-over="handleBindingDragOver"
             @drag-leave="handleBindingDragLeave"
             @drop="handleBindingDrop"
@@ -113,6 +114,8 @@
                   v-for="field in fieldGroupFieldsMap[group.id]"
                   :key="field.id"
                   class="field-item group-field-item field-item-wrapper"
+                  :class="{ 'is-focused': focusedFieldId === field.id }"
+                  :data-field-id="field.id"
                   :draggable="true"
                   @dragstart.stop="handleFieldDragStart(field, $event)"
                   @dragend="handleFieldDragEnd"
@@ -174,6 +177,8 @@
               v-for="field in filteredFields"
               :key="field.id"
               class="field-item field-item-wrapper"
+              :class="{ 'is-focused': focusedFieldId === field.id }"
+              :data-field-id="field.id"
               :draggable="true"
               @dragstart="handleFieldDragStart(field, $event)"
               @dragend="handleFieldDragEnd"
@@ -314,6 +319,7 @@ const fieldSearchKeyword = ref('')
 const fieldSearchExpanded = ref(false)
 const fieldDialogRef = ref()
 const fieldPoolCardRef = ref()
+const focusedFieldId = ref<number | string | null>(null)
 
 // 字段分组相关状态
 const fieldGroupList = ref<any[]>([])
@@ -868,6 +874,35 @@ const getFieldPoolScrollContainer = (): HTMLElement | null => {
   return cardBody || null
 }
 
+// 根据字段 ID 滚动字段池到对应字段位置
+const scrollToFieldInPool = (fieldId: number | string) => {
+  const scrollContainer = getFieldPoolScrollContainer()
+  if (!scrollContainer) return
+
+  // data-field-id 在分组字段和未分组字段上都已设置
+  const target = scrollContainer.querySelector<HTMLElement>(`[data-field-id="${fieldId}"]`)
+  if (!target) return
+
+  const containerRect = scrollContainer.getBoundingClientRect()
+  const targetRect = target.getBoundingClientRect()
+
+  const offset =
+    targetRect.top - containerRect.top + scrollContainer.scrollTop - 20
+
+  scrollContainer.scrollTo({
+    top: offset,
+    behavior: 'smooth'
+  })
+
+  // 设置高亮
+  focusedFieldId.value = fieldId
+  setTimeout(() => {
+    if (focusedFieldId.value === fieldId) {
+      focusedFieldId.value = null
+    }
+  }, 3000)
+}
+
 // 获取已绑定字段的类型
 const getBoundFieldType = (fieldItem: any) => {
   if (!fieldItem) return 'STRING'
@@ -1167,6 +1202,11 @@ const handleUpdateBoundFieldsFormData = (data: Record<string, any>) => {
 // 更新视图模式
 const handleUpdateViewMode = (mode: 'edit' | 'preview') => {
   boundFieldsViewMode.value = mode
+}
+
+// 接收左侧已绑定字段的点击事件，滚动右侧字段池到对应字段
+const handleFocusFieldFromBound = (fieldId: number | string) => {
+  scrollToFieldInPool(fieldId)
 }
 
 // 解除绑定字段
@@ -1486,6 +1526,25 @@ defineExpose({
     .group-field-item {
       margin-bottom: 8px;
     }
+  }
+}
+
+.field-item-wrapper.is-focused {
+  border-color: #409eff;
+  box-shadow: 0 0 0 1px rgba(64, 158, 255, 0.4);
+  background: #ecf5ff;
+  animation: field-focus-blink 0.6s ease-in-out 5;
+}
+
+@keyframes field-focus-blink {
+  0% {
+    background-color: #ffffff;
+  }
+  50% {
+    background-color: #ecf5ff;
+  }
+  100% {
+    background-color: #ffffff;
   }
 }
 

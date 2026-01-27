@@ -1,5 +1,7 @@
 <template>
   <div class="pages-management">
+    <!-- 关联关系配置抽屉 -->
+    <BusinessRelationDrawer ref="relationDrawerRef" />
     <div class="page-header">
       <el-button
         type="primary"
@@ -9,15 +11,103 @@
         <el-icon><ArrowLeft /></el-icon>
         返回
       </el-button>
-      <h2>{{ businessInfo?.name || '页面配置' }} - 页面配置</h2>
+      <h2>{{ businessInfo?.name || '页面配置' }} - 页面列表</h2>
       <div class="header-actions">
-       
+        <!-- <el-button
+          type="primary"
+          :icon="Plus"
+          @click="handleAddPage"
+          :disabled="!businessInfo?.menuId"
+          style="margin-right: 12px;"
+        >
+          新建页面
+        </el-button> -->
+        <el-button
+          type="primary"
+          :icon="Link"
+          @click="handleOpenRelationDrawer"
+          style="margin-right: 12px;"
+        >
+          关联业务
+        </el-button>
+        <el-button
+            type="danger"
+            :icon="WarnTriangleFilled"
+            :loading="deletingBusiness"
+            @click="handleDeleteBusiness"
+            :disabled="!businessInfo"
+          >
+            删除业务
+          </el-button>
       </div>
     </div>
 
     <div class="page-content" v-loading="loading">
+
+      <!-- 页面卡片 -->
+      <div class="pages-grid">
+        <div
+          v-for="page in pagesForCard"
+          :key="page.pageConfigId ?? page.id ?? page.name"
+          class="page-card"
+          role="button"
+          tabindex="0"
+          @click="handleEditPage(page as any)"
+        >
+          <div class="page-card-header">
+            <div class="page-card-title">{{ page.name }}
+
+              <span class="subtitle-text" style="font-size: 12px; color: #909399;">{{ page.pattern || '未知模式' }}</span>
+            </div>
+          </div>
+          <div
+            class="page-card-thumbnail"
+          >
+            <img :src="multiTabPreview" alt="预览图" />
+          </div>
+
+          <div class="page-card-footer" @click.stop>
+
+            <div class="action-btn jumpBtn" @click="handleJumpPage(page as any)">
+              <el-icon><Link /></el-icon>
+              跳转
+            </div>
+            <span class="action-divider" aria-hidden="true"></span>
+            <div class="action-btn editBtn" @click="handleEditPage(page as any)">
+              <el-icon><Edit /></el-icon>
+              编辑
+            </div>
+            <span class="action-divider" aria-hidden="true"></span>
+            <div class="action-btn deleteBtn" @click="handleDeletePage(page as any)">
+              <el-icon><Delete /></el-icon>
+              删除
+            </div>
+           
+          </div>
+        </div>
+
+        <div
+          class="page-card add-card"
+          role="button"
+          tabindex="0"
+          :class="{ 'is-disabled': !businessInfo?.menuId }"
+          :aria-disabled="!businessInfo?.menuId"
+          @click="handleAddPage"
+        >
+          <div class="add-card-content">
+            <div class="add-card-icon">
+              <el-icon><Plus /></el-icon>
+            </div>
+            <div class="add-card-title">新建页面</div>
+            <div class="add-card-subtitle">创建一个新的功能页面</div>
+          </div>
+        </div>
+
+       
+      </div>
+
       <!-- 业务设置 -->
-        <el-card class="business-settings-card" style="margin-bottom: 20px;">
+        <!-- <el-card class="business-settings-card" style="margin-bottom: 20px;">
           <template #header>
             <span>业务设置
               <span style="font-size: 12px; color: #909399; margin-left: 10px;">在此修改当前业务的基础信息，包括名称和图标。</span>
@@ -40,10 +130,10 @@
             </el-button>
           </el-form-item>
         </el-form>
-      </el-card>
+      </el-card> -->
 
       <!-- 关联关系配置 -->
-      <el-card class="relation-config-card" style="margin-bottom: 20px;">
+      <!-- <el-card class="relation-config-card" style="margin-bottom: 20px;">
         <template #header>
           <span>关联关系配置
             <span style="font-size: 12px; color: #909399; margin-left: 10px;">管理当前业务与其他业务的关联关系</span>
@@ -87,7 +177,6 @@
               </el-tag>
             </template>
           </el-table-column>
-          <!-- <el-table-column prop="createTime" label="创建时间" width="180" /> -->
           <el-table-column label="操作" width="100" fixed="right">
             <template #default="{ row }">
               <el-button
@@ -101,16 +190,10 @@
             </template>
           </el-table-column>
         </el-table>
-
-        <!-- <el-empty
-          v-if="!relationLoading && relationList.length === 0"
-          description="暂无关联关系配置"
-          style="padding: 20px 0;"
-        /> -->
-      </el-card>
+      </el-card> -->
 
       <!-- 功能页面列表 -->
-      <el-card class="pages-list-card">
+      <!-- <el-card class="pages-list-card">
         <template #header>
           <span>功能页面列表</span>
           <el-button
@@ -155,15 +238,10 @@
             </template>
           </el-table-column>
         </el-table>
-        <!-- <el-empty
-          v-if="!loading && pageList.length === 0"
-          description="暂无页面配置"
-          style="padding: 40px 0;"
-        /> -->
-      </el-card>
+      </el-card> -->
 
       <!-- 危险操作 -->
-      <el-card class="danger-zone-card" style="margin-top: 20px;">
+      <!-- <el-card class="danger-zone-card" style="margin-top: 20px;">
         <template #header>
           <span style="color: #f56c6c;">危险操作</span>
         </template>
@@ -180,7 +258,7 @@
             删除业务
           </el-button>
         </div>
-      </el-card>
+      </el-card> -->
     </div>
 
     <!-- 添加关联关系对话框 -->
@@ -255,9 +333,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, reactive } from 'vue'
+import { ref, onMounted, watch, reactive, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Plus } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, WarnTriangleFilled, Edit, Delete, Link } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { IconSelect } from '@/components/Icon'
 import { usePageManage } from './hooks/usePageManage'
@@ -267,6 +345,8 @@ import { useMessage } from '@/hooks/web/useMessage'
 import { useUserStoreWithOut } from '@/store/modules/user'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
+import multiTabPreview from '@/assets/imgs/MultiTabDataManagementPage.png'
+import BusinessRelationDrawer from '../list/BusinessRelationDrawer.vue'
 
 // 页面信息类型定义
 interface PageInfo {
@@ -287,9 +367,29 @@ const message = useMessage()
 
 const { loading, businessInfo, pageList, loadBusinessPages, deletePage, deleteBusinessType, updateBusinessSettings } = usePageManage()
 
+// 卡片展示用：避免 pageList 的类型推断导致模板报错
+const pagesForCard = computed(() => (pageList.value || []) as any[])
+
+
+
+
 // 删除操作的加载状态
 const deletingPage = ref(false)
 const deletingBusiness = ref(false)
+
+// 关联关系配置抽屉
+const relationDrawerRef = ref<InstanceType<typeof BusinessRelationDrawer> | null>(null)
+const handleOpenRelationDrawer = () => {
+  if (!businessInfo.value) {
+    ElMessage.warning('业务信息不存在，无法配置关联关系')
+    return
+  }
+  const businessType = {
+    value: businessInfo.value.code,
+    label: businessInfo.value.name
+  }
+  relationDrawerRef.value?.open(businessType)
+}
 
 // 关联关系相关状态
 const relationList = ref<BusinessTypeRelationRespVO[]>([])
@@ -345,6 +445,18 @@ const handleAddPage = () => {
       from: 'pages'
     }
   })
+}
+
+/**
+ * 跳转至页面（使用 page.path）
+ */
+const handleJumpPage = (page: PageInfo) => {
+  const path = page?.path?.trim()
+  if (!path) {
+    ElMessage.warning('该页面未配置 path，无法跳转')
+    return
+  }
+  router.push(path)
 }
 
 /**
@@ -669,6 +781,228 @@ watch(
   }
 
   .page-content {
+    .pages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 16px;
+      align-items: stretch;
+
+      .empty-state {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 260px;
+      }
+    }
+
+    .page-card {
+      width: 100%;
+      min-height: 320px;
+      border: 1px solid #e4e7ed;
+      border-radius: 12px;
+      background: #fff;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      flex-direction: column;
+
+      &:hover {
+        border-color: #c7c9ff;
+        // box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+        // transform: translateY(-1px);
+      }
+
+      &:focus-visible {
+        outline: 2px solid rgba(64, 158, 255, 0.5);
+        outline-offset: 2px;
+      }
+
+      .page-card-header {
+        height: 55px; /* 固定高度 */
+        flex: none; /* 不再伸缩 */
+        padding: 18px 16px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        // background: linear-gradient(135deg, #e7d6ff 0%, #d9d6ff 45%, #d5e3ff 100%);
+        background-color: #fff;
+      }
+
+      .page-card-thumbnail {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+        background-color: #f7f8fb;
+        position: relative;
+        padding: 8px;
+
+        img {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          transition: transform 0.3s ease;
+        }
+
+        &:hover img {
+          transform: scale(1.4);
+        }
+      }
+
+      .page-card-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--el-color-primary);
+        // text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .page-card-subtitle {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--el-color-primary);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+
+        .subtitle-text {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          min-width: 0;
+        }
+
+        .subtitle-dot {
+          flex: 0 0 auto;
+          opacity: 0.9;
+        }
+      }
+
+      .page-card-footer {
+        height: 36px;
+        // padding: 0 10px;
+        display: flex;
+        align-items: center;
+        // justify-content: flex-end;
+        justify-content: center;
+        // gap: 8px;
+        background: #fff;
+        border-top: 1px solid #f0f2f5;
+        
+        .action-divider {
+          width: 1px;
+          height: 14px;
+          background: rgba(95, 107, 122, 0.35);
+          flex: 0 0 auto;
+        }
+
+        .action-btn {
+          height: 100%;
+          width: 100%;
+          // border-radius-bottom-left: 10px;
+          color: #5f6b7a;
+          // background: rgba(64, 158, 255, 0.10);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          font-size: 13px;
+          font-weight: 500;
+          letter-spacing: 0.2px;
+          user-select: none;
+          transition: background-color 0.18s ease, color 0.18s ease;
+
+          :deep(.el-icon) {
+            font-size: 15px;
+          }
+
+          &:hover {
+            background: rgba(64, 158, 255, 0.12);
+            color: #303133;
+          }
+        }
+        .jumpBtn {
+          border-bottom-left-radius: 10px;
+        }
+        .deleteBtn{
+          border-bottom-right-radius: 10px;
+          &:hover {
+            background: rgba(245, 108, 108, 0.12);
+            color: #f56c6c;
+          }
+        }
+      }
+
+      &.add-card {
+        border: 1px dashed #dcdfe6;
+        background: #fcfdff;
+        color: #606266;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+
+        &:hover {
+          border-color: var(--el-color-primary);
+          background: #f4f7ff;
+          color: var(--el-color-primary);
+        }
+
+        &.is-disabled {
+          cursor: not-allowed;
+          color: #c0c4cc;
+          border-color: #e4e7ed;
+          background: #fafafa;
+
+          &:hover {
+            border-color: #e4e7ed;
+            color: #c0c4cc;
+            background: #fafafa;
+          }
+        }
+
+        .add-card-content {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 6px;
+        }
+
+        .add-card-icon {
+          width: 52px;
+          height: 52px;
+          border-radius: 50%;
+          background: #eef3ff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--el-color-primary);
+
+          :deep(.el-icon) {
+            font-size: 24px;
+          }
+        }
+
+        .add-card-title {
+          font-size: 15px;
+          font-weight: 600;
+          color: #303133;
+          line-height: 1.2;
+        }
+
+        .add-card-subtitle {
+          font-size: 12px;
+          color: #909399;
+          line-height: 1.2;
+        }
+      }
+    }
+
     .business-settings-card {
       .el-form-item {
         margin-bottom: 16px;

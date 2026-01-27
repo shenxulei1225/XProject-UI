@@ -11,7 +11,7 @@
   >
     <div class="device-type-select-content">
       <!-- 已有模型 -->
-       <el-button type="primary" :icon="Plus" @click="handleCreateModel" style="margin-bottom: 10px;">创建模型</el-button>
+       
       <div class="type-section" >
         <div class="section-title-wrapper">
           <span class="section-title">已有模型</span>
@@ -23,6 +23,7 @@
             style="width: 200px; margin-left: 12px;"
             :prefix-icon="Search"
           />
+          <el-button type="primary" :icon="Plus" @click="handleCreateModel" style="margin-left: 10px;">创建模型</el-button>
         </div>
         <div class="type-options-wrapper">
           <div class="type-options" v-if="filteredExistingTypes.length > 0">
@@ -119,7 +120,7 @@
             <DynamicFieldRenderer
               :model-value="field.previewValue"
               :field="field"
-              :disabled="true"
+              :disabled="false"
               :size="'small'"
               mode="preview"
             />
@@ -215,6 +216,18 @@ const hoverPreview = reactive({
 const previewFieldsCache = reactive<Record<string | number, any[]>>({})
 
 let hideTimer: NodeJS.Timeout | null = null
+
+const resetHoverPreview = () => {
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+  hoverPreview.visible = false
+  hoverPreview.loading = false
+  hoverPreview.nodeId = null
+  hoverPreview.modelName = ''
+  hoverPreview.fields = []
+}
 
 const getPreviewFieldType = (field: any) => {
   return field.type || field.field?.type || 'STRING'
@@ -325,6 +338,14 @@ watch(
   { immediate: true }
 )
 
+// 弹窗关闭时，确保固定预览悬浮框同步消失（包含父组件 v-model 置 false 的情况）
+watch(
+  () => dialogVisible.value,
+  (val) => {
+    if (!val) resetHoverPreview()
+  }
+)
+
 // 悬浮预览 - 显示
 const handlePreviewShow = async (type: any) => {
   if (!type?.value) return
@@ -416,12 +437,14 @@ const handleCancel = () => {
 // 关闭弹窗
 const handleClose = () => {
   selectedType.value = null
+  resetHoverPreview()
   emit('cancel')
   dialogVisible.value = false
 }
 
 // 对外暴露的关闭方法（便于父组件在选择后主动关闭）
 const close = () => {
+  resetHoverPreview()
   dialogVisible.value = false
 }
 
@@ -527,11 +550,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  // 清理定时器，防止内存泄漏
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
+  // 清理预览与定时器，防止内存泄漏
+  resetHoverPreview()
   // 移除窗口大小监听
   window.removeEventListener('resize', handleWindowResize)
 })

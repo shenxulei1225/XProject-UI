@@ -40,6 +40,7 @@
               :key="fieldItem.id || fieldItem.field?.id"
               :label="fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段'"
               class="bound-field-item draggable-item"
+              @click="handleFocusField(fieldItem)"
             >
               <template #label>
                 <span class="field-name">{{ fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段' }}</span>
@@ -742,6 +743,7 @@ const emit = defineEmits<{
   'update:boundFieldsFormData': [data: Record<string, any>]
   'update:viewMode': [mode: 'edit' | 'preview']
   'unbind-field': [fieldId: number | string]
+  'focus-field': [fieldId: number | string]
   'drag-over': [event: DragEvent]
   'drag-leave': []
   'drop': [event: DragEvent]
@@ -837,6 +839,14 @@ const handleUnbindField = (fieldId: number | string) => {
     emit('update:boundFieldsFormData', newFormData)
   }
   emit('unbind-field', fieldId)
+}
+
+// 点击左侧已绑定字段时，通知父级滚动到字段池中的对应字段
+const handleFocusField = (fieldItem: any) => {
+  if (!fieldItem) return
+  const fieldId = fieldItem.id || fieldItem.field?.id
+  if (!fieldId) return
+  emit('focus-field', fieldId)
 }
 
 // 拖拽处理

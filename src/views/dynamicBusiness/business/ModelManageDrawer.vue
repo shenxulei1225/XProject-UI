@@ -1,6 +1,6 @@
 <template>
   <el-drawer v-model="dialogVisible" title="模型管理" direction="rtl" size="60%" class="model-manage-drawer"
-    :close-on-click-modal="false" @close="closeDrawer">
+    :close-on-click-modal="false" @close="closeDrawer" @opened="handleDrawerOpened">
     <div class="model-manage-content">
       <!-- 左侧：模板和模型树 -->
       <div class="model-tree-section">
@@ -60,8 +60,8 @@
         </div>
       </div>
 
-      <!-- 固定位置的模型预览悬浮框 -->
-      <div v-if="hoverPreview.visible" class="fixed-model-preview" :style="getFixedPreviewStyle"
+      <!-- 固定位置的模型预览悬浮框：等抽屉完全打开后再显示 -->
+      <div v-if="hoverPreview.visible && isDrawerOpened" class="fixed-model-preview" :style="getFixedPreviewStyle"
         @mouseenter="handlePreviewMouseEnter" @mouseleave="handlePreviewMouseLeave">
         <div class="model-preview-popover" v-loading="hoverPreview.loading" element-loading-text="加载字段中...">
           <div class="preview-header">
@@ -128,7 +128,8 @@
                     </el-icon>
                     新增
                   </el-button>
-                  <el-button v-if="formType != 'create'" type="primary" size="small" style="margin-right: 10px;"
+                  <el-button v-if="selectedNode" type="primary" size="small"
+                    style="margin-right: 10px;"
                     @click="handleEditFromPreview">
                     <el-icon>
                       <Edit />
@@ -206,6 +207,8 @@ const emit = defineEmits<{
 const message = useMessage()
 
 const dialogVisible = ref(false)
+// 抽屉是否已完全打开，用于控制悬浮预览的显示时机
+const isDrawerOpened = ref(false)
 const modelTree = ref<any[]>([])
 const selectedNode = ref<any>(null)
 const isTemplateMode = ref(false) // 当前是否为模板模式
@@ -293,9 +296,16 @@ const formSectionTitle = computed(() => {
 })
 const closeDrawer = () => {
   dialogVisible.value = false
+  // 抽屉关闭时，标记为未完全打开，避免误触发悬浮预览
+  isDrawerOpened.value = false
   // 重置为预览模式
   isPreviewMode.value = true
   emit('close')
+}
+
+// 抽屉完全打开后触发，允许显示悬浮预览
+const handleDrawerOpened = () => {
+  isDrawerOpened.value = true
 }
 
 
@@ -827,6 +837,8 @@ const handleModelNodeClick = async (data: any) => {
 
 // 模型节点悬停（同时显示按钮和预览）
 const handleModelNodeHover = async (data: any) => {
+  // 抽屉未完全打开时，不触发悬浮预览，防止位置错乱
+  if (!isDrawerOpened.value) return
   if (!data?.id) return
 
   // 设置当前悬停的模型ID，用于显示编辑和删除按钮
@@ -848,6 +860,8 @@ const handleModelNodeLeave = () => {
 // 模型节点悬浮预览
 const handleModelPreviewShow = async (data: any) => {
   if (!data?.id) return
+  // 抽屉未完全打开时，不展示预览
+  if (!isDrawerOpened.value) return
 
   // 取消之前的隐藏定时器
   if (hideTimer) {
@@ -1279,21 +1293,43 @@ const submitForm = async () => {
 }
 
 // 打开抽屉
-const open = async (_businessType?: string | number) => {
+// openMode：
+// - 'preview' 预览模式（默认）
+// - 'edit'    编辑模式（加载第一个模型进入编辑）
+// - 'create'  新增模式（直接进入“新增模型”表单）
+const open = async (
+  _businessType?: string | number,
+  openMode: 'preview' | 'edit' | 'create' = 'preview'
+) => {
   dialogVisible.value = true
-  // 重置为预览模式
-  isPreviewMode.value = true
+  // 打开时先标记为未完全打开，等待 @opened 回调
+  isDrawerOpened.value = false
   handleResetForm()
   await loadModelTree()
   await loadFieldList()
   await loadFieldGroupList()
 
-  // 默认加载第一个模型的预览
+  // create：直接进入新增模型编辑态，不自动选中/加载模型
+  if (openMode === 'create') {
+    handleCreateModel()
+    return
+  }
+
+  // 根据入参设置模式，默认预览
+  isPreviewMode.value = openMode === 'preview'
+
+  // 默认加载第一个模型
   if (modelTree.value && modelTree.value.length > 0) {
     const firstModel = modelTree.value[0]
     selectedNode.value = firstModel
     isTemplateMode.value = false
-    await loadModelPreview(firstModel.id)
+    if (openMode === 'preview') {
+      // 预览模式：加载字段预览
+      await loadModelPreview(firstModel.id)
+    } else {
+      // 编辑模式：加载模型详情用于编辑
+      await loadModelForEdit(firstModel.id)
+    }
 
     // 选中第一个模型节点
     await nextTick()
