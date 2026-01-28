@@ -25,7 +25,7 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
+      <!-- <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
         <el-select
           v-model="formData.businessType"
           placeholder="请选择业务类型"
@@ -44,7 +44,7 @@
         <div class="form-item-tip">
           右侧表格显示的数据类型（设备、区域、人员等）
         </div>
-      </el-form-item>
+      </el-form-item> -->
 
       <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')" > 
         <el-tree-select
@@ -744,7 +744,7 @@ const handleReuseTabConfirm = (views: any[]) => {
       name: view.viewName,
       pattern: view.pattern,
       leftTreeBusinessType: view.leftTreeBusinessType || undefined, // 修复：只使用视图级别的业务类型，不兜底
-      rightContentBusinessType: view.rightContentBusinessType || undefined, // 修复：只使用视图级别的业务类型，不兜底
+      rightContentBusinessType: view.rightContentBusinessType || props.modelValue.businessType, // 修复：只使用视图级别的业务类型，不兜底--(1.27晚，whq注释,加了个props.modelValue.businessType，是为了能够在绑定关联数据时，将这些右侧数据为绑定业务的分类视角收集起来，不然左侧分类没法选)
       displayOrder: formData.tabs.length,
       topLevelCategoryId: view.topLevelCategoryId,
       categorySystemName: view.categorySystemName,

@@ -293,9 +293,9 @@ export function useCategorySystem() {
         continue
       }
 
-      // 修复：优先使用视图的 rightContentBusinessType，如果没有则使用页面级别的 businessType
+      // 修复：优先使用视图的 leftTreeBusinessType，如果没有则使用页面级别的 businessType
       // 这样可以确保每个视图使用自己的业务类型代码来创建分类
-      const viewBusinessTypeCode = view.rightContentBusinessType || businessTypeCode
+      const viewBusinessTypeCode = view.leftTreeBusinessType || businessTypeCode
 
       console.log('[useCategorySystem] 处理视图:', {
         viewId: view.id,

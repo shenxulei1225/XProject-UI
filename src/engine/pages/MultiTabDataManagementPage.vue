@@ -15,7 +15,7 @@ import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelect
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
 import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from '@/views/dynamicBusiness/business/BusinessEntityDetailDrawer.vue'
-import ModelSelectDialog from '@/views/dynamicBusiness/business/DeviceTypeSelectDialog.vue'
+import ModelSelectDialog from '@/views/dynamicBusiness/business/ModelTypeSelectDialog.vue'
 import ModelManageDrawer from '@/views/dynamicBusiness/business/ModelManageDrawer.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import type { ParsedPageConfig } from '../types'
@@ -389,10 +389,34 @@ const handleModelSelect = (modelId: string | number) => {
   }
 }
 
+// 点击“添加实体”：先弹出模型选择弹框
+const handleCreateEntityClick = () => {
+  if (!rightContentBusinessType.value) {
+    ElMessage.warning('未获取到业务类型，无法创建实体')
+    return
+  }
+  if (modelSelectDialogRef.value?.open) {
+    modelSelectDialogRef.value.open()
+  } else {
+    ElMessage.warning('模型选择弹框未就绪')
+  }
+}
+
 // 打开模型管理抽屉
 const handleOpenModelManage = () => {
   if (modelManageDrawerRef.value?.open) {
     modelManageDrawerRef.value.open(rightContentBusinessType.value)
+  }
+}
+
+// 从模型选择弹框点击“创建模型”：打开模型管理抽屉，并直接进入“新增模型”模式
+const handleCreateModelFromDialog = () => {
+  if (!rightContentBusinessType.value) {
+    ElMessage.warning('未获取到业务类型，无法创建模型')
+    return
+  }
+  if (modelManageDrawerRef.value?.open) {
+    modelManageDrawerRef.value.open(rightContentBusinessType.value, 'create')
   }
 }
 
@@ -586,7 +610,7 @@ watch(() => activeView.value, async (newView, oldView) => {
 
           <!-- 搜索区域后的插槽 - 添加实体按钮 -->
           <template #[`toolbar-after-search`]>
-            <el-button type="primary" @click="handleCreateEntity">
+            <el-button type="primary" @click="handleCreateEntityClick">
               添加实体
             </el-button>
             <el-button type="primary" @click="handleOpenModelManage">
@@ -650,7 +674,7 @@ watch(() => activeView.value, async (newView, oldView) => {
     <ModelSelectDialog
       ref="modelSelectDialogRef"
       :business-type-code="rightContentBusinessType"
-      @create-model="handleOpenModelManage"
+      @create-model="handleCreateModelFromDialog"
       @select="handleModelSelect"
     />
 

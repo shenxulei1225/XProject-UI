@@ -366,7 +366,7 @@
     <BusinessEntityDetailDrawer ref="businessEntityDetailDrawerRef" :showCategoryTree="showCategoryTree" />
 
     <!-- 选择设备类型弹窗 -->
-    <DeviceTypeSelectDialog
+    <ModelTypeSelectDialog
       ref="deviceTypeSelectDialogRef"
       :business-type-code="currentBusinessType"
       @select="handleDeviceTypeSelect"
@@ -442,7 +442,7 @@ import * as BusinessModelApi from '@/api/businessModels'
 import { BusinessTypeRelationApi, type BusinessTypeRelationRespVO } from '@/api/system/businessType'
 import BusinessEntityDrawer from './BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from './BusinessEntityDetailDrawer.vue'
-import DeviceTypeSelectDialog from './DeviceTypeSelectDialog.vue'
+import ModelTypeSelectDialog from './ModelTypeSelectDialog.vue'
 import ModelManageDrawer from './ModelManageDrawer.vue'
 import EasyEntityDrawer from './easyEntityDrawer.vue'
 

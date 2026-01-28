@@ -199,7 +199,7 @@
   - **用途**：模型管理中读取模型当前绑定字段列表。
   - **主要调用位置**：
     - `UI/src/views/dynamicBusiness/business/ModelManageDrawer.vue`
-    - `UI/src/views/dynamicBusiness/business/DeviceTypeSelectDialog.vue`
+    - `UI/src/views/dynamicBusiness/business/ModelTypeSelectDialog.vue`
 
 #### 4.2 模板/模型树（`@/api/template` -> `TemplateModelApi`）
 

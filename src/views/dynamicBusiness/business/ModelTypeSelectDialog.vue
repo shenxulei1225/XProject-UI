@@ -11,7 +11,7 @@
   >
     <div class="device-type-select-content">
       <!-- 已有模型 -->
-       <el-button type="primary" :icon="Plus" @click="handleCreateModel" style="margin-bottom: 10px;">创建模型</el-button>
+       
       <div class="type-section" >
         <div class="section-title-wrapper">
           <span class="section-title">已有模型</span>
@@ -23,6 +23,7 @@
             style="width: 200px; margin-left: 12px;"
             :prefix-icon="Search"
           />
+          <el-button type="primary" :icon="Plus" @click="handleCreateModel" style="margin-left: 10px;">创建模型</el-button>
         </div>
         <div class="type-options-wrapper">
           <div class="type-options" v-if="filteredExistingTypes.length > 0">
@@ -116,57 +117,13 @@
             :label="field.name || field.fieldName || '未命名字段'"
             class="preview-form-item"
           >
-            <div class="preview-field-control">
-              <el-switch
-                v-if="getPreviewFieldType(field) === 'BOOLEAN'"
-                :model-value="field.previewValue ?? false"
-                disabled
-              />
-              <el-input-number
-                v-else-if="['INTEGER', 'FLOAT', 'NUMBER'].includes(getPreviewFieldType(field))"
-                :model-value="field.previewValue ?? null"
-                :controls="false"
-                disabled
-                style="width: 100%;"
-              />
-              <el-date-picker
-                v-else-if="getPreviewFieldType(field) === 'DATE'"
-                type="date"
-                :model-value="field.previewValue || null"
-                placeholder="日期"
-                disabled
-                style="width: 100%;"
-              />
-              <el-date-picker
-                v-else-if="getPreviewFieldType(field) === 'DATETIME'"
-                type="datetime"
-                :model-value="field.previewValue || null"
-                placeholder="日期时间"
-                disabled
-                style="width: 100%;"
-              />
-              <el-select
-                v-else-if="getPreviewFieldType(field) === 'ENUM'"
-                :model-value="field.previewValue"
-                disabled
-                style="width: 100%;"
-              >
-                <el-option
-                  v-for="option in getPreviewEnumOptions(field)"
-                  :key="option.value"
-                  :label="option.label"
-                  :value="option.value"
-                />
-              </el-select>
-              <el-input
-                v-else
-                :model-value="field.previewValue ?? ''"
-                disabled
-              />
-              <span class="field-unit" v-if="getPreviewFieldUnit(field)">
-                {{ getPreviewFieldUnit(field) }}
-              </span>
-            </div>
+            <DynamicFieldRenderer
+              :model-value="field.previewValue"
+              :field="field"
+              :disabled="false"
+              :size="'small'"
+              mode="preview"
+            />
             <div class="field-desc" v-if="field.description">
               {{ field.description }}
             </div>
@@ -187,8 +144,9 @@ import { ref, computed, watch, reactive, onMounted, onUnmounted } from 'vue'
 import { Document, Plus, Search } from '@element-plus/icons-vue'
 import * as BusinessModelApi from '@/api/businessModels'
 import { getModelFields } from '@/api/businessModels'
+import { DynamicFieldRenderer } from './components/field'
 
-defineOptions({ name: 'DeviceTypeSelectDialog' })
+defineOptions({ name: 'ModelTypeSelectDialog' })
 
 const props = defineProps({
   modelValue: {
@@ -258,6 +216,18 @@ const hoverPreview = reactive({
 const previewFieldsCache = reactive<Record<string | number, any[]>>({})
 
 let hideTimer: NodeJS.Timeout | null = null
+
+const resetHoverPreview = () => {
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+  hoverPreview.visible = false
+  hoverPreview.loading = false
+  hoverPreview.nodeId = null
+  hoverPreview.modelName = ''
+  hoverPreview.fields = []
+}
 
 const getPreviewFieldType = (field: any) => {
   return field.type || field.field?.type || 'STRING'
@@ -368,6 +338,14 @@ watch(
   { immediate: true }
 )
 
+// 弹窗关闭时，确保固定预览悬浮框同步消失（包含父组件 v-model 置 false 的情况）
+watch(
+  () => dialogVisible.value,
+  (val) => {
+    if (!val) resetHoverPreview()
+  }
+)
+
 // 悬浮预览 - 显示
 const handlePreviewShow = async (type: any) => {
   if (!type?.value) return
@@ -459,18 +437,20 @@ const handleCancel = () => {
 // 关闭弹窗
 const handleClose = () => {
   selectedType.value = null
+  resetHoverPreview()
   emit('cancel')
   dialogVisible.value = false
 }
 
 // 对外暴露的关闭方法（便于父组件在选择后主动关闭）
 const close = () => {
+  resetHoverPreview()
   dialogVisible.value = false
 }
 
 // 打开弹窗方法
 const open = () => {
-  console.log('DeviceTypeSelectDialog open 方法被调用')
+  console.log('ModelTypeSelectDialog open 方法被调用')
   selectedType.value = null
   if (props.modelValue !== undefined) {
     console.log('使用 v-model 模式')
@@ -570,11 +550,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  // 清理定时器，防止内存泄漏
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
+  // 清理预览与定时器，防止内存泄漏
+  resetHoverPreview()
   // 移除窗口大小监听
   window.removeEventListener('resize', handleWindowResize)
 })
@@ -735,18 +712,7 @@ defineExpose({
 }
 
 .model-preview-popover {
-  .preview-field-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-  }
-
-  .field-unit {
-    white-space: nowrap;
-    flex-shrink: 0;
-    color: #606266;
-  }
+  // 样式已移至 DynamicFieldRenderer 组件
 }
 
 /* 固定位置的模型预览悬浮框 */
