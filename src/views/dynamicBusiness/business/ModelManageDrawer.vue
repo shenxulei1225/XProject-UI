@@ -264,15 +264,25 @@
                 <span v-if="isPreviewMode && selectedNode">模型预览 - {{ selectedNode.name }}</span>
                 <span v-else>字段预览</span>
                 <span style="font-size: 12px; color: #909399; margin-left: 10px;">展示字段绑定效果</span>
-                <el-button
-                  v-if="!isPreviewMode"
-                  type="primary"
-                  size="small"
-                  style="float: right;margin-left: 30px;"
-                  @click="openFieldBindingDialog"
-                >
-                  字段绑定
-                </el-button>
+                <div style="float: right; display: flex; gap: 8px; align-items: center;">
+                  <el-button
+                    type="primary"
+                    size="small"
+                    @click="handleAddFieldGroup"
+                    style="font-weight: 500;"
+                  >
+                    <el-icon><Plus /></el-icon>
+                    添加分组
+                  </el-button>
+                  <el-button
+                    v-if="!isPreviewMode"
+                    type="primary"
+                    size="small"
+                    @click="openFieldBindingDialog"
+                  >
+                    字段绑定
+                  </el-button>
+                </div>
               </div>
               <div class="field-preview-content">
                 <!-- 字段预览区域 -->
@@ -281,18 +291,32 @@
                     <el-empty description="暂无绑定的字段，点击上方按钮进行字段绑定" />
                   </div>
                   <div v-else class="preview-fields-content">
-                    <el-form
-                      :model="boundFieldsFormData"
-                      label-width="160px"
-                      class="preview-fields-form"
-                    >
-                      <el-form-item
-                        v-for="fieldItem in boundFields"
-                        :key="fieldItem?.id || fieldItem?.field?.id"
-                        :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
-                        class="preview-field-item"
-                        :required="fieldItem?.required"
-                      >
+                    <!-- 按分组显示字段 -->
+                    <template v-for="group in fieldGroupList" :key="group.id">
+                      <div class="field-group-section">
+                        <div class="field-group-header">
+                          <el-icon><Folder /></el-icon>
+                          <span class="field-group-title">{{ group.name }}</span>
+                          <span class="field-group-count">({{ boundFieldsGroupMap[group.id]?.length || 0 }})</span>
+                        </div>
+                        <!-- 如果分组为空，显示提示 -->
+                        <div v-if="!boundFieldsGroupMap[group.id] || boundFieldsGroupMap[group.id].length === 0" class="empty-group-hint-preview" style="padding: 20px; text-align: center; color: #909399;">
+                          <el-icon><Document /></el-icon>
+                          <span style="margin-left: 8px;">该分组暂无字段</span>
+                        </div>
+                        <el-form
+                          v-else
+                          :model="boundFieldsFormData"
+                          label-width="160px"
+                          class="preview-fields-form"
+                        >
+                          <el-form-item
+                            v-for="fieldItem in boundFieldsGroupMap[group.id]"
+                            :key="fieldItem?.id || fieldItem?.field?.id"
+                            :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
+                            class="preview-field-item"
+                            :required="fieldItem?.required"
+                          >
                         <!-- <template #label>
                           <span v-if="fieldItem?.required" class="required-mark">*</span>
                           <span class="field-name">{{ fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段' }}</span>
@@ -434,7 +458,166 @@
                           {{ fieldItem?.description || fieldItem?.field?.description }}
                         </div> -->
                       </el-form-item>
-                    </el-form>
+                        </el-form>
+                      </div>
+                    </template>
+                    
+                    <!-- 未分组的字段 -->
+                    <div v-if="boundFieldsWithoutGroup.length > 0" class="field-group-section">
+                      <div class="field-group-header">
+                        <span class="field-group-title">未分组</span>
+                        <span class="field-group-count">({{ boundFieldsWithoutGroup.length }})</span>
+                      </div>
+                      <el-form
+                        :model="boundFieldsFormData"
+                        label-width="160px"
+                        class="preview-fields-form"
+                      >
+                        <el-form-item
+                          v-for="fieldItem in boundFieldsWithoutGroup"
+                          :key="fieldItem?.id || fieldItem?.field?.id"
+                          :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
+                          class="preview-field-item"
+                          :required="fieldItem?.required"
+                        >
+                          <!-- 字符串类型 -->
+                          <div v-if="getBoundFieldType(fieldItem) === 'STRING'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-input
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              placeholder="请输入"
+                              clearable
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 整数类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'INTEGER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-input-number
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              :min="0"
+                              placeholder="请输入"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 浮点数类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'FLOAT'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-input-number
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              :precision="2"
+                              :min="0"
+                              placeholder="请输入"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 布尔值类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'BOOLEAN'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-switch
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 日期类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'DATE'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-date-picker
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              type="date"
+                              placeholder="选择日期"
+                              value-format="YYYY-MM-DD"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 日期时间类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'DATETIME'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-date-picker
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              type="datetime"
+                              placeholder="选择日期时间"
+                              value-format="YYYY-MM-DD HH:mm:ss"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 文本类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'TEXT'" style="display: flex; align-items: flex-start; width: 100%; gap: 8px;">
+                            <el-input
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              type="textarea"
+                              :rows="3"
+                              placeholder="请输入"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text" style="margin-top: 8px;">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 枚举类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'ENUM'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-select
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              placeholder="请选择"
+                              style="flex: 1"
+                              clearable
+                            >
+                              <el-option
+                                v-for="option in getBoundEnumOptions(fieldItem)"
+                                :key="option?.value"
+                                :label="option?.label"
+                                :value="option?.value"
+                              />
+                            </el-select>
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 数字类型 -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'NUMBER'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-input-number
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              :min="0"
+                              placeholder="请输入"
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+                          <!-- REF_Multi -->
+                          <div v-else-if="getBoundFieldType(fieldItem) === 'REF_Multi'" style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                            <el-input
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              placeholder="请输入"
+                              clearable
+                              style="flex: 1"
+                            >
+                              <template #suffix>
+                                <el-button type="primary" link @click="handleOpenRefMultiDialog(fieldItem)">选择</el-button>
+                              </template>
+                            </el-input>
+                          </div>
+
+                          <!-- 默认输入框 -->
+                          <div v-else style="display: flex; align-items: center; width: 100%; gap: 8px;">{{ getBoundFieldType(fieldItem) }}
+                            <el-input
+                              v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                              placeholder="请输入"
+                              clearable
+                              style="flex: 1"
+                            />
+                            <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
+                          </div>
+
+                          <!-- 字段描述 -->
+                          <!-- <div v-if="fieldItem?.description || fieldItem?.field?.description" class="field-description">
+                            {{ fieldItem?.description || fieldItem?.field?.description }}
+                          </div> -->
+                        </el-form-item>
+                      </el-form>
+                    </div>
                   </div>
                 </div>
 
@@ -470,48 +653,116 @@
         <div class="field-binding-section">
           <div class="field-binding-content">
             <!-- 左侧：字段绑定区域 -->
-            <div
-              class="field-binding-left"
-              :class="{ 'is-drag-over': isBindingDragOver }"
-              @dragover.prevent="handleBindingDragOver"
-              @dragleave="handleBindingDragLeave"
-              @drop="handleBindingDrop"
-            >
+            <div class="field-binding-left">
               <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px;border-bottom: 1px solid #e4e7ed;margin-bottom: 15px;">
                 <h4 class="section-subtitle" style="margin: 9px;">
                   已绑定字段
-                  <span v-if="boundFields.length > 0" style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动调整字段顺序</span>
+                  <span style="font-size: 12px; color: #909399; margin-left: 10px;">拖动字段库中的字段到分组中</span>
                 </h4>
-                <el-radio-group v-model="boundFieldsViewMode" size="small">
-                  <el-radio-button label="preview">预览模式</el-radio-button>
-                  <el-radio-button label="edit">编辑模式</el-radio-button>
-                </el-radio-group>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <el-button type="primary" size="small" @click="handleAddFieldGroup" style="font-weight: 500;">
+                    <el-icon><Plus /></el-icon>
+                    添加分组
+                  </el-button>
+                  <el-radio-group v-model="boundFieldsViewMode" size="small">
+                    <el-radio-button label="preview">预览模式</el-radio-button>
+                    <el-radio-button label="edit">编辑模式</el-radio-button>
+                  </el-radio-group>
+                </div>
               </div>
               
-              <div v-if="boundFields.length === 0" class="field-binding-empty">
-                <el-empty description="将右侧字段拖拽到此处进行绑定"  />
-              </div>
-              <div v-else class="bound-fields-form">
-                <el-form
-                  :model="boundFieldsFormData"
-                  label-width="auto"
-                  class="bound-fields-form-content"
+              <!-- 提示信息：如果没有分组 -->
+              <div v-if="fieldGroupList.length === 0" class="no-groups-hint">
+                <el-icon><InfoFilled /></el-icon>
+                <span>请先点击右上角"添加分组"按钮创建分组，然后将字段拖拽到分组中</span>
+                <el-button 
+                  type="primary" 
+                  size="small" 
+                  @click="handleAddFieldGroup"
+                  style="margin-left: 12px;"
                 >
-                  <draggable
-                    v-model="boundFields"
-                    :animation="200"
-                    :item-key="getBoundFieldItemKey"
-                    ghost-class="sortable-ghost"
-                    drag-class="sortable-drag"
-                    :disabled="false"
-                    class="draggable-bound-fields"
+                  <el-icon><Plus /></el-icon>
+                  立即添加分组
+                </el-button>
+              </div>
+              
+              <div class="bound-fields-container">
+                <!-- 分组列表 -->
+                <div
+                  v-for="group in fieldGroupList"
+                  :key="group.id"
+                  class="field-group-drop-zone"
+                  :class="{
+                    'is-drag-over': draggedOverGroupId === group.id
+                  }"
+                  @dragover.prevent="handleGroupDragOver(group.id, $event)"
+                  @dragenter.prevent="handleGroupDragEnter(group.id, $event)"
+                  @dragleave="handleGroupDragLeave(group.id, $event)"
+                  @drop="handleGroupDrop(group.id, $event)"
+                >
+                  <!-- 分组头部 -->
+                  <div 
+                    class="field-group-header" 
+                    :style="{ borderLeftColor: group.color || '#409eff' }"
+                    @click="toggleGroupExpanded(group.id)"
                   >
-                    <template #item="{ element: fieldItem }">
+                    <div class="field-group-title-wrapper">
+                      <el-icon class="expand-icon" :class="{ 'collapsed': !isGroupExpanded(group.id) }">
+                        <ArrowDown />
+                      </el-icon>
+                      <div 
+                        class="group-color-indicator"
+                        :style="{ backgroundColor: group.color || '#409eff' }"
+                      ></div>
+                      <span class="field-group-title">{{ group.name }}</span>
+                      <el-tag size="small" type="info">
+                        {{ getGroupFieldCount(group.id) }}
+                      </el-tag>
+                    </div>
+                    <div class="field-group-actions" @click.stop>
+                      <el-button
+                        type="primary"
+                        link
+                        size="small"
+                        @click.stop="handleEditFieldGroup(group)"
+                      >
+                        <el-icon><Edit /></el-icon>
+                      </el-button>
+                      <el-button
+                        type="danger"
+                        link
+                        size="small"
+                        @click.stop="handleDeleteFieldGroup(group.id)"
+                      >
+                        <el-icon><Delete /></el-icon>
+                      </el-button>
+                    </div>
+                  </div>
+                  
+                  <!-- 分组内容 -->
+                  <div v-show="isGroupExpanded(group.id)" class="field-group-content">
+                    <div v-if="getGroupFields(group.id).length === 0" class="empty-group-hint">
+                      <el-icon><Document /></el-icon>
+                      <span>将字段拖拽到此处</span>
+                    </div>
+                    <draggable
+                      v-else
+                      v-model="boundFieldsGroupMap[group.id]"
+                      :animation="200"
+                      :item-key="getBoundFieldItemKey"
+                      ghost-class="sortable-ghost"
+                      drag-class="sortable-drag"
+                      class="draggable-group-fields"
+                      @end="handleGroupFieldSortEnd(group.id)"
+                    >
+                      <template #item="{ element: fieldItem }">
                       <el-form-item
                         :key="fieldItem.id || fieldItem.field?.id"
                         :label="fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段'"
                         class="bound-field-item draggable-item"
-
+                        :draggable="boundFieldsViewMode === 'edit'"
+                        @dragstart.stop="handleBoundFieldDragStart(fieldItem, group.id, $event)"
+                        @dragend.stop="handleBoundFieldDragEnd"
                       >
                         <template #label>
                           <span class="field-name">{{ fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段' }}</span>
@@ -542,7 +793,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -552,6 +803,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -589,7 +870,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -599,6 +880,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -638,7 +949,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -648,6 +959,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -679,7 +1020,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -689,6 +1030,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -728,7 +1099,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -738,6 +1109,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -777,7 +1178,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -787,6 +1188,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -890,7 +1321,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -900,6 +1331,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -937,7 +1398,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -947,6 +1408,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -984,7 +1475,7 @@
                               <span v-if="getBoundFieldUnit(fieldItem)" class="unit-text">{{ getBoundFieldUnit(fieldItem) }}</span>
                             </template>
                           </div>
-                          <!-- 右侧固定区域：是否必填和关闭按钮 -->
+                          <!-- 右侧固定区域：是否必填、分配到分组和关闭按钮 -->
                           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <!-- 是否必填复选框（仅在编辑模式下显示） -->
                             <el-checkbox
@@ -994,6 +1485,36 @@
                             >
                               是否必填
                             </el-checkbox>
+                            <!-- 分配到分组下拉菜单（仅在编辑模式下显示） -->
+                            <el-dropdown
+                              v-if="boundFieldsViewMode === 'edit'"
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                circle
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              />
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                  <el-dropdown-item
+                                    :command="null"
+                                    divided
+                                  >
+                                    移除分组
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
                             <!-- 关闭按钮，始终显示 -->
                             <el-button
                               circle
@@ -1011,13 +1532,93 @@
                           {{ fieldItem.description || fieldItem.field?.description }}
                         </div>
                       </el-form-item>
-                    </template>
-                  </draggable>
-                </el-form>
+                        </template>
+                      </draggable>
+                    </div>
+                  </div>
+                </div>
+                
+                <!-- 未分组的字段 -->
+                <div 
+                  v-if="boundFieldsWithoutGroup.length > 0" 
+                  class="ungrouped-fields-section"
+                  :class="{ 'is-drag-over': draggedOverGroupId === null && (draggedBoundField || draggedField) }"
+                  @dragover.prevent="handleUngroupedFieldsDragOver($event)"
+                  @dragenter.prevent="handleUngroupedFieldsDragEnter($event)"
+                  @dragleave="handleUngroupedFieldsDragLeave($event)"
+                  @drop="handleUngroupedFieldsDrop($event)"
+                >
+                  <div class="ungrouped-fields-header">
+                    <span class="ungrouped-fields-title">未分组字段</span>
+                    <el-tag size="small" type="info">{{ boundFieldsWithoutGroup.length }}</el-tag>
+                  </div>
+                  <div class="ungrouped-fields-content">
+                    <draggable
+                      v-model="boundFieldsWithoutGroup"
+                      :animation="200"
+                      :item-key="getBoundFieldItemKey"
+                      ghost-class="sortable-ghost"
+                      drag-class="sortable-drag"
+                      class="draggable-ungrouped-fields"
+                      @end="handleUngroupedFieldSortEnd"
+                    >
+                      <template #item="{ element: fieldItem }">
+                        <div 
+                          class="ungrouped-field-item"
+                          :draggable="true"
+                          @dragstart.stop="handleBoundFieldDragStart(fieldItem, null, $event)"
+                          @dragend.stop="handleBoundFieldDragEnd"
+                        >
+                          <div class="field-item-info">
+                            <span class="field-item-name">{{ fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段' }}</span>
+                            <el-tag size="small" :type="getFieldTypeTag(fieldItem)">
+                              {{ getBoundFieldType(fieldItem) }}
+                            </el-tag>
+                          </div>
+                          <div class="field-item-actions">
+                            <el-dropdown
+                              @command="(groupId) => handleAssignFieldToGroup(fieldItem, groupId)"
+                              trigger="click"
+                            >
+                              <el-button
+                                size="small"
+                                :icon="Folder"
+                                title="分配到分组"
+                              >
+                                分配到分组
+                              </el-button>
+                              <template #dropdown>
+                                <el-dropdown-menu>
+                                  <el-dropdown-item
+                                    v-for="group in fieldGroupList"
+                                    :key="group.id"
+                                    :command="group.id"
+                                  >
+                                    {{ group.name }}
+                                  </el-dropdown-item>
+                                </el-dropdown-menu>
+                              </template>
+                            </el-dropdown>
+                            <el-button
+                              size="small"
+                              :icon="Close"
+                              @click.stop="handleUnbindField(fieldItem.id || fieldItem.field?.id)"
+                              title="解除绑定"
+                            />
+                          </div>
+                        </div>
+                      </template>
+                    </draggable>
+                  </div>
+                </div>
+                
+                <!-- 空状态 -->
+                <div v-if="fieldGroupList.length === 0 && boundFields.length === 0" class="field-binding-empty">
+                  <el-empty description="请先创建分组，然后将字段拖拽到分组中" />
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
         <!-- 右侧：字段池 -->
         <div class="template-model-field-pool">
@@ -1406,10 +2007,10 @@
       </template>
     </el-dialog>
 
-    <!-- 添加分组弹窗 -->
+    <!-- 添加/编辑分组弹窗 -->
     <el-dialog
       v-model="fieldGroupDialogVisible"
-      title="添加分组"
+      :title="editingGroupId ? '编辑分组' : '添加分组'"
       width="500px"
       @closed="handleFieldGroupDialogClosed"
     >
@@ -1417,19 +2018,42 @@
         ref="fieldGroupFormRef"
         :model="fieldGroupFormData"
         :rules="fieldGroupFormRules"
-        label-width="80px"
+        label-width="100px"
       >
         <el-form-item label="分组名称" prop="name">
           <el-input
             v-model="fieldGroupFormData.name"
             placeholder="请输入分组名称"
             clearable
+            maxlength="20"
+            show-word-limit
           />
+        </el-form-item>
+        <el-form-item label="分组颜色" prop="color">
+          <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+            <div
+              v-for="colorOption in groupColorOptions"
+              :key="colorOption.value"
+              class="color-option"
+              :class="{ 'is-selected': fieldGroupFormData.color === colorOption.value }"
+              :style="{ backgroundColor: colorOption.value }"
+              @click="fieldGroupFormData.color = colorOption.value"
+            >
+              <el-icon v-if="fieldGroupFormData.color === colorOption.value" class="check-icon">
+                <Check />
+              </el-icon>
+            </div>
+          </div>
+          <div class="form-item-tip">
+            选择分组的显示颜色，用于区分不同分组
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="fieldGroupDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleCreateFieldGroup">确定</el-button>
+        <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleCreateFieldGroup">
+          {{ editingGroupId ? '保存' : '创建' }}
+        </el-button>
       </template>
     </el-dialog>
   </el-drawer>
@@ -1438,10 +2062,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search, Close, Folder } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, Close, Folder, ArrowDown, Document, InfoFilled, Check, FolderAdd } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
-import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
+import { assignFieldsToModel, getModelFields, updateFieldRules, assignFieldToGroup, unassignFieldFromGroup } from '@/api/businessModels'
 import FieldDialog from './FieldDialog.vue'
 import draggable from 'vuedraggable'
 import { useMessage } from '@/hooks/web/useMessage'
@@ -1504,17 +2128,38 @@ const fieldGroupList = ref<any[]>([])
 const fieldGroupDialogVisible = ref(false)
 const fieldGroupFormRef = ref()
 const fieldGroupFormData = ref({
-  name: ''
+  name: '',
+  color: '#409eff' // 默认蓝色
 })
 const fieldGroupFormRules = reactive({
-  name: [{ required: true, message: '分组名称不能为空', trigger: 'blur' }]
+  name: [{ required: true, message: '分组名称不能为空', trigger: 'blur' }],
+  color: [{ required: true, message: '请选择分组颜色', trigger: 'change' }]
 })
+
+// 分组颜色选项
+const groupColorOptions = [
+  { label: '蓝色', value: '#409eff' },
+  { label: '绿色', value: '#67c23a' },
+  { label: '橙色', value: '#e6a23c' },
+  { label: '红色', value: '#f56c6c' },
+  { label: '紫色', value: '#9c27b0' },
+  { label: '青色', value: '#00bcd4' },
+  { label: '粉色', value: '#e91e63' },
+  { label: '灰色', value: '#909399' }
+]
 
 // 字段绑定弹窗相关状态
 const fieldBindingDialogVisible = ref(false)
 const fieldGroupSubmitting = ref(false)
 const draggedOverGroupId = ref<number | null>(null) // 当前被拖拽悬停的分组ID
 const fieldGroupFieldsMap = ref<Record<number, any[]>>({}) // 每个分组下的字段列表
+
+// 已绑定字段的分组管理
+const boundFieldsGroupMap = ref<Record<number, any[]>>({}) // 每个分组下的已绑定字段列表
+const boundFieldsWithoutGroup = ref<any[]>([]) // 未分组的已绑定字段列表
+const editingGroupId = ref<number | null>(null) // 正在编辑的分组ID
+const editingGroupName = ref('') // 正在编辑的分组名称
+const expandedGroups = ref<Set<number>>(new Set()) // 展开的分组ID集合
 
 // 模型搜索相关状态
 const modelSearchKeyword = ref('')
@@ -1609,6 +2254,72 @@ const filteredFields = computed(() => {
     return field
   })
 })
+
+// 组织已绑定字段到分组
+const organizeBoundFieldsByGroup = () => {
+  // 重置分组映射
+  boundFieldsGroupMap.value = {}
+  boundFieldsWithoutGroup.value = []
+  
+  // 获取所有已绑定字段的ID集合
+  const boundFieldIds = new Set<number>()
+  boundFields.value.forEach((field: any) => {
+    const fieldId = field.id || field.field?.id
+    if (fieldId) {
+      boundFieldIds.add(fieldId)
+    }
+  })
+  
+  // 遍历所有分组，找出属于已绑定字段的字段
+  fieldGroupList.value.forEach((group: any) => {
+    const groupFields = fieldGroupFieldsMap.value[group.id] || []
+    const boundFieldsInGroup = groupFields.filter((field: any) => 
+      boundFieldIds.has(field.id)
+    )
+    if (boundFieldsInGroup.length > 0) {
+      // 保持字段在boundFields中的顺序
+      const sortedFields = boundFields.value.filter((field: any) => {
+        const fieldId = field.id || field.field?.id
+        return boundFieldsInGroup.some((f: any) => f.id === fieldId)
+      })
+      boundFieldsGroupMap.value[group.id] = sortedFields
+    }
+  })
+  
+  // 找出未分组的已绑定字段
+  const groupedFieldIds = new Set<number>()
+  Object.values(boundFieldsGroupMap.value).forEach((groupFields: any[]) => {
+    groupFields.forEach((field: any) => {
+      const fieldId = field.id || field.field?.id
+      if (fieldId) {
+        groupedFieldIds.add(fieldId)
+      }
+    })
+  })
+  
+  boundFieldsWithoutGroup.value = boundFields.value.filter((field: any) => {
+    const fieldId = field.id || field.field?.id
+    return !groupedFieldIds.has(fieldId)
+  })
+}
+
+// 监听boundFields变化，自动组织分组
+watch(
+  () => boundFields.value,
+  () => {
+    organizeBoundFieldsByGroup()
+  },
+  { deep: true, immediate: true }
+)
+
+// 监听fieldGroupList变化，自动组织分组
+watch(
+  () => fieldGroupList.value,
+  () => {
+    organizeBoundFieldsByGroup()
+  },
+  { deep: true }
+)
 
 // 模型搜索结果
 const filteredModelTree = computed(() => {
@@ -1824,23 +2535,59 @@ const loadFieldList = async () => {
   }
 }
 
-// 加载字段分组列表
+// 加载字段分组列表（按 model）
 const loadFieldGroupList = async () => {
+  // 获取当前选中的 modelId
+  const modelId = selectedNode.value?.id || formData.value?.id
+  if (!modelId) {
+    // 静默返回，不打印警告（初始化时可能还没有选中模型）
+    fieldGroupList.value = []
+    return
+  }
+
   try {
-    const res: any = await FieldApi.getFieldGroupList({})
+    const res: any = await FieldApi.getModelFieldGroupList(modelId)
     const list =
       (Array.isArray(res) && res) ||
       res?.list ||
       res?.records ||
       res?.data ||
       []
-    fieldGroupList.value = list
-    // 加载每个分组的字段
+    
+    // 确保列表是数组格式
+    if (!Array.isArray(list)) {
+      console.warn('分组列表格式不正确:', list)
+      fieldGroupList.value = []
+      return
+    }
+    
+    // 去重：根据 ID 去重，保留第一个出现的分组
+    const uniqueGroupsMap = new Map<number | string, any>()
+    list.forEach((group: any) => {
+      if (group && group.id !== undefined && group.id !== null) {
+        const groupId = String(group.id)
+        if (!uniqueGroupsMap.has(groupId)) {
+          uniqueGroupsMap.set(groupId, group)
+        } else {
+          console.warn('发现重复的分组ID:', group.id, '分组名称:', group.name)
+        }
+      }
+    })
+    
+    // 转换为数组并保持顺序
+    const uniqueList = Array.from(uniqueGroupsMap.values())
+    
+    fieldGroupList.value = uniqueList
+    console.log('加载模型字段分组列表成功，modelId:', modelId, '去重前:', list.length, '个分组，去重后:', uniqueList.length, '个分组:', uniqueList)
+    
+    // 加载每个分组的字段（通过 ModelFieldAssignment 查询）
     for (const group of list) {
-      await loadFieldsByGroup(group.id)
+      if (group && group.id) {
+        await loadFieldsByModelGroup(group.id, modelId)
+      }
     }
   } catch (error) {
-    console.error('获取字段分组列表失败', error)
+    console.error('获取模型字段分组列表失败', error)
     fieldGroupList.value = []
   }
 }
@@ -1883,6 +2630,24 @@ const loadFieldsByGroup = async (groupId: number) => {
   }
 }
 
+// 加载模型分组下的字段（通过 ModelFieldAssignment 查询）
+const loadFieldsByModelGroup = async (groupId: number, modelId: number) => {
+  try {
+    // 获取模型的所有字段分配
+    const fieldsRes = await getModelFields(modelId)
+    const modelFields = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+    
+    // 过滤出属于该分组的字段（fieldGroupId 匹配）
+    const groupFields = modelFields.filter((field: any) => field.fieldGroupId === groupId)
+    
+    // 转换为预览格式
+    fieldGroupFieldsMap.value[groupId] = groupFields.map((field: any) => initFieldPreviewValue(field))
+  } catch (error) {
+    console.error(`获取模型分组 ${groupId} 的字段失败`, error)
+    fieldGroupFieldsMap.value[groupId] = []
+  }
+}
+
 // 打开添加分组弹窗
 const handleAddFieldGroup = () => {
   fieldGroupDialogVisible.value = true
@@ -1895,20 +2660,100 @@ const handleCreateFieldGroup = async () => {
 
   fieldGroupSubmitting.value = true
   try {
-    const res: any = await FieldApi.createFieldGroup({
-      name: fieldGroupFormData.value.name
-    })
-    const groupId = res?.data || res
-    ElMessage.success('创建分组成功')
-    fieldGroupDialogVisible.value = false
-    await loadFieldGroupList()
-    // 初始化新分组的字段列表
-    if (groupId) {
+    if (editingGroupId.value) {
+      // 编辑分组 - 更新分组信息（包括名称和颜色）
+      const modelId = selectedNode.value?.id || formData.value?.id
+      if (!modelId) {
+        throw new Error('未选中模型，无法更新分组')
+      }
+
+      try {
+        await FieldApi.updateModelFieldGroup({
+          modelId: modelId,
+          id: editingGroupId.value,
+          name: fieldGroupFormData.value.name,
+          color: fieldGroupFormData.value.color
+        })
+        
+        ElMessage.success('更新分组成功')
+        
+        // 编辑分组后，需要重新加载以获取最新数据
+        try {
+          await loadFieldGroupList()
+        } catch (error) {
+          console.error('刷新分组列表失败', error)
+        }
+      } catch (error) {
+        console.error('更新分组失败', error)
+        throw error
+      }
+    } else {
+      // 创建新分组 - 保存名称和颜色到后端（按 model 存储）
+      const modelId = selectedNode.value?.id || formData.value?.id
+      if (!modelId) {
+        throw new Error('未选中模型，无法创建分组')
+      }
+
+      const res: any = await FieldApi.createModelFieldGroup({
+        modelId: modelId,
+        name: fieldGroupFormData.value.name,
+        color: fieldGroupFormData.value.color
+      })
+      console.log('创建分组API返回:', res)
+      const groupId = res?.data || res
+      console.log('解析后的groupId:', groupId)
+      
+      if (!groupId) {
+        throw new Error('创建分组失败，未获取到分组ID')
+      }
+      
+      // 立即将新分组添加到列表中，确保立即显示
+      const newGroup = {
+        id: groupId,
+        modelId: modelId,
+        name: fieldGroupFormData.value.name,
+        color: fieldGroupFormData.value.color
+      }
+      console.log('准备添加的新分组:', newGroup)
+      console.log('当前分组列表:', fieldGroupList.value)
+      
+      // 检查是否已存在，避免重复添加（使用字符串比较确保类型一致）
+      const existingGroup = fieldGroupList.value.find((g: any) => {
+        if (!g || g.id === undefined || g.id === null) return false
+        return String(g.id) === String(groupId)
+      })
+      
+      if (!existingGroup) {
+        // 使用展开运算符创建新数组，确保响应式更新
+        fieldGroupList.value = [...fieldGroupList.value, newGroup]
+        console.log('新分组已添加到列表，当前列表:', fieldGroupList.value)
+      } else {
+        console.warn('分组已存在，跳过添加。现有分组:', existingGroup, '新分组:', newGroup)
+        // 如果已存在，更新现有分组的属性（以防名称或颜色有变化）
+        const index = fieldGroupList.value.findIndex((g: any) => String(g.id) === String(groupId))
+        if (index !== -1) {
+          fieldGroupList.value[index] = { ...fieldGroupList.value[index], ...newGroup }
+        }
+      }
+      
+      // 初始化新分组的字段列表
       fieldGroupFieldsMap.value[groupId] = []
+      
+      // 自动展开新创建的分组
+      expandedGroups.value.add(groupId)
+      
+      ElMessage.success('创建分组成功')
+      
+      // 创建成功后，不需要立即重新加载列表
+      // 因为新分组已经添加到 fieldGroupList.value 中
+      // 如果后端有额外的字段（如 sort），可以在下次打开时自动同步
     }
+    
+    fieldGroupDialogVisible.value = false
+    organizeBoundFieldsByGroup()
   } catch (error: any) {
-    console.error('创建分组失败', error)
-    ElMessage.error(error?.message || '创建分组失败')
+    console.error('创建/更新分组失败', error)
+    ElMessage.error(error?.message || '创建/更新分组失败')
   } finally {
     fieldGroupSubmitting.value = false
   }
@@ -1918,14 +2763,182 @@ const handleCreateFieldGroup = async () => {
 const handleFieldGroupDialogClosed = () => {
   fieldGroupFormRef.value?.resetFields()
   fieldGroupFormData.value.name = ''
+  fieldGroupFormData.value.color = '#409eff'
+  editingGroupId.value = null
+  editingGroupName.value = ''
+}
+
+// 编辑字段分组
+const handleEditFieldGroup = (group: any) => {
+  editingGroupId.value = group.id
+  editingGroupName.value = group.name
+  fieldGroupFormData.value.name = group.name
+  fieldGroupFormData.value.color = group.color || '#409eff' // 使用分组保存的颜色，如果没有则使用默认颜色
+  fieldGroupDialogVisible.value = true
+}
+
+// 删除字段分组
+const handleDeleteFieldGroup = async (groupId: number) => {
+  const modelId = selectedNode.value?.id || formData.value?.id
+  if (!modelId) {
+    ElMessage.error('未选中模型，无法删除分组')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm('确定要删除该分组吗？删除后，该分组中的字段将变为未分组状态。', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await FieldApi.deleteModelFieldGroup(modelId, groupId)
+    ElMessage.success('删除分组成功')
+    
+    // 重新加载分组列表
+    await loadFieldGroupList()
+    organizeBoundFieldsByGroup()
+  } catch (error: any) {
+    if (error !== 'cancel') {
+      console.error('删除分组失败', error)
+      ElMessage.error(error?.message || '删除分组失败')
+    }
+  }
+}
+
+// 分组内字段排序结束
+const handleGroupFieldSortEnd = (groupId: number) => {
+  // 更新boundFields的顺序
+  const groupFields = boundFieldsGroupMap.value[groupId] || []
+  const otherFields = boundFields.value.filter((field: any) => {
+    const fieldId = field.id || field.field?.id
+    return !groupFields.some((f: any) => (f.id || f.field?.id) === fieldId)
+  })
+  boundFields.value = [...groupFields, ...otherFields]
+  
+  // 更新字段的sort值
+  boundFields.value.forEach((field: any, index: number) => {
+    field.sort = index + 1
+  })
+}
+
+// 未分组字段排序结束
+const handleUngroupedFieldSortEnd = () => {
+  // 更新boundFields的顺序
+  const groupedFields = Object.values(boundFieldsGroupMap.value).flat()
+  boundFields.value = [...groupedFields, ...boundFieldsWithoutGroup.value]
+  
+  // 更新字段的sort值
+  boundFields.value.forEach((field: any, index: number) => {
+    field.sort = index + 1
+  })
+}
+
+// 切换分组展开/折叠
+const toggleGroupExpanded = (groupId: number) => {
+  if (expandedGroups.value.has(groupId)) {
+    expandedGroups.value.delete(groupId)
+  } else {
+    expandedGroups.value.add(groupId)
+  }
+}
+
+// 检查分组是否展开
+const isGroupExpanded = (groupId: number) => {
+  return expandedGroups.value.has(groupId)
+}
+
+// 获取分组中的字段
+const getGroupFields = (groupId: number) => {
+  return boundFieldsGroupMap.value[groupId] || []
+}
+
+// 获取分组字段数量
+const getGroupFieldCount = (groupId: number) => {
+  return getGroupFields(groupId).length
+}
+
+// 分组拖拽进入处理（用于字段绑定对话框中的分组）
+const handleGroupDragEnter = (groupId: number, event: DragEvent) => {
+  if (!draggedField.value && !isDraggingField.value) return
+  event.preventDefault()
+  draggedOverGroupId.value = groupId
+  // 自动展开分组
+  if (!expandedGroups.value.has(groupId)) {
+    expandedGroups.value.add(groupId)
+  }
+}
+
+// 获取字段类型标签颜色
+const getFieldTypeTag = (field: any) => {
+  const fieldType = getBoundFieldType(field)
+  const colorMap: Record<string, any> = {
+    'STRING': 'primary',
+    'INTEGER': 'success',
+    'FLOAT': 'success',
+    'NUMBER': 'success',
+    'BOOLEAN': 'warning',
+    'DATE': 'info',
+    'DATETIME': 'info',
+    'TEXT': 'primary',
+    'ENUM': 'info'
+  }
+  return colorMap[fieldType] || 'info'
+}
+
+// 将字段分配到分组
+const handleAssignFieldToGroup = async (field: any, groupId: number | null) => {
+  const fieldId = field.id || field.field?.id
+  if (!fieldId) {
+    ElMessage.warning('字段ID不存在')
+    return
+  }
+  
+  const modelId = selectedNode.value?.id || formData.value?.id
+  if (!modelId) {
+    ElMessage.error('未选中模型，无法分配字段到分组')
+    return
+  }
+  
+  try {
+    // 如果groupId为null，表示移除分组
+    if (groupId === null) {
+      // 使用新的分组关联 API 移除字段
+      await unassignFieldFromGroup(modelId, fieldId)
+      ElMessage.success('已从分组中移除字段')
+    } else {
+      // 使用新的分组关联 API 将字段添加到分组
+      await assignFieldToGroup(modelId, fieldId, groupId)
+      ElMessage.success('已将字段分配到分组')
+    }
+    
+    // 重新加载分组数据
+    await loadFieldGroupList()
+    organizeBoundFieldsByGroup()
+  } catch (error: any) {
+    console.error('分配字段到分组失败', error)
+    ElMessage.error(error?.message || '分配字段到分组失败')
+  }
 }
 
 // 分组拖拽悬停
 const handleGroupDragOver = (groupId: number, event: DragEvent) => {
-  // 检查是否正在拖拽字段（而不是模板或模型）
-  // 允许拖拽字段到分组，即使draggedField可能还没设置（从dataTransfer获取）
+  // 检查是否正在拖拽已绑定字段（在不同分组间拖动）
+  const isDraggingBoundField = draggedBoundField.value || event.dataTransfer?.types?.includes('application/bound-field')
+  
+  // 检查是否正在拖拽未绑定字段（从字段库拖拽）
   const isDraggingFieldFromData = event.dataTransfer?.types?.includes('application/field')
-  if (!draggedField.value && !isDraggingField.value && !isDraggingFieldFromData) {
+  
+  // 如果都不是，不处理
+  if (!isDraggingBoundField && !draggedField.value && !isDraggingField.value && !isDraggingFieldFromData) {
+    return
+  }
+  
+  // 如果是已绑定字段拖拽，检查是否拖到同一个分组
+  if (isDraggingBoundField && draggedBoundFieldSourceGroupId.value === groupId) {
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'none'
+    }
     return
   }
   
@@ -1946,7 +2959,7 @@ const handleGroupDragOver = (groupId: number, event: DragEvent) => {
   event.stopPropagation()
   draggedOverGroupId.value = groupId
   if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = 'move'
+    event.dataTransfer.dropEffect = isDraggingBoundField ? 'move' : 'move'
   }
 }
 
@@ -1969,7 +2982,75 @@ const handleGroupDrop = async (groupId: number, event: DragEvent) => {
   event.stopPropagation()
   draggedOverGroupId.value = null
   
-  // 尝试从draggedField获取字段，如果没有则从dataTransfer获取
+  // 优先处理已绑定字段的拖拽（在不同分组间拖动）
+  if (draggedBoundField.value || event.dataTransfer?.types?.includes('application/bound-field')) {
+    let boundFieldData: any = null
+    if (draggedBoundField.value) {
+      boundFieldData = {
+        field: draggedBoundField.value,
+        sourceGroupId: draggedBoundFieldSourceGroupId.value
+      }
+    } else if (event.dataTransfer) {
+      try {
+        const data = event.dataTransfer.getData('application/bound-field')
+        if (data) {
+          boundFieldData = JSON.parse(data)
+        }
+      } catch (e) {
+        console.error('解析已绑定字段拖拽数据失败', e)
+      }
+    }
+    
+    if (boundFieldData && boundFieldData.field) {
+      const field = boundFieldData.field
+      const sourceGroupId = boundFieldData.sourceGroupId
+      const fieldId = field.id || field.field?.id
+      
+      // 如果拖到同一个分组，不做处理
+      if (sourceGroupId === groupId) {
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        return
+      }
+      
+      // 检查字段是否已经在该分组中
+      const existingFields = boundFieldsGroupMap.value[groupId] || []
+      if (existingFields.find((f: any) => (f.id || f.field?.id) === fieldId)) {
+        ElMessage.warning('该字段已在此分组中')
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        return
+      }
+      
+      try {
+        const modelId = selectedNode.value?.id || formData.value?.id
+        if (!modelId) {
+          ElMessage.error('未选中模型，无法移动字段到分组')
+          return
+        }
+        
+        // 将字段移动到新分组
+        await assignFieldToGroup(modelId, fieldId, groupId)
+        ElMessage.success(`已将字段"${field.name || field.fieldName || field.field?.name}"移动到分组`)
+        
+        // 重新加载分组列表和字段
+        await loadFieldGroupList()
+        organizeBoundFieldsByGroup()
+        
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        return
+      } catch (error: any) {
+        console.error('移动字段到分组失败', error)
+        ElMessage.error(error?.message || '移动字段到分组失败')
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        return
+      }
+    }
+  }
+  
+  // 处理从字段库拖拽的字段（未绑定字段）
   let field = draggedField.value
   if (!field && event.dataTransfer) {
     try {
@@ -2000,12 +3081,19 @@ const handleGroupDrop = async (groupId: number, event: DragEvent) => {
   }
   
   try {
-    // 调用API关联字段到分组
-    await FieldApi.associateFieldToGroup(fieldId, groupId)
+    // 获取 modelId
+    const modelId = selectedNode.value?.id || formData.value?.id
+    if (!modelId) {
+      ElMessage.error('未选中模型，无法添加字段到分组')
+      return
+    }
+
+    // 使用新的分组关联 API 将字段添加到分组
+    await assignFieldToGroup(modelId, fieldId, groupId)
     ElMessage.success(`已将字段"${field.name || field.fieldName}"添加到分组`)
     
     // 重新加载该分组的字段
-    await loadFieldsByGroup(groupId)
+    await loadFieldsByModelGroup(groupId, modelId)
     
     // 重新加载字段列表（因为字段可能从"未分组"中移除）
     await loadFieldList()
@@ -2089,11 +3177,19 @@ const handleRemoveFieldFromGroup = async (fieldId: number, groupId: number) => {
       }
     )
     
-    await FieldApi.disassociateFieldFromGroup(fieldId, groupId)
+    // 获取 modelId
+    const modelId = selectedNode.value?.id || formData.value?.id
+    if (!modelId) {
+      ElMessage.error('未选中模型，无法移除字段')
+      return
+    }
+
+    // 使用新的分组关联 API 移除字段
+    await unassignFieldFromGroup(modelId, fieldId)
     ElMessage.success('已从分组中移除字段')
     
     // 重新加载该分组的字段
-    await loadFieldsByGroup(groupId)
+    await loadFieldsByModelGroup(groupId, modelId)
     
     // 重新加载字段列表
     await loadFieldList()
@@ -2501,6 +3597,131 @@ const handleFieldDragEnd = () => {
     isDraggingField.value = false
     lastDragMouseY.value = null
   }, 200)
+}
+
+// 已绑定字段拖拽状态
+const draggedBoundField = ref<any | null>(null)
+const draggedBoundFieldSourceGroupId = ref<number | null>(null) // 字段来源的分组ID，null表示来自"未分组"
+
+// 已绑定字段拖拽开始（用于在不同分组间拖动）
+const handleBoundFieldDragStart = (fieldItem: any, sourceGroupId: number | null, event: DragEvent) => {
+  draggedBoundField.value = fieldItem
+  draggedBoundFieldSourceGroupId.value = sourceGroupId
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/bound-field', JSON.stringify({
+      field: fieldItem,
+      sourceGroupId: sourceGroupId
+    }))
+  }
+}
+
+// 已绑定字段拖拽结束
+const handleBoundFieldDragEnd = () => {
+  setTimeout(() => {
+    draggedBoundField.value = null
+    draggedBoundFieldSourceGroupId.value = null
+  }, 200)
+}
+
+// 未分组字段区域拖拽悬停
+const handleUngroupedFieldsDragOver = (event: DragEvent) => {
+  const isDraggingBoundField = draggedBoundField.value || event.dataTransfer?.types?.includes('application/bound-field')
+  if (isDraggingBoundField || draggedField.value || isDraggingField.value) {
+    event.preventDefault()
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move'
+    }
+  }
+}
+
+// 未分组字段区域拖拽进入
+const handleUngroupedFieldsDragEnter = (event: DragEvent) => {
+  const isDraggingBoundField = draggedBoundField.value || event.dataTransfer?.types?.includes('application/bound-field')
+  if (isDraggingBoundField || draggedField.value || isDraggingField.value) {
+    draggedOverGroupId.value = null // null 表示"未分组"区域
+  }
+}
+
+// 未分组字段区域拖拽离开
+const handleUngroupedFieldsDragLeave = (event: DragEvent) => {
+  const relatedTarget = event.relatedTarget as HTMLElement | null
+  const currentTarget = event.currentTarget as HTMLElement | null
+  if (relatedTarget && currentTarget?.contains(relatedTarget)) {
+    return
+  }
+  if (draggedOverGroupId.value === null) {
+    draggedOverGroupId.value = undefined
+  }
+}
+
+// 未分组字段区域拖拽放置
+const handleUngroupedFieldsDrop = async (event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+  
+  // 优先处理已绑定字段的拖拽（从分组拖到未分组）
+  if (draggedBoundField.value || event.dataTransfer?.types?.includes('application/bound-field')) {
+    let boundFieldData: any = null
+    if (draggedBoundField.value) {
+      boundFieldData = {
+        field: draggedBoundField.value,
+        sourceGroupId: draggedBoundFieldSourceGroupId.value
+      }
+    } else if (event.dataTransfer) {
+      try {
+        const data = event.dataTransfer.getData('application/bound-field')
+        if (data) {
+          boundFieldData = JSON.parse(data)
+        }
+      } catch (e) {
+        console.error('解析已绑定字段拖拽数据失败', e)
+      }
+    }
+    
+    if (boundFieldData && boundFieldData.field) {
+      const field = boundFieldData.field
+      const sourceGroupId = boundFieldData.sourceGroupId
+      const fieldId = field.id || field.field?.id
+      
+      // 如果字段已经在未分组中，不做处理
+      if (sourceGroupId === null) {
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        return
+      }
+      
+      try {
+        const modelId = selectedNode.value?.id || formData.value?.id
+        if (!modelId) {
+          ElMessage.error('未选中模型，无法移除字段分组')
+          return
+        }
+        
+        // 从分组中移除字段（设置为未分组）
+        await unassignFieldFromGroup(modelId, fieldId)
+        ElMessage.success(`已将字段"${field.name || field.fieldName || field.field?.name}"移出分组`)
+        
+        // 重新加载分组列表和字段
+        await loadFieldGroupList()
+        organizeBoundFieldsByGroup()
+        
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        draggedOverGroupId.value = undefined
+        return
+      } catch (error: any) {
+        console.error('移除字段分组失败', error)
+        ElMessage.error(error?.message || '移除字段分组失败')
+        draggedBoundField.value = null
+        draggedBoundFieldSourceGroupId.value = null
+        draggedOverGroupId.value = undefined
+        return
+      }
+    }
+  }
+  
+  draggedOverGroupId.value = undefined
 }
 
 // 启动自动滚动
@@ -3543,7 +4764,6 @@ const open = async (_businessType?: string | number) => {
   await loadTemplateTree()
   await loadModelTree()
   await loadFieldList()
-  await loadFieldGroupList()
   
   // 默认加载第一个模型的预览
   if (modelTree.value && modelTree.value.length > 0) {
@@ -3551,6 +4771,8 @@ const open = async (_businessType?: string | number) => {
     selectedNode.value = firstModel
     selectedTemplate.value = null
     isTemplateMode.value = false
+    // 先设置 selectedNode，再加载字段分组列表
+    await loadFieldGroupList()
     await loadModelPreview(firstModel.id)
     
     // 选中第一个模型节点
@@ -3558,14 +4780,28 @@ const open = async (_businessType?: string | number) => {
     if (modelTreeRef.value) {
       modelTreeRef.value.setCurrentKey(firstModel.id)
     }
+  } else {
+    // 如果没有模型，清空字段分组列表
+    fieldGroupList.value = []
   }
 }
 
 // 打开字段绑定弹窗
-const openFieldBindingDialog = () => {
+const openFieldBindingDialog = async () => {
   // 保存当前状态作为原始状态，用于比较是否有改动
   originalBoundFields.value = JSON.parse(JSON.stringify(boundFields.value))
   originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(boundFieldsFormData.value))
+
+  // 加载字段分组列表
+  await loadFieldGroupList()
+  
+  // 组织已绑定字段到分组
+  organizeBoundFieldsByGroup()
+  
+  // 默认展开所有分组
+  fieldGroupList.value.forEach((group: any) => {
+    expandedGroups.value.add(group.id)
+  })
 
   fieldBindingDialogVisible.value = true
 }
@@ -3616,6 +4852,10 @@ const handleFieldBindingConfirm = async () => {
     const formDataValue = formData.value as any
     if (formDataValue.id) {
       await bindFieldsToModel(formDataValue.id)
+      
+      // 保存分组信息到后端（包括分组内字段ID列表）
+      // 确保所有分组和字段的关联关系都保存到后端
+      await saveFieldGroupAssignments(formDataValue.id)
     }
 
     // 更新原始状态，表示改动已被保存
@@ -3630,6 +4870,36 @@ const handleFieldBindingConfirm = async () => {
   } catch (error: any) {
     console.error('字段绑定保存失败', error)
     message.error('字段绑定保存失败：' + (error?.message || '未知错误'))
+  }
+}
+
+// 保存字段分组分配信息到后端
+const saveFieldGroupAssignments = async (modelId: number) => {
+  try {
+    // 遍历所有分组，确保分组内字段的关联关系都保存到后端
+    for (const group of fieldGroupList.value) {
+      const groupFields = boundFieldsGroupMap.value[group.id] || []
+      
+      // 获取分组中所有字段的ID
+      const fieldIds = groupFields
+        .map((field: any) => field.id || field.field?.id)
+        .filter((id: any) => id)
+      
+      // 确保每个字段都与分组关联（通过新的分组关联 API 保存）
+      for (const fieldId of fieldIds) {
+        try {
+          // 使用新的分组关联 API 将字段分配到分组
+          await assignFieldToGroup(modelId, fieldId, group.id)
+        } catch (error) {
+          console.error(`保存字段 ${fieldId} 到分组 ${group.id} 失败:`, error)
+        }
+      }
+    }
+    
+    console.log('字段分组分配信息保存完成')
+  } catch (error) {
+    console.error('保存字段分组分配信息失败:', error)
+    // 不抛出错误，避免影响主流程
   }
 }
 
@@ -3880,6 +5150,262 @@ defineExpose({ open })
   flex-direction: column;
   gap: 16px;
   height: 100%;
+}
+
+// 字段分组样式
+.field-group-section {
+  margin-bottom: 24px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  padding: 12px;
+  background: #fafafa;
+  
+  .field-group-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e4e7ed;
+    
+    .field-group-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #303133;
+    }
+    
+    .field-group-count {
+      font-size: 12px;
+      color: #909399;
+    }
+  }
+}
+
+.bound-fields-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.field-group-drop-zone {
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background: #ffffff;
+  transition: all 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  
+  &.is-drag-over {
+    border-color: #409eff;
+    background: #ecf5ff;
+    box-shadow: 0 2px 8px rgba(64, 158, 255, 0.2);
+    transform: translateY(-2px);
+  }
+}
+
+.field-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e4e7ed;
+  border-left: 4px solid #409eff;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s;
+  
+  &:hover {
+    background: #f0f2f5;
+  }
+  
+  .field-group-title-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    
+    .expand-icon {
+      transition: transform 0.2s;
+      font-size: 14px;
+      color: #909399;
+      
+      &.collapsed {
+        transform: rotate(-90deg);
+      }
+    }
+    
+    .group-color-indicator {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
+    }
+    
+    .field-group-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #303133;
+    }
+  }
+  
+  .field-group-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  
+  &:hover .field-group-actions {
+    opacity: 1;
+  }
+}
+
+.field-group-content {
+  padding: 12px;
+  min-height: 60px;
+}
+
+.empty-group-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: #909399;
+  font-size: 12px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 4px;
+  background: #fafafa;
+  
+  .el-icon {
+    font-size: 24px;
+  }
+}
+
+.draggable-group-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ungrouped-fields-section {
+  margin-top: 16px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background: #ffffff;
+  
+  .ungrouped-fields-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #e4e7ed;
+    
+    .ungrouped-fields-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #303133;
+    }
+  }
+  
+  .ungrouped-fields-content {
+    padding: 12px;
+  }
+}
+
+.ungrouped-field-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background: #ffffff;
+  transition: all 0.2s;
+  
+  &:hover {
+    border-color: #409eff;
+    box-shadow: 0 2px 4px rgba(64, 158, 255, 0.1);
+  }
+  
+  .field-item-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    
+    .field-item-name {
+      font-size: 14px;
+      color: #303133;
+      font-weight: 500;
+    }
+  }
+  
+  .field-item-actions {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+// 分组颜色选择器样式
+.color-option {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  
+  &:hover {
+    transform: scale(1.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
+  
+  &.is-selected {
+    border-color: #303133;
+    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.3);
+  }
+  
+  .check-icon {
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: bold;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+}
+
+.form-item-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.4;
+}
+
+.no-groups-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: #f0f9ff;
+  border: 1px dashed #409eff;
+  border-radius: 4px;
+  color: #409eff;
+  font-size: 14px;
+  margin-bottom: 16px;
+  
+  .el-icon {
+    font-size: 18px;
+  }
 }
 
 .field-preview-section {

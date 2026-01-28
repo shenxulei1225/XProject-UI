@@ -84,6 +84,33 @@ export const getFieldIdsByGroup = (fieldGroupId) => {
   return request.get({ url: '/system/field-group/get-field-ids', params: { fieldGroupId } })
 }
 
+// ========== 模型字段分组 API（按 model 存储）==========
+
+// 创建模型字段分组
+export const createModelFieldGroup = (data) => {
+  return request.post({ url: '/system/model-field-group/create', data })
+}
+
+// 更新模型字段分组
+export const updateModelFieldGroup = (data) => {
+  return request.put({ url: '/system/model-field-group/update', data })
+}
+
+// 删除模型字段分组
+export const deleteModelFieldGroup = (modelId, groupId) => {
+  return request.delete({ url: '/system/model-field-group/delete', params: { modelId, groupId } })
+}
+
+// 获取模型字段分组列表
+export const getModelFieldGroupList = (modelId) => {
+  return request.get({ url: '/system/model-field-group/list', params: { modelId } })
+}
+
+// 获取模型字段分组详情
+export const getModelFieldGroup = (modelId, groupId) => {
+  return request.get({ url: '/system/model-field-group/get', params: { modelId, groupId } })
+}
+
 
 
 // // 获取字段所属的分类列表（已废弃）

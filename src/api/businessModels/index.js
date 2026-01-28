@@ -106,10 +106,46 @@ export const getModelFields = (modelId) => {
 // data.modelId 模型编号（必填）
 // data.fieldId 字段编号（必填）
 // data.required 是否必填（非必填）
+// data.isSearchable 是否可查询（非必填）
+// data.isSortable 是否可排序（非必填）
 // data.defaultValue 默认值（非必填）
 // data.validationRules 验证规则（非必填）
+// 注意：fieldGroupId 已移除，分组关联应通过 modelFieldGroupAssignment API 管理
 export const updateFieldRules = (data) => {
   return request.put({ url: '/system/business/models/fields/rules', data })
+}
+
+// ========== 模型字段分组关联管理 ==========
+
+// 将字段分配到分组
+// modelId 模型ID（必填）
+// fieldId 字段ID（必填）
+// groupId 分组ID（必填）
+export const assignFieldToGroup = (modelId, fieldId, groupId) => {
+  return request.post({ 
+    url: '/system/model-field-group-assignment/assign', 
+    params: { modelId, fieldId, groupId } 
+  })
+}
+
+// 从分组移除字段（取消分组关联）
+// modelId 模型ID（必填）
+// fieldId 字段ID（必填）
+export const unassignFieldFromGroup = (modelId, fieldId) => {
+  return request.delete({ 
+    url: '/system/model-field-group-assignment/unassign', 
+    params: { modelId, fieldId } 
+  })
+}
+
+// 获取分组下的字段列表
+// modelId 模型ID（必填）
+// groupId 分组ID（必填）
+export const getFieldsByGroup = (modelId, groupId) => {
+  return request.get({ 
+    url: '/system/model-field-group-assignment/fields', 
+    params: { modelId, groupId } 
+  })
 }
 
 // ========== 批量查询接口（性能优化）==========
