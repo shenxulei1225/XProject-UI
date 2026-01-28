@@ -15,10 +15,10 @@
     <!-- 下方：图标、详情、页面数、管理按钮 -->
     <div class="business-card-body">
       <!-- 左侧：图标 -->
-      <div class="business-card-icon" @click.stop="handleEditClick">
+      <!-- <div class="business-card-icon" @click.stop="handleEditClick">
         <Icon v-if="business.icon" :icon="business.icon" :size="iconSize" />
         <span v-else class="icon-placeholder">📦</span>
-      </div>
+      </div> -->
       
       <!-- 中间：业务详情和页面数 -->
       <div class="business-card-middle" @click.stop="handleEditClick">
@@ -96,9 +96,9 @@ const handleEditClick = () => {
   // hover 时：背景图标动
   // 注意：这里加上 .business-card-header 提高优先级，避免被后面的 blur(4px) 覆盖
   &:hover .business-card-header .business-card-header-icon-bg {
-    animation: business-card-icon-bg-float 2s ease-in-out infinite alternate;
-    opacity: 0.95;
-    filter: none;
+    animation: business-card-icon-bg-float 1s ease-in-out infinite alternate;
+    // opacity: 0.95;
+    // filter: none;
   }
 
   // 上方：业务名称区域（占比70%）
@@ -118,8 +118,8 @@ const handleEditClick = () => {
       left: -13px;
       bottom: 0px;
       z-index: 0;
-      opacity:0.8;
-      filter: blur(4px);
+      // opacity:0.8;
+      // filter: blur(4px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -185,6 +185,7 @@ const handleEditClick = () => {
       gap: 0px;
       min-width: 0;
       padding: 0px 0;
+      padding-left: 10px;
       cursor: pointer;
       transition: opacity 0.2s;
 

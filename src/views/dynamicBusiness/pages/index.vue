@@ -2,6 +2,8 @@
   <div class="pages-management">
     <!-- 关联关系配置抽屉 -->
     <BusinessRelationDrawer ref="relationDrawerRef" />
+    <!-- 业务基础字段配置抽屉 -->
+    <BusinessBaseFieldDrawer ref="baseFieldDrawerRef" />
     <div class="page-header">
       <el-button
         type="primary"
@@ -24,12 +26,20 @@
         </el-button> -->
         <el-button
           type="primary"
-          :icon="Link"
+          :icon="Connection"
           @click="handleOpenRelationDrawer"
           style="margin-right: 12px;"
         >
           关联业务
         </el-button>
+      <el-button
+        type="primary"
+        :icon="Operation"
+        @click="handleOpenBaseFieldConfigDrawer"
+        style="margin-right: 12px;"
+      >
+        基础字段配置
+      </el-button>
         <el-button
             type="danger"
             :icon="WarnTriangleFilled"
@@ -102,163 +112,7 @@
             <div class="add-card-subtitle">创建一个新的功能页面</div>
           </div>
         </div>
-
-       
       </div>
-
-      <!-- 业务设置 -->
-        <!-- <el-card class="business-settings-card" style="margin-bottom: 20px;">
-          <template #header>
-            <span>业务设置
-              <span style="font-size: 12px; color: #909399; margin-left: 10px;">在此修改当前业务的基础信息，包括名称和图标。</span>
-            </span>
-          </template>
-        <el-form :model="businessForm" label-width="100px" style="display: flex; align-items: center;">
-          <el-form-item label="业务名称">
-            <el-input
-              v-model="businessForm.name"
-              placeholder="请输入业务名称"
-              style="width: 300px;"
-            />
-          </el-form-item>
-          <el-form-item label="设置图标">
-            <IconSelect v-model="businessForm.icon" clearable style="width: 300px;" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="handleSaveSettings">
-              保存设置
-            </el-button>
-          </el-form-item>
-        </el-form>
-      </el-card> -->
-
-      <!-- 关联关系配置 -->
-      <!-- <el-card class="relation-config-card" style="margin-bottom: 20px;">
-        <template #header>
-          <span>关联关系配置
-            <span style="font-size: 12px; color: #909399; margin-left: 10px;">管理当前业务与其他业务的关联关系</span>
-          </span>
-          <el-button
-            type="primary"
-            @click="handleAddRelation"
-            :disabled="!businessInfo?.code"
-            style="margin-left: 16px;"
-            size="small"
-          >
-            <el-icon><Plus /></el-icon>
-            添加关联
-          </el-button>
-        </template>
-
-        <el-table
-          :data="relationList"
-          style="width: 100%"
-          v-loading="relationLoading"
-        >
-          <el-table-column prop="targetBusinessTypeName" label="目标业务类型" min-width="150">
-            <template #default="{ row }">
-              {{ (row as any).targetBusinessTypeName || row.targetBusinessTypeCode }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="relationName" label="关联名称" min-width="120">
-            <template #default="{ row }">
-              {{ (row as any).relationName || '默认关联' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="modelRelationCount" label="Model双向关联数" width="150" align="center">
-            <template #default="{ row }">
-              {{ (row as any).modelRelationCount || 0 }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="autoCreateField" label="自动创建双向字段" width="140" align="center">
-            <template #default="{ row }">
-              <el-tag :type="(row as any).autoCreateField ? 'success' : 'info'" size="small">
-                {{ (row as any).autoCreateField ? '是' : '否' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="100" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                type="danger"
-                link
-                :loading="deletingRelation"
-                @click="handleDeleteRelation(row)"
-              >
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card> -->
-
-      <!-- 功能页面列表 -->
-      <!-- <el-card class="pages-list-card">
-        <template #header>
-          <span>功能页面列表</span>
-          <el-button
-          type="primary"
-          @click="handleAddPage"
-          style="margin-left: 16px;"
-          size="small"
-        >
-          <el-icon><Plus /></el-icon>
-          添加页面
-        </el-button>
-        </template>
-        <el-table
-          :data="pageList"
-          style="width: 100%"
-          v-loading="loading"
-        >
-          <el-table-column prop="name" label="页面名称" width="200" />
-          <el-table-column prop="pattern" label="模式" width="100">
-            <template #default="{ row }">
-              <el-tag size="small">{{ row.pattern || '未知' }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" width="180" />
-          <el-table-column label="操作" width="200" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                type="primary"
-                link
-                @click="handleEditPage(row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                type="danger"
-                link
-                :loading="deletingPage"
-                @click="handleDeletePage(row)"
-              >
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card> -->
-
-      <!-- 危险操作 -->
-      <!-- <el-card class="danger-zone-card" style="margin-top: 20px;">
-        <template #header>
-          <span style="color: #f56c6c;">危险操作</span>
-        </template>
-        <div class="danger-zone-content">
-          <p class="danger-warning">
-            警告：删除业务将同时删除所有功能页面和菜单
-          </p>
-          <el-button
-            type="danger"
-            :loading="deletingBusiness"
-            @click="handleDeleteBusiness"
-            :disabled="!businessInfo"
-          >
-            删除业务
-          </el-button>
-        </div>
-      </el-card> -->
     </div>
 
     <!-- 添加关联关系对话框 -->
@@ -335,7 +189,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, reactive, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Plus, WarnTriangleFilled, Edit, Delete, Link } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, WarnTriangleFilled, Edit, Delete, Link ,Connection,Operation} from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { IconSelect } from '@/components/Icon'
 import { usePageManage } from './hooks/usePageManage'
@@ -347,6 +201,7 @@ import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 import multiTabPreview from '@/assets/imgs/MultiTabDataManagementPage.png'
 import BusinessRelationDrawer from '../list/BusinessRelationDrawer.vue'
+import BusinessBaseFieldDrawer from '../list/BusinessBaseFieldDrawer.vue'
 
 // 页面信息类型定义
 interface PageInfo {
@@ -389,6 +244,16 @@ const handleOpenRelationDrawer = () => {
     label: businessInfo.value.name
   }
   relationDrawerRef.value?.open(businessType)
+}
+
+// 业务基础字段配置抽屉
+const baseFieldDrawerRef = ref<InstanceType<typeof BusinessBaseFieldDrawer> | null>(null)
+const handleOpenBaseFieldConfigDrawer = () => {
+  if (!businessInfo.value?.code) {
+    ElMessage.warning('业务信息不存在，无法配置基础字段')
+    return
+  }
+  baseFieldDrawerRef.value?.open(businessInfo.value.code, businessInfo.value.name)
 }
 
 // 关联关系相关状态
@@ -848,7 +713,7 @@ watch(
         }
 
         &:hover img {
-          transform: scale(1.4);
+          transform: scale(1.1);
         }
       }
 
