@@ -205,28 +205,6 @@ export const listModelFieldGroups = (modelId) => {
   return request.get({ url: '/system/model-field-group/list', params: { modelId } })
 }
 
-// 将字段分配到分组
-// modelId 模型ID（必填）
-// fieldId 字段ID（必填）
-// groupId 分组ID（必填）
-export const assignFieldToGroup = (modelId, fieldId, groupId) => {
-  return request.post({ url: '/system/model-field-group-assignment/assign', params: { modelId, fieldId, groupId } })
-}
-
-// 从分组移除字段
-// modelId 模型ID（必填）
-// fieldId 字段ID（必填）
-export const unassignFieldFromGroup = (modelId, fieldId) => {
-  return request.delete({ url: '/system/model-field-group-assignment/unassign', params: { modelId, fieldId } })
-}
-
-// 获取分组下的字段列表
-// modelId 模型ID（必填）
-// groupId 分组ID（必填）
-export const getFieldsByGroup = (modelId, groupId) => {
-  return request.get({ url: '/system/model-field-group-assignment/fields', params: { modelId, groupId } })
-}
-
 // 重排分组内字段顺序
 // modelId 模型ID（必填）
 // groupId 分组ID（必填）
