@@ -708,8 +708,15 @@ export function useDragDrop(options: UseDragDropOptions): UseDragDropReturn {
             dragOverCategoryId.value = null
             return
           }
-
-          const entityBusinessType = patternStrategy.entitySourceBusinessType.value || String(rightContentBusinessType.value)
+          
+          // 【修复】仅在模式 C（跨业务分类实体视图）下使用 entitySourceBusinessType；
+          // 模式 A/B 下应始终使用当前页面右侧业务类型（rightContentBusinessType），
+          // 否则会导致后端用错误的 businessTypeCode 校验实体存在性，从而不写入关联关系，
+          // 表现为前端提示“关联成功”但点击分类看不到任何实体。
+          const entityBusinessType =
+            currentPattern === 'C'
+              ? (patternStrategy.entitySourceBusinessType.value || String(rightContentBusinessType.value))
+              : String(rightContentBusinessType.value)
           
           if (isPatternC) {
             // 模式C：替换操作（一拖一）- 只关联一个分类

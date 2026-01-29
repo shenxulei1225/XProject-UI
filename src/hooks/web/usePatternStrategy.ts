@@ -104,7 +104,12 @@ export interface UsePatternStrategyReturn {
   isDragEnabled: ComputedRef<boolean>
   /** 当前视图的有效拖拽行为（根据视图的 pattern 动态计算） */
   effectiveDragBehavior: ComputedRef<'model-category' | 'entity-category' | 'none'>
-  /** 实体来源业务类型（模式C特有） */
+  /**
+   * 实体来源业务类型
+   *
+   * 为兼容旧实现而保留，当前始终等于 dmBusinessType（右侧实体业务类型）。
+   * 即：不再单独维护“来源业务类型”的概念，实际只保留一条业务类型来源。
+   */
   entitySourceBusinessType: ComputedRef<string | undefined>
   /** 数据管理配置里的业务类型（右侧列表业务类型） */
   dmBusinessType: ComputedRef<string | undefined>
@@ -426,10 +431,14 @@ export const usePatternStrategy = (
     effectivePatternConfig.value.dragBehavior
   )
 
-  // 实体来源业务类型（模式C特有，用于加载不同业务类型的实体）
-  const entitySourceBusinessType = computed(() => 
-    patternConfig.value.entitySourceBusinessType
-  )
+  // 实体来源业务类型（兼容字段，当前与 dmBusinessType 保持一致）
+  // 说明：
+  // - 旧实现中尝试将其作为“与右侧列表业务类型不同的实体来源类型”
+  // - 但在当前产品语义下，每个视图只绑定一种实体业务类型，由用户在配置时明确选择
+  // - 因此这里不再单独维护来源类型，直接复用 businessTypeCode（即 dmBusinessType）
+  const entitySourceBusinessType = computed<string | undefined>(() => {
+    return businessTypeCode.value || undefined
+  })
 
   // 数据管理配置里的业务类型（右侧列表业务类型）
   // 现在从 businessTypeCode 参数获取（不再从配置中获取）
@@ -467,8 +476,8 @@ export const usePatternStrategy = (
    * 
    * 根据当前激活视图的配置返回：
    * - 如果视图配置了 leftTreeBusinessType，返回该值
-   * - 如果视图未配置（null/undefined），返回 null（表示使用当前页面的 businessType）
-   * - 如果没有视图配置，回退到 entitySourceBusinessType（兼容旧配置）
+   * - 如果视图未配置（null/undefined），返回当前页面的 businessType
+   * - 如果没有视图配置，回退到当前页面的 businessType
    * 
    * 用于模式A/B自动填充和模式C跨业务查询
    */
@@ -482,8 +491,8 @@ export const usePatternStrategy = (
       // 如果视图未配置，使用当前页面的 businessType
       return businessTypeCode.value || ''
     }
-    // 回退到 entitySourceBusinessType（兼容旧配置）
-    return entitySourceBusinessType.value || businessTypeCode.value || ''
+    // 如果没有视图配置，同样使用当前页面的 businessType
+    return businessTypeCode.value || ''
   })
 
   /**
