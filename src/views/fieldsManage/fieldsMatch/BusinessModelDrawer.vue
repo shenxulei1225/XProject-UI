@@ -158,6 +158,18 @@ const formData = ref<BusinessModelFormModel>({
 
 const fieldList = computed(() => props.fieldList || [])
 
+// 基础字段不需要写入 models/fields/batch-assign
+const isBaseField = (fieldItem: any) => {
+  if (!fieldItem) return false
+  const source = String(fieldItem.fieldSource ?? fieldItem.source ?? '').toUpperCase()
+  const editable = fieldItem.editable as boolean | undefined
+  const deletable = (fieldItem.removable ?? fieldItem.deletable) as boolean | undefined
+  if (source === 'BASE' || source === 'SYSTEM' || source === 'BUILTIN') return true
+  if (editable === false) return true
+  if (deletable === false) return true
+  return false
+}
+
 const formRules = reactive<FormRules>({
   name: [{ required: true, message: '模型名称不能为空', trigger: 'blur' }],
   businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'change' }]
@@ -324,9 +336,13 @@ const submitForm = async () => {
       // 如果创建成功且有选中的字段，则绑定字段
       if (modelId && formData.value.selectedFieldIds && formData.value.selectedFieldIds.length > 0) {
         try {
+          const selectedFields = formData.value.selectedFieldIds
+            .map((id) => fieldList.value.find((f: any) => f?.id === id))
+            .filter(Boolean)
+          const writableIds = selectedFields.filter((f: any) => !isBaseField(f)).map((f: any) => f.id)
           await BusinessModelApi.assignFieldsToModel({
             modelId: modelId,
-            fieldAssignments: formData.value.selectedFieldIds.map(fieldId => ({
+            fieldAssignments: writableIds.map(fieldId => ({
               fieldId: fieldId
             }))
           })

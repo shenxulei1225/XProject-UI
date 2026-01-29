@@ -46,6 +46,11 @@
                     <span class="node-label">{{ node.label }}</span>
                   </span>
                   <div class="tree-node-actions" :class="{ 'is-visible': hoveredModelId === data.id }" @click.stop>
+                    <el-button type="primary" link size="small" @click.stop="handleEditModel(data)" title="编辑">
+                      <el-icon>
+                        <Edit />
+                      </el-icon>
+                    </el-button>
                     <el-button type="danger" link size="small" @click.stop="handleDeleteModel(data)" title="删除">
                       <el-icon>
                         <Delete />
@@ -89,7 +94,7 @@
         <div class="form-container">
           <div class="template-model-content">
             <!-- 上：基础信息表单 -->
-            <div class="template-model-form" v-if="!isPreviewMode">
+            <!-- <div class="template-model-form" v-if="!isPreviewMode">
               <div class="section-title">{{ formSectionTitle }}</div>
               <el-form ref="formRef" :model="formData" :rules="formRules" label-width="120px">
                 <el-form-item :label="isTemplateMode ? '模板名称' : '模型名称'" prop="name">
@@ -108,7 +113,7 @@
                   </el-radio-group>
                 </el-form-item>
               </el-form>
-            </div>
+            </div> -->
 
             <!-- 下：字段预览区域 -->
             <div class="field-preview-section">
@@ -121,20 +126,20 @@
                   </div>
                 </div>
                 <div>
-                  <el-button v-if="!isPreviewMode && formType === 'create'" type="primary" size="small"
+                  <!-- <el-button v-if="!isPreviewMode && formType === 'create'" type="primary" size="small"
                     style="margin-right: 10px;" @click="openFieldBindingDialog">
                     <el-icon>
                       <Plus />
                     </el-icon>
                     新增
-                  </el-button>
+                  </el-button> -->
                   <el-button v-if="selectedNode" type="primary" size="small"
                     style="margin-right: 10px;"
                     @click="handleEditFromPreview">
                     <el-icon>
                       <Edit />
                     </el-icon>
-                    编辑
+                    字段绑定
                   </el-button>
                 </div>
               </div>
@@ -146,12 +151,73 @@
                   </div>
                   <div v-else class="preview-fields-content">
                     <el-form :model="boundFieldsFormData" label-width="160px" class="preview-fields-form">
-                      <el-form-item v-for="fieldItem in boundFields" :key="fieldItem?.id || fieldItem?.field?.id"
-                        :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
-                        class="preview-field-item" :required="fieldItem?.required">
-                        <DynamicFieldRenderer v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
-                          :field="fieldItem" mode="form" @open-ref-multi-dialog="handleOpenRefMultiDialog" />
-                      </el-form-item>
+                      <!-- 分组列表（模型字段分组） -->
+                      <div v-if="modelFieldGroups.length > 0" class="preview-field-groups">
+                        <div v-for="group in modelFieldGroups" :key="group.id" class="preview-field-group">
+                          <div class="preview-group-header" @click="togglePreviewGroup(group.id)">
+                            <div class="preview-group-title">
+                              <span class="group-color-indicator"
+                                :style="{ backgroundColor: group.color || '#409eff' }"></span>
+                              <span class="group-name">{{ group.name || '未命名分组' }}</span>
+                              <span v-if="getPreviewGroupFields(group.id).length" class="group-field-count">
+                                ({{ getPreviewGroupFields(group.id).length }})
+                              </span>
+                            </div>
+                            <el-icon class="preview-group-toggle-icon">
+                              <component :is="isPreviewGroupExpanded(group.id) ? ArrowUp : ArrowDown" />
+                            </el-icon>
+                          </div>
+                          <el-collapse-transition>
+                            <div v-show="isPreviewGroupExpanded(group.id)" class="preview-group-fields">
+                              <el-form-item v-for="fieldItem in getPreviewGroupFields(group.id)"
+                                :key="fieldItem?.id || fieldItem?.field?.id"
+                                :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
+                                class="preview-field-item" :required="fieldItem?.required">
+                                <DynamicFieldRenderer v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                  :field="fieldItem" mode="form" @open-ref-multi-dialog="handleOpenRefMultiDialog" />
+                              </el-form-item>
+                              <div v-if="getPreviewGroupFields(group.id).length === 0" class="preview-group-empty">
+                                <el-empty description="该分组暂无字段" :image-size="60" />
+                              </div>
+                            </div>
+                          </el-collapse-transition>
+                        </div>
+                      </div>
+
+                      <!-- 未分组 -->
+                      <div v-if="previewUngroupedFields.length > 0" class="preview-field-group preview-ungrouped">
+                        <div class="preview-group-header" @click="togglePreviewGroup(UNGROUPED_KEY)">
+                          <div class="preview-group-title">
+                            <span class="group-color-indicator" :style="{ backgroundColor: '#909399' }"></span>
+                            <span class="group-name">未分组</span>
+                            <span class="group-field-count">({{ previewUngroupedFields.length }})</span>
+                          </div>
+                          <el-icon class="preview-group-toggle-icon">
+                            <component :is="isPreviewGroupExpanded(UNGROUPED_KEY) ? ArrowUp : ArrowDown" />
+                          </el-icon>
+                        </div>
+                        <el-collapse-transition>
+                          <div v-show="isPreviewGroupExpanded(UNGROUPED_KEY)" class="preview-group-fields">
+                            <el-form-item v-for="fieldItem in previewUngroupedFields"
+                              :key="fieldItem?.id || fieldItem?.field?.id"
+                              :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
+                              class="preview-field-item" :required="fieldItem?.required">
+                              <DynamicFieldRenderer v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                                :field="fieldItem" mode="form" @open-ref-multi-dialog="handleOpenRefMultiDialog" />
+                            </el-form-item>
+                          </div>
+                        </el-collapse-transition>
+                      </div>
+
+                      <!-- 兜底：如果没有任何分组信息，则仍按原始顺序平铺展示 -->
+                      <template v-if="modelFieldGroups.length === 0">
+                        <el-form-item v-for="fieldItem in boundFields" :key="fieldItem?.id || fieldItem?.field?.id"
+                          :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
+                          class="preview-field-item" :required="fieldItem?.required">
+                          <DynamicFieldRenderer v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
+                            :field="fieldItem" mode="form" @open-ref-multi-dialog="handleOpenRefMultiDialog" />
+                        </el-form-item>
+                      </template>
                     </el-form>
                   </div>
                 </div>
@@ -179,20 +245,31 @@
       :dragged-template="draggedTemplate" :dragged-model="draggedModel" @update:bound-fields="handleUpdateBoundFields"
       @update:bound-fields-form-data="handleUpdateBoundFieldsFormData" @confirm="handleFieldBindingConfirm"
       @closed="handleFieldBindingDialogClosed" />
+
+    <!-- 模型信息弹窗 -->
+    <ModelInfoDialog
+      v-model="modelInfoDialogVisible"
+      :model-id="editingModelId"
+      :business-type-code="currentBusinessType"
+      :initial-name="editingModelName"
+      :initial-description="editingModelDescription"
+      @success="handleModelInfoSuccess"
+    />
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Search } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Search, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
-import { assignFieldsToModel, getModelFields } from '@/api/businessModels'
+import { assignFieldsToModel, getModelFields, listModelFieldGroups } from '@/api/businessModels'
 import FieldDialog from './FieldDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import { DynamicFieldRenderer } from './components/field'
 import FieldBindingDialog from './components/FieldBindingDialog.vue'
+import ModelInfoDialog from './components/ModelInfoDialog.vue'
 
 defineOptions({ name: 'ModelManageDrawer' })
 
@@ -247,6 +324,13 @@ const fieldGroupList = ref<any[]>([])
 const fieldBindingDialogVisible = ref(false)
 const fieldGroupFieldsMap = ref<Record<number, any[]>>({}) // 每个分组下的字段列表
 
+// 模型信息弹窗相关状态
+const modelInfoDialogVisible = ref(false)
+const editingModelId = ref<number | undefined>(undefined)
+const editingModelName = ref('')
+const editingModelDescription = ref('')
+const currentBusinessType = computed(() => props.currentBusinessType)
+
 // 模型搜索相关状态
 const modelSearchKeyword = ref('')
 const modelSearchExpanded = ref(false)
@@ -258,6 +342,13 @@ const draggedModel = ref<any | null>(null)
 const isDraggingModel = ref(false)
 const boundFields = ref<any[]>([])
 const boundFieldsFormData = ref<Record<string, any>>({})
+
+// 模型字段分组（用于右侧模型预览按分组展示）
+const modelFieldGroups = ref<any[]>([])
+const previewGroupFieldsMap = reactive<Record<number, any[]>>({})
+const previewGroupExpandedMap = reactive<Record<string, boolean>>({})
+const UNGROUPED_KEY = '__UNGROUPED__'
+const previewUngroupedFields = ref<any[]>([])
 
 // 编辑前的原始数据（用于恢复功能）
 const originalFormData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO | null>(null)
@@ -382,11 +473,146 @@ const getBoundFieldItemKey = (fieldItem: any) => {
   return fieldItem.id || fieldItem.field?.id || `field_${Math.random()}`
 }
 
+const getFieldId = (fieldItem: any) => {
+  if (!fieldItem) return null
+  return fieldItem.id ?? fieldItem.field?.id ?? null
+}
+
+const isPreviewGroupExpanded = (groupKey: any) => {
+  const key = String(groupKey)
+  // 默认展开
+  if (!(key in previewGroupExpandedMap)) return true
+  return previewGroupExpandedMap[key] !== false
+}
+
+const togglePreviewGroup = (groupKey: any) => {
+  const key = String(groupKey)
+  previewGroupExpandedMap[key] = !isPreviewGroupExpanded(groupKey)
+}
+
+const getPreviewGroupFields = (groupId: number) => {
+  return previewGroupFieldsMap[Number(groupId)] || []
+}
+
+const syncPreviewGroupsFromBoundFields = () => {
+  const all = Array.isArray(boundFields.value) ? boundFields.value : []
+  const groups = Array.isArray(modelFieldGroups.value) ? modelFieldGroups.value : []
+
+  // 建立 fieldId -> groupId 映射：优先使用 group.fields（如果后端返回）
+  const groupFieldIdSetMap = new Map<number, Set<any>>()
+  const groupedFieldIdsByGroupConfig = new Set<any>()
+  for (const g of groups) {
+    const gid = Number(g?.id)
+    if (!Number.isFinite(gid)) continue
+    const refs = Array.isArray(g?.fields) ? g.fields : []
+    const set = new Set<any>()
+    refs.forEach((r: any) => {
+      const fid = r?.fieldId
+      if (fid != null) {
+        set.add(fid)
+        groupedFieldIdsByGroupConfig.add(fid)
+      }
+    })
+    if (set.size > 0) groupFieldIdSetMap.set(gid, set)
+  }
+  const preferGroupConfig = groupFieldIdSetMap.size > 0
+
+  // 重建 previewGroupFieldsMap（保留对象引用，更新数组引用）
+  Object.keys(previewGroupFieldsMap).forEach((k) => delete (previewGroupFieldsMap as any)[k])
+  for (const g of groups) {
+    const gid = Number(g?.id)
+    if (!Number.isFinite(gid)) continue
+    if (preferGroupConfig) {
+      const set = groupFieldIdSetMap.get(gid) || new Set<any>()
+      previewGroupFieldsMap[gid] = all
+        .filter((f: any) => {
+          const fid = getFieldId(f)
+          return fid != null && set.has(fid)
+        })
+        .slice()
+        .sort((a: any, b: any) => {
+          const afid = getFieldId(a)
+          const bfid = getFieldId(b)
+          const aref = (g?.fields || []).find((r: any) => r?.fieldId === afid)
+          const bref = (g?.fields || []).find((r: any) => r?.fieldId === bfid)
+          const as = Number(aref?.sort ?? a?.sort ?? 0)
+          const bs = Number(bref?.sort ?? b?.sort ?? 0)
+          return as - bs
+        })
+    } else {
+      // 兼容：仅根据 boundFields 上的 fieldGroupId 分组
+      previewGroupFieldsMap[gid] = all
+        .filter((f: any) => Number(f?.fieldGroupId) === gid)
+        .slice()
+        .sort((a: any, b: any) => Number(a?.sort ?? 0) - Number(b?.sort ?? 0))
+    }
+  }
+
+  // 计算已分组字段集合
+  const groupedFieldIds = new Set<any>()
+  if (preferGroupConfig) {
+    groupedFieldIdsByGroupConfig.forEach((fid) => groupedFieldIds.add(fid))
+  } else {
+    for (const g of groups) {
+      const gid = Number(g?.id)
+      if (!Number.isFinite(gid)) continue
+      const list = previewGroupFieldsMap[gid] || []
+      list.forEach((f: any) => {
+        const fid = getFieldId(f)
+        if (fid != null) groupedFieldIds.add(fid)
+      })
+    }
+  }
+
+  previewUngroupedFields.value = all
+    .filter((f: any) => {
+      const fid = getFieldId(f)
+      return fid != null && !groupedFieldIds.has(fid)
+    })
+    .slice()
+    .sort((a: any, b: any) => Number(a?.sort ?? 0) - Number(b?.sort ?? 0))
+}
+
+const loadModelFieldGroupsForPreview = async (modelId: number) => {
+  try {
+    const res: any = await listModelFieldGroups(modelId)
+    const list = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
+    modelFieldGroups.value = list
+  } catch (e) {
+    console.error('加载模型字段分组失败', e)
+    modelFieldGroups.value = []
+  } finally {
+    syncPreviewGroupsFromBoundFields()
+  }
+}
+
 // 获取已绑定字段的枚举选项
 const getBoundEnumOptions = (fieldItem: any) => {
   if (!fieldItem) return []
   const field = fieldItem.field || fieldItem
   return getEnumOptions(field)
+}
+
+// 基础字段不需要写入 models/fields/batch-assign
+const isBaseField = (fieldItem: any) => {
+  if (!fieldItem) return false
+  const field = fieldItem.field || fieldItem
+  const source = String(
+    fieldItem.fieldSource ??
+      fieldItem.source ??
+      field?.fieldSource ??
+      field?.source ??
+      ''
+  ).toUpperCase()
+  const editable = (fieldItem.editable ?? field?.editable) as boolean | undefined
+  const deletable = (fieldItem.removable ??
+    fieldItem.deletable ??
+    field?.removable ??
+    field?.deletable) as boolean | undefined
+  if (source === 'BASE' || source === 'SYSTEM' || source === 'BUILTIN') return true
+  if (editable === false) return true
+  if (deletable === false) return true
+  return false
 }
 
 
@@ -624,6 +850,11 @@ watch(boundFields, () => {
   })
 }, { deep: true })
 
+// boundFields / 分组列表变化时，刷新右侧“按分组预览”的映射
+watch([boundFields, modelFieldGroups], () => {
+  syncPreviewGroupsFromBoundFields()
+}, { deep: true })
+
 // 监听表单数据变化
 watch(boundFieldsFormData, () => {
   boundFields.value.forEach((field) => {
@@ -719,33 +950,11 @@ const loadModelTree = async () => {
 
 // 新增模型
 const handleCreateModel = () => {
-  // 切换到编辑模式
-  isPreviewMode.value = false
-  formLoading.value = true
-  handleResetForm()
-  isTemplateMode.value = false
-  formType.value = 'create'
-  formData.value = {
-    name: '',
-    businessTypeCode: props.currentBusinessType ? String(props.currentBusinessType) : '',
-    description: '',
-    status: 1,
-    isTemplate: false,
-    categoryId: undefined,
-    nameFieldCode: ''
-  } as ModelCreateReqVO
-
-  // 取消左侧模型选中效果
-  nextTick(() => {
-    if (modelTreeRef.value) {
-      modelTreeRef.value.setCurrentKey(null)
-    }
-  })
-
-  // 使用 nextTick 确保 UI 更新后再关闭 loading
-  setTimeout(() => {
-    formLoading.value = false
-  }, 100)
+  // 打开模型信息弹窗
+  editingModelId.value = undefined
+  editingModelName.value = ''
+  editingModelDescription.value = ''
+  modelInfoDialogVisible.value = true
 }
 
 const handleOpenRefMultiDialog = (fieldItem: any) => {
@@ -817,6 +1026,9 @@ const loadModelPreview = async (id: number) => {
   } finally {
     formLoading.value = false
   }
+
+  // 加载分组信息并同步分组展示
+  await loadModelFieldGroupsForPreview(id)
 }
 
 // 模型节点点击
@@ -1127,7 +1339,9 @@ const bindFieldsToModel = async (modelId: number) => {
   }
 
   try {
-    const fieldAssignments = boundFields.value.map((field) => {
+    const fieldAssignments = boundFields.value
+      .filter((field) => !isBaseField(field))
+      .map((field) => {
       const fieldId = field.id || field.field?.id
       const prop = getBoundFieldProp(field)
       const defaultValue = field.isInherited
@@ -1358,6 +1572,20 @@ const openFieldBindingDialog = () => {
   fieldBindingDialogVisible.value = true
 }
 
+// 编辑模型
+const handleEditModel = async (model: any) => {
+  if (!model || !model.id) {
+    ElMessage.warning('模型信息不完整')
+    return
+  }
+
+  // 打开模型信息弹窗
+  editingModelId.value = model.id
+  editingModelName.value = model.name || ''
+  editingModelDescription.value = model.description || ''
+  modelInfoDialogVisible.value = true
+}
+
 // 从预览模式切换到编辑模式并打开字段绑定弹窗
 const handleEditFromPreview = async () => {
   if (!selectedNode.value || !selectedNode.value.id) {
@@ -1365,13 +1593,10 @@ const handleEditFromPreview = async () => {
     return
   }
 
-  // 切换到编辑模式
-  isPreviewMode.value = false
-
   // 加载模型数据用于编辑
   await loadModelForEdit(selectedNode.value.id)
-
-  // 打开字段绑定弹窗
+  
+  // 直接打开字段绑定弹窗
   openFieldBindingDialog()
 }
 
@@ -1399,10 +1624,26 @@ const handleFieldBindingConfirm = async () => {
 
     // 提示用户保存成功
     message.success('字段绑定保存成功')
+    
+    // 刷新模型列表
+    await loadModelTree()
   } catch (error: any) {
     console.error('字段绑定保存失败', error)
     message.error('字段绑定保存失败：' + (error?.message || '未知错误'))
   }
+}
+
+// 处理模型信息弹窗成功回调
+const handleModelInfoSuccess = async (modelId: number, _modelName: string) => {
+  // 刷新模型列表
+  await loadModelTree()
+  
+  // 切换到编辑模式并加载模型数据
+  isPreviewMode.value = false
+  await loadModelForEdit(modelId)
+  
+  // 打开字段绑定弹窗
+  openFieldBindingDialog()
 }
 
 
@@ -1522,9 +1763,9 @@ defineExpose({ open })
     padding-right: 8px;
     cursor: move;
 
-    &:hover {
-      background-color: #f5f7fa;
-    }
+    // &:hover {
+    //   background-color: #f5f7fa;
+    // }
 
     .tree-node-main {
       display: flex;
@@ -1633,6 +1874,78 @@ defineExpose({ open })
       flex: 1;
     }
   }
+}
+
+.preview-field-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview-field-group {
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.preview-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  cursor: pointer;
+  user-select: none;
+  background: #f5f7fa;
+
+  &:hover {
+    background: #eef5ff;
+  }
+
+  .preview-group-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .group-color-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .group-name {
+    font-weight: 500;
+    color: #303133;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-field-count {
+    color: #909399;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .preview-group-toggle-icon {
+    color: #606266;
+    flex-shrink: 0;
+  }
+}
+
+.preview-group-fields {
+  padding: 10px 12px 4px 12px;
+}
+
+.preview-group-empty {
+  padding: 6px 0 10px 0;
+}
+
+.preview-ungrouped {
+  margin-top: 10px;
 }
 
 .template-model-form {

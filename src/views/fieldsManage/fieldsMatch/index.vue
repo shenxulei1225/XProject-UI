@@ -817,6 +817,15 @@ const handleModelCardDrop = async (model, event) => {
     return
   }
 
+  // 基础字段无需写入 batch-assign
+  const source = String(draggedField.value?.fieldSource ?? draggedField.value?.source ?? '').toUpperCase()
+  const editable = draggedField.value?.editable as boolean | undefined
+  const deletable = (draggedField.value?.removable ?? draggedField.value?.deletable) as boolean | undefined
+  if (source === 'BASE' || source === 'SYSTEM' || source === 'BUILTIN' || editable === false || deletable === false) {
+    ElMessage.info('基础字段无需分配')
+    return
+  }
+
   try {
     await BusinessModelApi.assignFieldsToModel({
       modelId: model.id,

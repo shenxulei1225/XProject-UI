@@ -360,6 +360,18 @@ const modelFields = ref<ModelField[]>([])
 // 字段相关
 const availableFields = ref<FieldInfo[]>([])
 const selectedFieldIds = ref<number[]>([])
+
+// 基础字段不需要写入 models/fields/batch-assign
+const isBaseField = (fieldItem: any) => {
+  if (!fieldItem) return false
+  const source = String(fieldItem.fieldSource ?? fieldItem.source ?? '').toUpperCase()
+  const editable = fieldItem.editable as boolean | undefined
+  const deletable = (fieldItem.removable ?? fieldItem.deletable) as boolean | undefined
+  if (source === 'BASE' || source === 'SYSTEM' || source === 'BUILTIN') return true
+  if (editable === false) return true
+  if (deletable === false) return true
+  return false
+}
 const fieldDialogVisible = ref(false)
 const fieldForm = reactive<FieldForm>({
   name: '',
@@ -805,9 +817,13 @@ const createCustomModel = async () => {
     })
     
     if (selectedFieldIds.value.length > 0) {
+      const selectedFields = selectedFieldIds.value
+        .map(id => availableFields.value.find((f: any) => f?.id === id))
+        .filter(Boolean)
+      const writableIds = selectedFields.filter((f: any) => !isBaseField(f)).map((f: any) => f.id)
       await BusinessModelApi.assignFieldsToModel({
         modelId,
-        fieldAssignments: selectedFieldIds.value.map(fieldId => ({
+        fieldAssignments: writableIds.map(fieldId => ({
           fieldId,
           required: false
         }))

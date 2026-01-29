@@ -3,6 +3,8 @@
     v-model="dialogVisible"
     title="字段绑定"
     width="1200px"
+    class="field-binding-dialog"
+    top="5vh"
     :close-on-click-modal="false"
     @closed="handleClosed"
   >
@@ -15,10 +17,14 @@
             :bound-fields-form-data="boundFieldsFormData"
             :view-mode="boundFieldsViewMode"
             :is-drag-over="isBindingDragOver"
+            :group-refresh-key="groupRefreshKey"
             :dragged-field="draggedField"
             :dragged-template="props.draggedTemplate"
             :dragged-model="props.draggedModel"
+            :model-id="props.modelId"
             @update:bound-fields="handleUpdateBoundFields"
+            @grouping-change="handleGroupingChange"
+            @refresh-bound-fields="handleRefreshBoundFields"
             @update:bound-fields-form-data="handleUpdateBoundFieldsFormData"
             @update:view-mode="handleUpdateViewMode"
             @unbind-field="handleUnbindField"
@@ -26,6 +32,7 @@
             @drag-over="handleBindingDragOver"
             @drag-leave="handleBindingDragLeave"
             @drop="handleBindingDrop"
+            @external-field-drop-to-group="handleExternalFieldDropToGroup"
           />
         </div>
       </div>
@@ -35,7 +42,7 @@
         <el-card shadow="never" class="panel-card" ref="fieldPoolCardRef">
           <template #header>
             <div class="card-header">
-              <div class="card-title">字段池
+              <div class="card-title">字段库
                 <span style="font-size: 12px; color: #909399; margin-left: 10px;">可拖动字段至左侧进行绑定</span>
               </div>
               <div class="card-actions">
@@ -74,6 +81,7 @@
             </div>
           </template>
 
+          <el-divider>字段库字段分组</el-divider>
           <div
             class="field-pool-container"
             @dragover="handleFieldPoolDragOver"
@@ -265,16 +273,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, reactive } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Search } from '@element-plus/icons-vue'
 import * as FieldApi from '@/api/fields'
 import { TemplateModelApi } from '@/api/template'
-import { getModelFields } from '@/api/businessModels'
+import { getModelFields, assignFieldsToModel, assignFieldToGroup, unassignFieldFromModel, listModelFieldGroups, reorderGroupFields } from '@/api/businessModels'
 import BoundFieldsPanel from './BoundFieldsPanel.vue'
 import FieldDialog from '../FieldDialog.vue'
 import { DynamicFieldRenderer } from './field'
-import { useMessage } from '@/hooks/web/useMessage'
+
 
 defineOptions({ name: 'FieldBindingDialog' })
 
@@ -306,7 +314,7 @@ const emit = defineEmits<{
   'closed': []
 }>()
 
-const message = useMessage()
+// const message = useMessage() // 已弃用：此组件内统一使用 ElMessage
 
 const dialogVisible = computed({
   get: () => props.modelValue,
@@ -340,6 +348,8 @@ const isBindingDragOver = ref(false)
 const boundFieldsViewMode = ref<'edit' | 'preview'>('edit')
 const draggedField = ref<any | null>(null)
 const isDraggingField = ref(false)
+// 用于通知左侧 BoundFieldsPanel 强制刷新“模型字段分组”配置
+const groupRefreshKey = ref(0)
 
 // 自动滚动相关
 let autoScrollInterval: NodeJS.Timeout | null = null
@@ -347,9 +357,180 @@ const autoScrollSpeed = 10
 const autoScrollThreshold = 50
 const lastDragMouseY = ref<number | null>(null)
 
+// 拖拽预览 DOM（仅显示字段名称的蓝色块）
+let fieldDragPreviewEl: HTMLElement | null = null
+
+const createFieldDragPreview = (label: string) => {
+  if (fieldDragPreviewEl) {
+    fieldDragPreviewEl.remove()
+    fieldDragPreviewEl = null
+  }
+  const el = document.createElement('div')
+  el.textContent = label || ''
+  Object.assign(el.style, {
+    position: 'fixed',
+    top: '0',
+    left: '0',
+    zIndex: '9999',
+    padding: '4px 10px',
+    background: '#409EFF',
+    color: '#fff',
+    borderRadius: '3px',
+    fontSize: '12px',
+    lineHeight: '20px',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+    pointerEvents: 'none',
+    whiteSpace: 'nowrap'
+  } as CSSStyleDeclaration)
+  document.body.appendChild(el)
+  fieldDragPreviewEl = el
+  return el
+}
+
+const destroyFieldDragPreview = () => {
+  if (fieldDragPreviewEl) {
+    fieldDragPreviewEl.remove()
+    fieldDragPreviewEl = null
+  }
+}
+
 // 原始数据（用于判断是否有改动）
 const originalBoundFields = ref<any[]>([])
 const originalBoundFieldsFormData = ref<Record<string, any>>({})
+
+// ========== 实时同步（自动保存绑定字段）==========
+const enableAutoSync = ref(false)
+const syncing = ref(false)
+let syncTimer: number | null = null
+let lastSyncToastAt = 0
+
+// 用于在 props 尚未刷新时，也能拿到最新值
+const latestBoundFields = ref<any[]>([])
+const latestBoundFieldsFormData = ref<Record<string, any>>({})
+
+// 是否为基础字段（基础字段不需要写入 batch-assign 的 fieldAssignments）
+// 与 BoundFieldsPanel.vue 保持一致：只依据 source/fieldSource 及 editable/deletable 显式标记判断
+const isBaseField = (fieldItem: any) => {
+  if (!fieldItem) return false
+  const field = fieldItem.field || fieldItem
+  const source = String(
+    fieldItem.fieldSource ??
+      fieldItem.source ??
+      field?.fieldSource ??
+      field?.source ??
+      ''
+  ).toUpperCase()
+
+  const editable = (fieldItem.editable ?? field?.editable) as boolean | undefined
+  const deletable = (fieldItem.removable ??
+    fieldItem.deletable ??
+    field?.removable ??
+    field?.deletable) as boolean | undefined
+
+  if (source === 'BASE') return true
+  if (editable === false) return true
+  if (deletable === false) return true
+  return false
+}
+
+const refreshLatestFromProps = () => {
+  latestBoundFields.value = props.boundFields || []
+  latestBoundFieldsFormData.value = props.boundFieldsFormData || {}
+}
+
+const scheduleSync = () => {
+  if (!enableAutoSync.value) return
+  if (!props.modelId) return
+  if (!dialogVisible.value) return
+
+  if (syncTimer) {
+    window.clearTimeout(syncTimer)
+    syncTimer = null
+  }
+  syncTimer = window.setTimeout(() => {
+    void syncModelBindings()
+  }, 300)
+}
+
+const buildModelFieldAssignments = (fields: any[], formData: Record<string, any>) => {
+  // 基础字段不需要写入该接口：仅提交“可写字段”
+  const writableFields = (fields || []).filter((f: any) => !isBaseField(f))
+
+  // 确保 sort 连续、稳定（仅针对可写字段）
+  const normalized = writableFields.map((f: any, idx: number) => ({ ...f, sort: f?.sort ?? idx + 1 }))
+  normalized.forEach((f: any, idx: number) => {
+    f.sort = idx + 1
+  })
+
+  return normalized
+    .map((field: any) => {
+      const fieldId = field.id || field.field?.id
+      if (!fieldId) return null
+
+      const prop = getBoundFieldProp(field)
+      const defaultValue = field.isInherited
+        ? (field.defaultValue ?? null)
+        : (formData?.[prop] ?? field.defaultValue ?? null)
+
+      const assignment: any = {
+        fieldId,
+        required: !!field.required,
+        defaultValue,
+        sort: field.sort || 0,
+        isInherited: !!field.isInherited
+      }
+
+      // ENUM：带上 options（后端若不需要会忽略）
+      const fieldType = getBoundFieldType(field)
+      if (fieldType === 'ENUM') {
+        const enumOptions = getBoundEnumOptions(field)
+        if (enumOptions && enumOptions.length > 0) {
+          assignment.options = JSON.stringify(enumOptions)
+        }
+      }
+
+      // 分组信息（若后端支持保存也一并带上；不支持会忽略）
+      if (field.fieldGroupId) {
+        assignment.fieldGroupId = field.fieldGroupId
+      }
+
+      return assignment
+    })
+    .filter(Boolean)
+}
+
+const syncModelBindings = async () => {
+  if (!props.modelId) return
+  if (!dialogVisible.value) return
+
+  // 取最新值（避免父组件尚未回传 props）
+  const fields = latestBoundFields.value || props.boundFields || []
+  const formData = latestBoundFieldsFormData.value || props.boundFieldsFormData || {}
+
+  syncing.value = true
+  try {
+    console.log('当前参与 batch-assign 的字段列表 fields =', fields)  // 临时日志
+  const fieldAssignments = buildModelFieldAssignments(fields, formData)
+  console.log('即将提交的 fieldAssignments =', fieldAssignments)      // 临时日志
+    await assignFieldsToModel({
+      modelId: props.modelId,
+      fieldAssignments
+    })
+
+    // 自动保存成功后，把“原始态”更新掉，避免关闭时提示未保存
+    originalBoundFields.value = JSON.parse(JSON.stringify(fields))
+    originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(formData))
+  } catch (error: any) {
+    console.error('实时同步字段绑定失败', error)
+    const now = Date.now()
+    if (now - lastSyncToastAt > 2500) {
+      lastSyncToastAt = now
+      ElMessage.error(error?.message || '字段绑定实时同步失败，请稍后重试')
+    }
+  } finally {
+    syncing.value = false
+  }
+}
 
 // 字段搜索结果
 const filteredFields = computed(() => {
@@ -784,6 +965,13 @@ const handleFieldDragStart = (field: any, event: DragEvent) => {
   draggedField.value = field
   isDraggingField.value = true
   if (event.dataTransfer) {
+    // 自定义拖拽预览：蓝底字段名
+    const label = field.name || field.fieldName || ''
+    const preview = createFieldDragPreview(label)
+    const offsetX = preview.offsetWidth / 2
+    const offsetY = preview.offsetHeight / 2
+    event.dataTransfer.setDragImage(preview, offsetX, offsetY)
+
     event.dataTransfer.effectAllowed = 'all'
     event.dataTransfer.setData('application/field', JSON.stringify(field))
   }
@@ -809,6 +997,7 @@ const handleFieldDragEnd = () => {
     draggedField.value = null
     isDraggingField.value = false
     lastDragMouseY.value = null
+    destroyFieldDragPreview()
   }, 200)
 }
 
@@ -969,36 +1158,33 @@ const handleBindingDrop = async (event: DragEvent) => {
       
       let addedCount = 0
       let skippedCount = 0
-      
+
+      const baseFields = [...(latestBoundFields.value || props.boundFields || [])]
+      const newFormData = { ...(latestBoundFieldsFormData.value || props.boundFieldsFormData || {}) }
+
       for (const item of fieldsList) {
         const field = item.field || item
         const fieldId = field.id
-        
-        const exists = props.boundFields.find((f: any) => (f.id || f.field?.id) === fieldId)
+
+        const exists = baseFields.find((f: any) => (f.id || f.field?.id) === fieldId)
         if (exists) {
           skippedCount++
           continue
         }
-        
+
         const fieldConfig = {
           ...field,
           id: field.id,
           required: item.required || false,
           defaultValue: item.defaultValue || null,
-          sort: props.boundFields.length + 1,
+          sort: baseFields.length + 1,
           isInherited: false
         }
-        
-        const newBoundFields = [...props.boundFields, fieldConfig]
-        emit('update:boundFields', newBoundFields)
-        
+        baseFields.push(fieldConfig)
         addedCount++
-        
-        // 初始化表单数据
+
         const prop = getBoundFieldProp(fieldConfig)
         const fieldType = getBoundFieldType(fieldConfig)
-        const newFormData = { ...props.boundFieldsFormData }
-        
         if (item.defaultValue !== undefined && item.defaultValue !== null) {
           newFormData[prop] = item.defaultValue
         } else {
@@ -1019,16 +1205,22 @@ const handleBindingDrop = async (event: DragEvent) => {
             case 'DATETIME':
               newFormData[prop] = null
               break
-            case 'ENUM':
+            case 'ENUM': {
               const enumOptions = getBoundEnumOptions(fieldConfig)
               newFormData[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
               break
+            }
             default:
               newFormData[prop] = ''
           }
         }
-        emit('update:boundFieldsFormData', newFormData)
       }
+
+      latestBoundFields.value = baseFields
+      latestBoundFieldsFormData.value = newFormData
+      emit('update:boundFields', baseFields)
+      emit('update:boundFieldsFormData', newFormData)
+      scheduleSync()
       
       if (addedCount > 0) {
         ElMessage.success(`成功添加 ${addedCount} 个字段${skippedCount > 0 ? `，跳过 ${skippedCount} 个已存在的字段` : ''}`)
@@ -1056,36 +1248,33 @@ const handleBindingDrop = async (event: DragEvent) => {
       
       let addedCount = 0
       let skippedCount = 0
-      
+
+      const baseFields = [...(latestBoundFields.value || props.boundFields || [])]
+      const newFormData = { ...(latestBoundFieldsFormData.value || props.boundFieldsFormData || {}) }
+
       for (const item of fieldsList) {
         const field = item.field || item
         const fieldId = field.id
-        
-        const exists = props.boundFields.find((f: any) => (f.id || f.field?.id) === fieldId)
+
+        const exists = baseFields.find((f: any) => (f.id || f.field?.id) === fieldId)
         if (exists) {
           skippedCount++
           continue
         }
-        
+
         const fieldConfig = {
           ...field,
           id: field.id,
           required: item.required || false,
           defaultValue: item.defaultValue || null,
-          sort: props.boundFields.length + 1,
+          sort: baseFields.length + 1,
           isInherited: false
         }
-        
-        const newBoundFields = [...props.boundFields, fieldConfig]
-        emit('update:boundFields', newBoundFields)
-        
+        baseFields.push(fieldConfig)
         addedCount++
-        
-        // 初始化表单数据
+
         const prop = getBoundFieldProp(fieldConfig)
         const fieldType = getBoundFieldType(fieldConfig)
-        const newFormData = { ...props.boundFieldsFormData }
-        
         if (item.defaultValue !== undefined && item.defaultValue !== null) {
           newFormData[prop] = item.defaultValue
         } else {
@@ -1106,16 +1295,22 @@ const handleBindingDrop = async (event: DragEvent) => {
             case 'DATETIME':
               newFormData[prop] = null
               break
-            case 'ENUM':
+            case 'ENUM': {
               const enumOptions = getBoundEnumOptions(fieldConfig)
               newFormData[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
               break
+            }
             default:
               newFormData[prop] = ''
           }
         }
-        emit('update:boundFieldsFormData', newFormData)
       }
+
+      latestBoundFields.value = baseFields
+      latestBoundFieldsFormData.value = newFormData
+      emit('update:boundFields', baseFields)
+      emit('update:boundFieldsFormData', newFormData)
+      scheduleSync()
       
       if (addedCount > 0) {
         ElMessage.success(`成功添加 ${addedCount} 个字段${skippedCount > 0 ? `，跳过 ${skippedCount} 个已存在的字段` : ''}`)
@@ -1150,6 +1345,7 @@ const handleBindingDrop = async (event: DragEvent) => {
   }
 
   const newBoundFields = [...props.boundFields, fieldConfig]
+  latestBoundFields.value = newBoundFields
   emit('update:boundFields', newBoundFields)
 
   const prop = getBoundFieldProp(fieldConfig)
@@ -1180,9 +1376,134 @@ const handleBindingDrop = async (event: DragEvent) => {
     default:
       newFormData[prop] = ''
   }
+  latestBoundFieldsFormData.value = newFormData
   emit('update:boundFieldsFormData', newFormData)
+  scheduleSync()
 
   draggedField.value = null
+}
+
+// 从右侧字段库将“字段”直接拖拽到左侧某个分组时：
+// 1）先确保字段已绑定到当前模型（若已绑定则跳过本地新增，但仍会同步一次）
+// 2）调用 syncModelBindings，把当前绑定字段整体写入模型（assignFieldsToModel）
+// 3）调用 assignFieldToGroup，将该字段加入指定的模型字段分组（建立 assignment.fieldGroupId 等旧逻辑依赖）
+// 4）若有精确插入位置（targetFieldId + position），则调用 reorderGroupFields，一次性重排该分组内字段顺序
+// 顺序上严格满足“先绑定字段 -> 再更新分组 -> 再按期望顺序重排”的业务期望
+const handleExternalFieldDropToGroup = async (payload: { groupId: number; targetFieldId?: number; position?: 'before' | 'after' }) => {
+  const { groupId, targetFieldId, position } = payload
+  if (!props.modelId) return
+
+  const field = draggedField.value
+  if (!field || !field.id) {
+    return
+  }
+
+  const fieldId = field.id
+
+  try {
+    // 先保证左侧本地状态中已经包含该字段（如果已经存在则只做分组）
+    const currentFields = latestBoundFields.value || props.boundFields || []
+    const exists = currentFields.find((f: any) => (f.id || f.field?.id) === fieldId)
+
+    let nextFields = currentFields
+    let nextFormData = latestBoundFieldsFormData.value || props.boundFieldsFormData || {}
+
+    if (!exists) {
+      // 复用 handleBindingDrop 中“字段拖拽绑定”的初始化规则
+      const fieldConfig: any = {
+        ...field,
+        required: false,
+        defaultValue: null,
+        sort: currentFields.length + 1
+      }
+
+      nextFields = [...currentFields, fieldConfig]
+      latestBoundFields.value = nextFields
+      emit('update:boundFields', nextFields)
+
+      const prop = getBoundFieldProp(fieldConfig)
+      const fieldType = getBoundFieldType(fieldConfig)
+      nextFormData = { ...nextFormData }
+
+      switch (fieldType) {
+        case 'BOOLEAN':
+          nextFormData[prop] = false
+          break
+        case 'INTEGER':
+        case 'FLOAT':
+        case 'NUMBER':
+          nextFormData[prop] = null
+          break
+        case 'STRING':
+        case 'TEXT':
+          nextFormData[prop] = ''
+          break
+        case 'DATE':
+        case 'DATETIME':
+          nextFormData[prop] = null
+          break
+        case 'ENUM': {
+          const enumOptions = getBoundEnumOptions(fieldConfig)
+          nextFormData[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+          break
+        }
+        default:
+          nextFormData[prop] = ''
+      }
+
+      latestBoundFieldsFormData.value = nextFormData
+      emit('update:boundFieldsFormData', nextFormData)
+    }
+
+    // 无论本地是否刚刚新增，都显式同步一次模型绑定字段 -> 确保“字段与模型的绑定关系”已建立
+    await syncModelBindings()
+
+    // 然后将字段加入指定分组（模型字段分组），确保旧逻辑中的 assignment.fieldGroupId 也同步更新
+    await assignFieldToGroup(props.modelId, fieldId, groupId)
+
+    // 如果存在精确插入位置（拖拽到分组内某个字段的前/后），则基于当前配置重排该分组字段顺序
+    if (targetFieldId && position) {
+      const groupsRes: any = await listModelFieldGroups(props.modelId)
+      const groups = Array.isArray(groupsRes) ? groupsRes : (groupsRes?.data || groupsRes?.list || [])
+      const targetGroup = groups.find((g: any) => g?.id === groupId)
+
+      const currentIds: number[] = (targetGroup?.fields || [])
+        .map((ref: any) => ref?.fieldId)
+        .filter((id: any) => id != null)
+
+      // 如果当前配置中还没有该字段（通常 assignFieldToGroup 会把它追加到末尾），则先追加再参与重排
+      if (!currentIds.includes(fieldId)) {
+        currentIds.push(fieldId)
+      }
+
+      const idsWithoutDragged = currentIds.filter((id: any) => id !== fieldId)
+      const targetIndex = idsWithoutDragged.indexOf(targetFieldId)
+
+      let insertIndex = idsWithoutDragged.length
+      if (targetIndex >= 0) {
+        insertIndex = position === 'after' ? targetIndex + 1 : targetIndex
+      }
+      if (insertIndex < 0) insertIndex = 0
+      if (insertIndex > idsWithoutDragged.length) insertIndex = idsWithoutDragged.length
+
+      idsWithoutDragged.splice(insertIndex, 0, fieldId)
+
+      await reorderGroupFields(props.modelId, groupId, idsWithoutDragged)
+    }
+
+    // 为了让左侧分组展示立刻同步：
+    // 1）先从后端刷新已绑定字段（包含最新的 fieldGroupId 等信息）
+    await handleRefreshBoundFields()
+    // 2）再通过改变 groupRefreshKey，通知左侧 BoundFieldsPanel 重新拉取一次“模型字段分组”配置
+    groupRefreshKey.value++
+  } catch (error: any) {
+    console.error('字段拖拽到分组并绑定失败', error)
+    ElMessage.error(error?.message || '字段拖拽到分组失败，请稍后重试')
+  } finally {
+    // 不论成功与否，都结束本次拖拽态
+    draggedField.value = null
+    isDraggingField.value = false
+  }
 }
 
 // 更新已绑定字段
@@ -1191,12 +1512,114 @@ const handleUpdateBoundFields = (fields: any[]) => {
   fields.forEach((field: any, index: number) => {
     field.sort = index + 1
   })
+  latestBoundFields.value = fields
   emit('update:boundFields', fields)
+  scheduleSync()
+}
+
+// 左侧“模型字段分组”拖拽：只更新本地状态，不触发 batch-assign 自动同步
+// 分组持久化由 /system/model-field-group-assignment/* 接口完成
+const handleGroupingChange = (fields: any[]) => {
+  latestBoundFields.value = fields
+  emit('update:boundFields', fields)
+  // 注意：不 scheduleSync()
+}
+
+// 左侧分组拖拽完成后：从后端刷新（学习右侧字段池拖拽的“松手后请求+刷新”体验）
+const handleRefreshBoundFields = async () => {
+  if (!props.modelId) return
+  try {
+    const fieldsRes: any = await getModelFields(props.modelId)
+    const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
+
+    const prevFields = latestBoundFields.value || props.boundFields || []
+    const prevFormData = latestBoundFieldsFormData.value || props.boundFieldsFormData || {}
+
+    // 以本地未保存编辑为准（required/默认值），分组/排序以服务端为准
+    const prevById = new Map<any, any>()
+    prevFields.forEach((f: any) => {
+      const fid = f?.id || f?.field?.id
+      if (fid != null) prevById.set(fid, f)
+    })
+
+    const nextFields: any[] = []
+    const nextFormData: Record<string, any> = { ...prevFormData }
+
+    for (const item of fieldsList) {
+      const field = item?.field || item
+      const fieldId = field?.id
+      if (!fieldId) continue
+
+      const local = prevById.get(fieldId)
+      const merged: any = {
+        ...field,
+        id: fieldId,
+        required: local?.required ?? item?.required ?? false,
+        defaultValue: local?.defaultValue ?? item?.defaultValue ?? null,
+        sort: item?.sort ?? field?.sort ?? 0,
+        isInherited: !!(item?.isInherited ?? field?.isInherited),
+        fieldGroupId: item?.fieldGroupId ?? field?.fieldGroupId ?? null
+      }
+      nextFields.push(merged)
+
+      // 保留用户已经编辑过的表单值；没有的话再按默认值初始化
+      const prop = getBoundFieldProp(merged)
+      if (nextFormData[prop] === undefined) {
+        if (merged.defaultValue !== undefined && merged.defaultValue !== null) {
+          nextFormData[prop] = merged.defaultValue
+        } else {
+          const fieldType = getBoundFieldType(merged)
+          switch (fieldType) {
+            case 'BOOLEAN':
+              nextFormData[prop] = false
+              break
+            case 'INTEGER':
+            case 'FLOAT':
+            case 'NUMBER':
+              nextFormData[prop] = null
+              break
+            case 'STRING':
+            case 'TEXT':
+              nextFormData[prop] = ''
+              break
+            case 'DATE':
+            case 'DATETIME':
+              nextFormData[prop] = null
+              break
+            case 'ENUM': {
+              const enumOptions = getBoundEnumOptions(merged)
+              nextFormData[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+              break
+            }
+            default:
+              nextFormData[prop] = ''
+          }
+        }
+      }
+    }
+
+    // 规范 sort
+    nextFields
+      .sort((a: any, b: any) => Number(a?.sort ?? 0) - Number(b?.sort ?? 0))
+      .forEach((f: any, idx: number) => {
+        f.sort = idx + 1
+      })
+
+    latestBoundFields.value = nextFields
+    latestBoundFieldsFormData.value = nextFormData
+    emit('update:boundFields', nextFields)
+    emit('update:boundFieldsFormData', nextFormData)
+  } catch (error: any) {
+    console.error('刷新已绑定字段失败', error)
+    ElMessage.error(error?.message || '刷新已绑定字段失败')
+  }
 }
 
 // 更新已绑定字段表单数据
 const handleUpdateBoundFieldsFormData = (data: Record<string, any>) => {
+  latestBoundFieldsFormData.value = data
   emit('update:boundFieldsFormData', data)
+  scheduleSync()
 }
 
 // 更新视图模式
@@ -1209,20 +1632,51 @@ const handleFocusFieldFromBound = (fieldId: number | string) => {
   scrollToFieldInPool(fieldId)
 }
 
-// 解除绑定字段
-const handleUnbindField = (fieldId: number | string) => {
-  const fieldItem = props.boundFields.find((f: any) => (f.id || f.field?.id) === fieldId)
-  if (fieldItem) {
-    const prop = getBoundFieldProp(fieldItem)
-    const newFormData = { ...props.boundFieldsFormData }
-    delete newFormData[prop]
-    emit('update:boundFieldsFormData', newFormData)
+// 解除绑定字段（调用后端 /system/business/models/fields/unassign 接口）
+const handleUnbindField = async (fieldId: number | string) => {
+  if (!props.modelId) {
+    ElMessage.error('模型ID不存在，无法解除字段绑定')
+    return
   }
-  const newBoundFields = props.boundFields.filter((f: any) => (f.id || f.field?.id) !== fieldId)
-  newBoundFields.forEach((field, index) => {
-    field.sort = index + 1
-  })
-  emit('update:boundFields', newBoundFields)
+
+  const fieldItem = props.boundFields.find((f: any) => (f.id || f.field?.id) === fieldId)
+  if (!fieldItem) {
+    ElMessage.error('未找到要解除绑定的字段')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      '确定要解除该字段与当前模型的关联吗？\n解除前系统会检查是否有业务实体正在使用该字段，若存在可能会提示或阻止操作。',
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    await unassignFieldFromModel({
+      modelId: props.modelId,
+      fieldId: fieldItem.id || fieldItem.field?.id
+    })
+
+    ElMessage.success('字段已从模型中解除关联')
+
+    // 从后端刷新最新的已绑定字段列表与表单数据
+    await handleRefreshBoundFields()
+
+    // 刷新后，将当前状态作为“原始态”，避免关闭弹窗时误判为未保存
+    originalBoundFields.value = JSON.parse(JSON.stringify(latestBoundFields.value || []))
+    originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(latestBoundFieldsFormData.value || {}))
+  } catch (error: any) {
+    if (error === 'cancel' || error?.message === 'cancel') {
+      // 用户取消确认，不做处理
+      return
+    }
+    console.error('解除模型与字段的关联失败', error)
+    ElMessage.error(error?.message || '解除模型与字段的关联失败')
+  }
 }
 
 // 判断字段绑定是否有改动
@@ -1257,11 +1711,22 @@ const hasFieldBindingChanges = () => {
 
 // 处理确认
 const handleConfirm = () => {
+  // 先把最后一次变更同步掉（防止用户刚拖完就点确定）
+  scheduleSync()
   emit('confirm')
 }
 
 // 处理关闭
 const handleClose = async () => {
+  // 开启自动同步时，尝试先同步一次，再决定是否需要提示
+  if (enableAutoSync.value && props.modelId) {
+    if (syncTimer) {
+      window.clearTimeout(syncTimer)
+      syncTimer = null
+    }
+    await syncModelBindings()
+  }
+
   if (hasFieldBindingChanges()) {
     try {
       await ElMessageBox.confirm(
@@ -1295,11 +1760,32 @@ watch(() => props.modelValue, (newVal) => {
   if (newVal) {
     originalBoundFields.value = JSON.parse(JSON.stringify(props.boundFields))
     originalBoundFieldsFormData.value = JSON.parse(JSON.stringify(props.boundFieldsFormData))
+    refreshLatestFromProps()
     // 加载字段列表和分组列表
     loadFieldList()
     loadFieldGroupList()
+
+    // 打开弹窗后再开启自动同步，避免初始化触发接口
+    enableAutoSync.value = false
+    void nextTick().then(() => {
+      enableAutoSync.value = true
+    })
+  } else {
+    enableAutoSync.value = false
+    if (syncTimer) {
+      window.clearTimeout(syncTimer)
+      syncTimer = null
+    }
   }
 })
+
+watch(() => props.boundFields, () => {
+  refreshLatestFromProps()
+}, { deep: true })
+
+watch(() => props.boundFieldsFormData, () => {
+  refreshLatestFromProps()
+}, { deep: true })
 
 onMounted(() => {
   if (props.modelValue) {
@@ -1323,7 +1809,7 @@ defineExpose({
   display: flex;
   flex-direction: row;
   gap: 36px;
-  height: 600px;
+  height: calc(90vh - 120px);
   min-height: 0;
 }
 
@@ -1362,6 +1848,7 @@ defineExpose({
   :deep(.el-card__body) {
     flex: 1;
     min-height: 0;
+    padding-top: 0;
     overflow-y: auto;
     overflow-x: hidden;
   }
@@ -1552,5 +2039,12 @@ defineExpose({
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+:deep(.field-binding-dialog) {
+  .el-dialog__body {
+    max-height: calc(90vh - 120px);
+    overflow: hidden;
+  }
 }
 </style>

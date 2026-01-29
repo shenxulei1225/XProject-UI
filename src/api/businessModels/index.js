@@ -127,3 +127,78 @@ export const getBusinessModelsBatch = (ids) => {
 export const getModelFieldsBatch = (modelIds) => {
   return request.get({ url: '/system/business/models/fields/batch', params: { modelIds: modelIds.join(',') } })
 }
+
+// ========== 模型字段分组相关接口 ==========
+
+// 创建模型字段分组
+// data.modelId 模型ID（必填）
+// data.name 分组名称（必填）
+// data.color 分组颜色（可选，默认#409eff）
+// data.sort 排序顺序（可选）
+export const createModelFieldGroup = (data) => {
+  return request.post({ url: '/system/model-field-group/create', data })
+}
+
+// 更新模型字段分组
+// data.modelId 模型ID（必填）
+// data.id 分组ID（必填）
+// data.name 分组名称（必填）
+// data.color 分组颜色（可选）
+// data.sort 排序顺序（可选）
+export const updateModelFieldGroup = (data) => {
+  return request.put({ url: '/system/model-field-group/update', data })
+}
+
+// 删除模型字段分组
+// modelId 模型ID（必填）
+// groupId 分组ID（必填）
+export const deleteModelFieldGroup = (modelId, groupId) => {
+  return request.delete({ url: '/system/model-field-group/delete', params: { modelId, groupId } })
+}
+
+// 获取模型字段分组详情
+// modelId 模型ID（必填）
+// groupId 分组ID（必填）
+export const getModelFieldGroup = (modelId, groupId) => {
+  return request.get({ url: '/system/model-field-group/get', params: { modelId, groupId } })
+}
+
+// 根据模型ID查询字段分组列表
+// modelId 模型ID（必填）
+export const listModelFieldGroups = (modelId) => {
+  return request.get({ url: '/system/model-field-group/list', params: { modelId } })
+}
+
+// 将字段分配到分组
+// modelId 模型ID（必填）
+// fieldId 字段ID（必填）
+// groupId 分组ID（必填）
+export const assignFieldToGroup = (modelId, fieldId, groupId) => {
+  return request.post({ url: '/system/model-field-group-assignment/assign', params: { modelId, fieldId, groupId } })
+}
+
+// 从分组移除字段
+// modelId 模型ID（必填）
+// fieldId 字段ID（必填）
+export const unassignFieldFromGroup = (modelId, fieldId) => {
+  return request.delete({ url: '/system/model-field-group-assignment/unassign', params: { modelId, fieldId } })
+}
+
+// 获取分组下的字段列表
+// modelId 模型ID（必填）
+// groupId 分组ID（必填）
+export const getFieldsByGroup = (modelId, groupId) => {
+  return request.get({ url: '/system/model-field-group-assignment/fields', params: { modelId, groupId } })
+}
+
+// 重排分组内字段顺序
+// modelId 模型ID（必填）
+// groupId 分组ID（必填）
+// fieldIds 字段ID数组（必填），按期望顺序排列
+export const reorderGroupFields = (modelId, groupId, fieldIds) => {
+  return request.post({
+    url: '/system/model-field-group-assignment/reorder',
+    params: { modelId, groupId },
+    data: fieldIds
+  })
+}

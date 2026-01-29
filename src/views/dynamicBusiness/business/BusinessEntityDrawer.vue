@@ -142,26 +142,88 @@
         </el-popover>
       </el-form-item>
 
-      <el-form-item
-        v-for="field in modelFields"
-        :key="field?.field?.id"
-        :label="field?.field?.name"
-        :prop="`customFields.${field?.field?.id}`"
-        :required="field?.required"
-      >
-        <DynamicFieldRenderer
-          v-model="formData.customFields[field.field.id]"
-          :field="field"
-          :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
-          :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
-          :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
-          :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
-          mode="form"
-          @load-entity-ref-options="loadEntityRefOptions"
-          @open-ref-multi-dialog="handleOpenRefMultiDialog"
-          @clear-ref-multi="handleClearRefMulti"
-        />
-      </el-form-item>
+      <!-- 当模型字段有分组配置时，按分组展示 -->
+      <template v-if="groupedModelFields.groups.length">
+        <!-- 分组字段 -->
+        <div
+          v-for="groupItem in groupedModelFields.groups"
+          :key="groupItem.group.id"
+          class="model-field-group-block"
+        >
+          <el-divider>
+            {{ groupItem.group.name || '未命名分组' }}
+          </el-divider>
+          <el-form-item
+            v-for="field in groupItem.fields"
+            :key="field?.field?.id"
+            :label="field?.field?.name"
+            :prop="`customFields.${field?.field?.id}`"
+            :required="field?.required"
+          >
+            <DynamicFieldRenderer
+              v-model="formData.customFields[field.field.id]"
+              :field="field"
+              :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
+              :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+              :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
+              :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
+              mode="form"
+              @load-entity-ref-options="loadEntityRefOptions"
+              @open-ref-multi-dialog="handleOpenRefMultiDialog"
+              @clear-ref-multi="handleClearRefMulti"
+            />
+          </el-form-item>
+        </div>
+
+        <!-- 未分组字段 -->
+        <template v-if="groupedModelFields.ungrouped.length">
+          <el-divider>未分组</el-divider>
+          <el-form-item
+            v-for="field in groupedModelFields.ungrouped"
+            :key="field?.field?.id"
+            :label="field?.field?.name"
+            :prop="`customFields.${field?.field?.id}`"
+            :required="field?.required"
+          >
+            <DynamicFieldRenderer
+              v-model="formData.customFields[field.field.id]"
+              :field="field"
+              :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
+              :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+              :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
+              :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
+              mode="form"
+              @load-entity-ref-options="loadEntityRefOptions"
+              @open-ref-multi-dialog="handleOpenRefMultiDialog"
+              @clear-ref-multi="handleClearRefMulti"
+            />
+          </el-form-item>
+        </template>
+      </template>
+
+      <!-- 没有分组配置时，保持原来的平铺展示 -->
+      <template v-else>
+        <el-form-item
+          v-for="field in modelFields"
+          :key="field?.field?.id"
+          :label="field?.field?.name"
+          :prop="`customFields.${field?.field?.id}`"
+          :required="field?.required"
+        >
+          <DynamicFieldRenderer
+            v-model="formData.customFields[field.field.id]"
+            :field="field"
+            :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
+            :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+            :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
+            :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
+            mode="form"
+            @load-entity-ref-options="loadEntityRefOptions"
+            @open-ref-multi-dialog="handleOpenRefMultiDialog"
+            @clear-ref-multi="handleClearRefMulti"
+          />
+        </el-form-item>
+      </template>
 
       <el-form-item label="状态" prop="status">
         <el-radio-group v-model="formData.status">
@@ -311,6 +373,8 @@ const formLoading = ref(false)
 const formRef = ref()
 const isEditMode = ref(false)
 const modelFields = ref<ModelField[]>([]) 
+// 模型字段分组（来自模型字段分组配置）
+const modelFieldGroups = ref<any[]>([])
 const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
@@ -337,6 +401,116 @@ const getGroupedEntityRefOptions = (fieldId: number) => {
     options: opts
   }))
 }
+
+// ========== 模型字段分组相关 ==========
+
+// 加载指定模型的字段分组配置
+const loadModelFieldGroups = async (modelId: number) => {
+  try {
+    if (!modelId) {
+      modelFieldGroups.value = []
+      return
+    }
+    const res = await BusinessModelApi.listModelFieldGroups(modelId)
+    const list =
+      (Array.isArray(res) && res) ||
+      // 兼容分页 / 包装格式
+      (res as any)?.list ||
+      (res as any)?.records ||
+      (res as any)?.data ||
+      []
+    modelFieldGroups.value = list
+  } catch (error) {
+    console.error('获取模型字段分组失败', error)
+    modelFieldGroups.value = []
+  }
+}
+
+// 将模型字段按分组拆分，便于表单中分组展示
+const groupedModelFields = computed(() => {
+  const fields = modelFields.value || []
+  const groups = modelFieldGroups.value || []
+
+  // 没有字段，直接返回空
+  if (!fields.length) {
+    return {
+      groups: [] as Array<{ group: any; fields: ModelField[] }>,
+      ungrouped: [] as ModelField[]
+    }
+  }
+
+  // 没有分组配置时，全部作为未分组字段
+  if (!groups.length) {
+    return {
+      groups: [] as Array<{ group: any; fields: ModelField[] }>,
+      ungrouped: fields
+    }
+  }
+
+  // 根据分组配置里的 fields（fieldId + sort）来组织字段
+  const groupedFieldIds = new Set<number>()
+
+  const groupItems = (groups as any[]).map((group) => {
+    const gid = Number(group?.id)
+    if (!Number.isFinite(gid)) {
+      return {
+        group,
+        fields: [] as ModelField[]
+      }
+    }
+
+    const refs = Array.isArray(group?.fields) ? group.fields : []
+
+    const groupFields = refs
+      .map((ref: any) => {
+        const fid =
+          ref?.fieldId ??
+          ref?.field?.id ??
+          ref?.id
+        if (fid == null) return null
+        const field = fields.find(
+          (f) =>
+            f?.field?.id === fid ||
+            (f as any)?.id === fid
+        )
+        if (field) {
+          groupedFieldIds.add(field.field.id)
+        }
+        return field || null
+      })
+      .filter(Boolean) as ModelField[]
+
+    // 分组内字段按分组里的 sort 为主，其次字段自身 sort
+    groupFields.sort((a: any, b: any) => {
+      const afid = a?.field?.id ?? (a as any)?.id
+      const bfid = b?.field?.id ?? (b as any)?.id
+      const aref = refs.find((r: any) => r?.fieldId === afid)
+      const bref = refs.find((r: any) => r?.fieldId === bfid)
+      const as = Number(aref?.sort ?? a?.sort ?? 0)
+      const bs = Number(bref?.sort ?? b?.sort ?? 0)
+      return as - bs
+    })
+
+    return {
+      group,
+      fields: groupFields
+    }
+  })
+
+  // 未分组字段：不在任何分组里的字段
+  const ungrouped = fields
+    .filter((f: any) => {
+      const fid = f?.field?.id ?? f?.id
+      return fid != null && !groupedFieldIds.has(fid)
+    })
+    .slice()
+    .sort((a: any, b: any) => Number(a?.sort ?? 0) - Number(b?.sort ?? 0))
+
+  return {
+    groups: groupItems,
+    ungrouped
+  }
+})
 
 // ========== 关联业务相关状态 ==========
 // 关联业务弹窗显示状态
@@ -821,6 +995,7 @@ const handleClearCategory = () => {
 const handleClearModel = () => {
   formData.value.modelId = null
   modelFields.value = []
+  modelFieldGroups.value = []
   formData.value.customFields = {}
   // 清除字段相关的验证规则
   Object.keys(formRules).forEach(key => {
@@ -875,6 +1050,9 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
     }))
     
     modelFields.value = processedFields
+
+    // 加载模型字段分组配置，用于分组展示
+    await loadModelFieldGroups(modelId)
     
     // 初始化自定义字段对象，使用 fieldId 作为键
     const customFields: Record<number, any> = preserveExisting ? { ...formData.value.customFields } : {}
@@ -986,7 +1164,7 @@ const handleModelChange = async (modelId: number, preserveExisting = false) => {
 }
 
 // 从实体详情响应中设置模型字段信息（优化：减少API调用）
-const setModelFieldsFromResponse = async (fields: any[], preserveExisting = false) => {
+const setModelFieldsFromResponse = async (fields: any[], preserveExisting = false, modelId?: number) => {
   console.log('[setModelFieldsFromResponse] 使用响应中的字段信息:', fields)
 
   // 过滤并验证字段数据，确保数据结构正确
@@ -1027,6 +1205,11 @@ const setModelFieldsFromResponse = async (fields: any[], preserveExisting = fals
   }))
 
   modelFields.value = modelFieldsData
+
+  // 编辑模式下也需要加载字段分组配置
+  if (modelId) {
+    await loadModelFieldGroups(modelId)
+  }
 
   // 初始化自定义字段对象，使用 fieldId 作为键
   const customFields: Record<number, any> = preserveExisting ? { ...formData.value.customFields } : {}
@@ -1089,6 +1272,7 @@ const resetForm = () => {
   parentId.value = null
   originalCategoryId.value = null
   modelFields.value = []
+  modelFieldGroups.value = []
   categoryTreePopoverVisible.value = false
   // 清除关联字段选项缓存
   clearEntityRefOptions()
@@ -1187,8 +1371,8 @@ const openForEdit = async (entity: any) => {
     if (formData.value.modelId) {
       // 优先使用实体详情响应中的字段信息，避免额外API调用
       if (entityData.fields && Array.isArray(entityData.fields) && entityData.fields.length > 0) {
-        // 直接使用响应中的字段信息
-        await setModelFieldsFromResponse(entityData.fields, true)
+        // 直接使用响应中的字段信息（同时加载字段分组）
+        await setModelFieldsFromResponse(entityData.fields, true, formData.value.modelId as number)
       } else {
         // 降级：调用原有的API获取字段信息
         await handleModelChange(formData.value.modelId, true)
