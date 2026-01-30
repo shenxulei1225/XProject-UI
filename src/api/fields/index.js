@@ -69,6 +69,16 @@ export const getFieldGroupList = (params) => {
   return request.get({ url: '/system/field-group/list', params })
 }
 
+// 更新字段分组
+export const updateFieldGroup = (data) => {
+  return request.put({ url: '/system/field-group/update', data })
+}
+
+// 删除字段分组
+export const deleteFieldGroup = (id) => {
+  return request.delete({ url: '/system/field-group/delete', params: { id } })
+}
+
 // 关联字段到分组
 export const associateFieldToGroup = (fieldId, fieldGroupId) => {
   return request.post({ url: '/system/field-group/associate-field', params: { fieldId, fieldGroupId } })

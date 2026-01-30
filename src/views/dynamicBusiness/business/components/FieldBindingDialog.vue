@@ -103,11 +103,35 @@
                 @drop="handleGroupDrop(group.id, $event)"
               >
                 <div class="field-header">
-                  📁
-                  <div class="field-name">{{ group.name }}</div>
-                  <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
-                    ({{ fieldGroupFieldsMap[group.id].length }})
-                  </span>
+                  <div class="field-name-wrap">
+                    📁
+                    <div class="field-name">{{ group.name }}</div>
+                    <span v-if="fieldGroupFieldsMap[group.id]?.length" class="field-count">
+                      ({{ fieldGroupFieldsMap[group.id].length }})
+                    </span>
+                  </div>
+                  <div class="group-actions" @click.stop>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      :icon="Edit"
+                      class="group-edit-btn"
+                      title="编辑分组"
+                      circle
+                      @click="handleEditFieldGroup(group)"
+                    />
+                    <el-button
+                      type="danger"
+                      link
+                      size="small"
+                      :icon="Delete"
+                      class="group-delete-btn"
+                      title="删除分组"
+                      circle
+                      @click="handleDeleteFieldGroup(group)"
+                    />
+                  </div>
                 </div>
               </div>
               <!-- 分组下的字段列表 -->
@@ -244,10 +268,10 @@
     </template>
   </el-dialog>
 
-  <!-- 添加分组弹窗 -->
+  <!-- 添加/编辑分组弹窗 -->
   <el-dialog
     v-model="fieldGroupDialogVisible"
-    title="添加分组"
+    :title="editingGroupId ? '编辑分组' : '添加分组'"
     width="500px"
     @closed="handleFieldGroupDialogClosed"
   >
@@ -267,7 +291,7 @@
     </el-form>
     <template #footer>
       <el-button @click="fieldGroupDialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleCreateFieldGroup">确定</el-button>
+      <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleSubmitFieldGroup">确定</el-button>
     </template>
   </el-dialog>
 </template>
@@ -275,7 +299,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Delete, Search } from '@element-plus/icons-vue'
+import { Plus, Delete, Search, Edit } from '@element-plus/icons-vue'
 import * as FieldApi from '@/api/fields'
 import { TemplateModelApi } from '@/api/template'
 import { getModelFields, assignFieldsToModel, assignFieldToGroup, unassignFieldFromModel, listModelFieldGroups, reorderGroupFields } from '@/api/businessModels'
@@ -332,6 +356,7 @@ const focusedFieldId = ref<number | string | null>(null)
 // 字段分组相关状态
 const fieldGroupList = ref<any[]>([])
 const fieldGroupDialogVisible = ref(false)
+const editingGroupId = ref<number | null>(null)
 const fieldGroupFormRef = ref()
 const fieldGroupFormData = ref({
   name: ''
@@ -707,37 +732,82 @@ const loadFieldsByGroup = async (groupId: number) => {
 
 // 打开添加分组弹窗
 const handleAddFieldGroup = () => {
+  editingGroupId.value = null
   fieldGroupDialogVisible.value = true
 }
 
-// 创建字段分组
-const handleCreateFieldGroup = async () => {
+// 打开编辑分组弹窗
+const handleEditFieldGroup = (group: any) => {
+  editingGroupId.value = group.id
+  fieldGroupFormData.value.name = group.name || ''
+  fieldGroupDialogVisible.value = true
+}
+
+// 提交分组（创建或更新）
+const handleSubmitFieldGroup = async () => {
   const valid = await fieldGroupFormRef.value?.validate()
   if (!valid) return
 
   fieldGroupSubmitting.value = true
   try {
-    const res: any = await FieldApi.createFieldGroup({
-      name: fieldGroupFormData.value.name
-    })
-    const groupId = res?.data || res
-    ElMessage.success('创建分组成功')
+    if (editingGroupId.value) {
+      await FieldApi.updateFieldGroup({
+        id: editingGroupId.value,
+        name: fieldGroupFormData.value.name
+      })
+      ElMessage.success('更新分组成功')
+    } else {
+      const res: any = await FieldApi.createFieldGroup({
+        name: fieldGroupFormData.value.name
+      })
+      const groupId = res?.data || res
+      ElMessage.success('创建分组成功')
+      if (groupId) {
+        fieldGroupFieldsMap.value[groupId] = []
+      }
+    }
     fieldGroupDialogVisible.value = false
     await loadFieldGroupList()
-    // 初始化新分组的字段列表
-    if (groupId) {
-      fieldGroupFieldsMap.value[groupId] = []
-    }
   } catch (error: any) {
-    console.error('创建分组失败', error)
-    ElMessage.error(error?.message || '创建分组失败')
+    console.error(editingGroupId.value ? '更新分组失败' : '创建分组失败', error)
+    ElMessage.error(error?.message || (editingGroupId.value ? '更新分组失败' : '创建分组失败'))
   } finally {
     fieldGroupSubmitting.value = false
   }
 }
 
+// 删除字段分组
+const handleDeleteFieldGroup = async (group: any) => {
+  const fieldCount = fieldGroupFieldsMap.value[group.id]?.length ?? 0
+  try {
+    await ElMessageBox.confirm(
+      fieldCount > 0
+        ? `分组「${group.name}」下还有 ${fieldCount} 个字段，删除后这些字段将变为未分组。确定要删除该分组吗？`
+        : `确定要删除分组「${group.name}」吗？`,
+      '删除分组',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  try {
+    await FieldApi.deleteFieldGroup(group.id)
+    ElMessage.success('删除分组成功')
+    delete fieldGroupFieldsMap.value[group.id]
+    await loadFieldGroupList()
+  } catch (error: any) {
+    console.error('删除分组失败', error)
+    ElMessage.error(error?.message || '删除分组失败')
+  }
+}
+
 // 分组弹窗关闭时的处理
 const handleFieldGroupDialogClosed = () => {
+  editingGroupId.value = null
   fieldGroupFormRef.value?.resetFields()
   fieldGroupFormData.value.name = ''
 }
@@ -1921,6 +1991,22 @@ defineExpose({
       border-color: #409eff;
       background: #ecf5ff;
     }
+    
+    .field-info {
+      width: 100%;
+    }
+    
+    .field-header {
+      width: 100%;
+    }
+    
+    .field-name-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
   }
   
   &.add-group-item {
@@ -1984,6 +2070,21 @@ defineExpose({
       .field-count {
         font-size: 12px;
         color: #909399;
+      }
+      
+      .group-actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 0;
+        flex-shrink: 0;
+        
+        .el-button {
+          margin: 0;
+          padding: 4px;
+          min-height: auto;
+          height: auto;
+        }
       }
       
       .field-preview {
