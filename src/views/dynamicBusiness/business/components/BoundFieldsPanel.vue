@@ -36,14 +36,36 @@
       </div>
       <div v-else class="bound-fields-form">
         <!-- 分组列表 -->
-        <div v-if="fieldGroups && fieldGroups.length > 0" class="field-groups-container">
+        <div
+          v-if="displayedFieldGroups.length > 0"
+          ref="fieldGroupsContainerRef"
+          class="field-groups-container"
+          @dragover.prevent="handleGroupsContainerDragOver"
+          @drop.prevent="handleGroupsContainerDrop"
+        >
           <div
-            v-for="group in fieldGroups"
+            v-for="group in displayedFieldGroups"
             :key="group.id"
             class="field-group-item"
+            :class="{ 'is-dragging-group': draggedGroupId === Number(group.id) }"
+            @dragover.prevent="handleGroupItemDragOver(group, $event)"
+            @dragleave="handleGroupItemDragLeave(group, $event)"
+            @drop.prevent="handleGroupItemDrop(group, $event)"
           >
+            <!-- 放置区域视觉反馈：在分组上方 -->
+            <div
+              v-if="localViewMode === 'edit' && hoverGroupDropTargetId === Number(group.id) && hoverGroupDropPosition === 'before'"
+              class="group-drop-zone group-drop-zone--before"
+            >
+              <span class="group-drop-zone-line" />
+            </div>
             <div class="field-group-header" @click="toggleGroupExpanded(group.id)">
-              <div class="field-group-title">
+              <div
+                class="field-group-title"
+                :draggable="localViewMode === 'edit'"
+                @dragstart="handleGroupDragStart(group, $event)"
+                @dragend="handleGroupDragEnd"
+              >
                 <el-icon class="field-group-toggle-icon">
                   <component :is="isGroupExpanded(group.id) ? ArrowUp : ArrowDown" />
                 </el-icon>
@@ -54,7 +76,7 @@
                 </span>
               </div>
               <div v-if="localViewMode === 'edit'" class="field-group-actions" @click.stop>
-                <el-button
+                <!-- <el-button
                   link
                   type="primary"
                   size="small"
@@ -71,7 +93,7 @@
                   :disabled="isLastGroup(group)"
                   @click.stop="handleMoveGroupDown(group)"
                   title="下移"
-                />
+                /> -->
                 <el-button
                   link
                   type="primary"
@@ -109,7 +131,7 @@
                     @dragstart.stop="handleBoundFieldDragStart(fieldItem, $event)"
                     @dragend="handleBoundFieldDragEnd"
                     @dragover.prevent="handleGroupFieldDragOver(Number(group.id), fieldItem, $event)"
-                    @drop.prevent.stop="handleGroupFieldDrop(Number(group.id), fieldItem, $event)"
+                    @drop.prevent="handleGroupFieldDrop(Number(group.id), fieldItem, $event)"
                     @click="handleFocusField(fieldItem)"
                   >
                     <template #label>
@@ -169,6 +191,13 @@
                 </div>
               </div>
             </el-collapse-transition>
+            <!-- 放置区域视觉反馈：在分组下方 -->
+            <div
+              v-if="localViewMode === 'edit' && hoverGroupDropTargetId === Number(group.id) && hoverGroupDropPosition === 'after'"
+              class="group-drop-zone group-drop-zone--after"
+            >
+              <span class="group-drop-zone-line" />
+            </div>
           </div>
         </div>
         
@@ -395,7 +424,13 @@ const draggedOverGroupId = ref<number | null>(null)
 const hoverInsertGroupId = ref<number | null>(null)
 const hoverInsertFieldId = ref<any | null>(null)
 const hoverInsertPosition = ref<'before' | 'after' | null>(null)
+// 分组列表拖拽排序：当前拖拽的分组 id、放置目标分组 id 与位置
+const draggedGroupId = ref<number | null>(null)
+const hoverGroupDropTargetId = ref<number | null>(null)
+const hoverGroupDropPosition = ref<'before' | 'after' | null>(null)
 
+// 分组列表容器（用于容器级 dragover/drop 命中检测，避免必须拖到分组项上才触发换位）
+const fieldGroupsContainerRef = ref<HTMLElement | null>(null)
 // 自动滚动相关（仿照右侧字段库）
 const scrollContainerRef = ref<HTMLElement | null>(null)
 let autoScrollInterval: NodeJS.Timeout | null = null
@@ -668,12 +703,16 @@ const loadFieldGroups = async () => {
   if (!props.modelId) return
   try {
     const res: any = await listModelFieldGroups(props.modelId)
-    fieldGroups.value = Array.isArray(res) ? res : (res?.data || res?.list || [])
+    const list = Array.isArray(res) ? res : (res?.data || res?.list || [])
+    fieldGroups.value = [...list].sort((a: any, b: any) => Number(a?.sort ?? 0) - Number(b?.sort ?? 0))
   } catch (error) {
     console.error('获取分组列表失败', error)
     fieldGroups.value = []
   }
 }
+
+// 拖拽时展示的列表（仅用 fieldGroups，松手后才换位）
+const displayedFieldGroups = computed(() => fieldGroups.value ?? [])
 
 // 获取分组下的字段
 const getGroupFields = (groupId: number) => groupFieldsMap[Number(groupId)] || []
@@ -733,6 +772,8 @@ const handleBoundFieldDragEnd = () => {
 }
 
 const handleGroupDragOver = (groupId: number, event: DragEvent) => {
+  // 分组拖拽排序时，不把分组高亮为字段放置目标
+  if (event.dataTransfer?.types?.includes('application/field-group')) return
   const isDraggingBoundField = event.dataTransfer?.types?.includes('application/bound-field')
   const isDraggingExternalField = event.dataTransfer?.types?.includes('application/field')
   // 只要是左侧自身字段拖拽，或者从右侧字段库拖拽字段过来，都需要高亮分组作为潜在目标
@@ -756,6 +797,165 @@ const handleGroupDragLeave = (groupId: number, event: DragEvent) => {
     draggedOverGroupId.value = null
     clearHoverInsert()
   }
+}
+
+// ---------- 分组列表拖拽排序 ----------
+const GROUP_DRAG_TYPE = 'application/field-group'
+
+const handleGroupDragStart = (group: any, event: DragEvent) => {
+  if (localViewMode.value !== 'edit') return
+  if (!event.dataTransfer) return
+  const gid = Number(group?.id)
+  draggedGroupId.value = gid
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData(GROUP_DRAG_TYPE, String(gid))
+  event.dataTransfer.setData('text/plain', '') // 部分浏览器需要
+}
+
+function handleGroupDragEnd() {
+  draggedGroupId.value = null
+  hoverGroupDropTargetId.value = null
+  hoverGroupDropPosition.value = null
+}
+
+const handleGroupItemDragOver = (group: any, event: DragEvent) => {
+  if (!event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE)) return
+  const targetGid = Number(group?.id)
+  if (draggedGroupId.value === targetGid) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const offsetY = event.clientY - rect.top
+  const isAfter = offsetY > rect.height / 2
+  hoverGroupDropTargetId.value = targetGid
+  hoverGroupDropPosition.value = isAfter ? 'after' : 'before'
+}
+
+const handleGroupItemDragLeave = (_group: any, event: DragEvent) => {
+  const relatedTarget = event.relatedTarget as HTMLElement | null
+  const currentTarget = event.currentTarget as HTMLElement | null
+  if (relatedTarget && currentTarget?.contains(relatedTarget)) return
+  hoverGroupDropTargetId.value = null
+  hoverGroupDropPosition.value = null
+}
+
+/** 执行分组换位并调用后端接口（供「落在分组项上」和「落在容器空隙」两种 drop 共用） */
+const applyGroupReorder = async (
+  sourceGid: number,
+  targetGid: number,
+  position: 'before' | 'after'
+) => {
+  if (sourceGid === targetGid || !props.modelId) return
+  const list = [...(fieldGroups.value || [])]
+  const fromIndex = list.findIndex((g: any) => Number(g?.id) === sourceGid)
+  const toIndex = list.findIndex((g: any) => Number(g?.id) === targetGid)
+  if (fromIndex < 0 || toIndex < 0) return
+  const insertIndex = position === 'after' ? toIndex + 1 : toIndex
+  handleGroupDragEnd()
+  const [moved] = list.splice(fromIndex, 1)
+  const newIndex = fromIndex < insertIndex ? insertIndex - 1 : insertIndex
+  list.splice(newIndex, 0, moved)
+  fieldGroups.value = list
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i]
+      await updateModelFieldGroup({
+        modelId: props.modelId,
+        id: g.id,
+        name: g.name,
+        color: g.color || '#409eff',
+        sort: i + 1
+      })
+    }
+    ElMessage.success('分组顺序已更新')
+    await loadFieldGroups()
+  } catch (e: any) {
+    console.error('更新分组顺序失败', e)
+    ElMessage.error(e?.message || '更新分组顺序失败')
+    await loadFieldGroups()
+  }
+}
+
+const handleGroupItemDrop = async (group: any, event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+  const isGroupDrag =
+    event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE) || draggedGroupId.value != null
+  if (!isGroupDrag) return
+  const targetGid = Number(group?.id)
+  const sourceGid = draggedGroupId.value
+  if (sourceGid == null || sourceGid === targetGid || !props.modelId) {
+    handleGroupDragEnd()
+    return
+  }
+  const el = event.currentTarget as HTMLElement | null
+  let position: 'before' | 'after' = 'before'
+  if (el) {
+    const rect = el.getBoundingClientRect()
+    const offsetY = event.clientY - rect.top
+    position = offsetY > rect.height / 2 ? 'after' : 'before'
+  }
+  await applyGroupReorder(sourceGid, targetGid, position)
+}
+
+/**
+ * 分组列表容器的 dragover：用鼠标 Y 做命中检测，在「空隙」或任意分组区域都能设好落点，避免必须贴到高亮线才生效
+ */
+const handleGroupsContainerDragOver = (event: DragEvent) => {
+  const isGroupDrag =
+    event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE) || draggedGroupId.value != null
+  if (!isGroupDrag || draggedGroupId.value == null) return
+  const container = fieldGroupsContainerRef.value
+  if (!container) return
+  const items = container.querySelectorAll('.field-group-item')
+  const groups = displayedFieldGroups.value
+  if (!groups?.length || items.length !== groups.length) return
+  const clientY = event.clientY
+  let targetGid: number | null = null
+  let position: 'before' | 'after' = 'before'
+  for (let i = 0; i < items.length; i++) {
+    const rect = (items[i] as HTMLElement).getBoundingClientRect()
+    if (clientY < rect.top + rect.height / 2) {
+      targetGid = Number(groups[i]?.id)
+      position = 'before'
+      break
+    }
+    if (clientY <= rect.bottom) {
+      targetGid = Number(groups[i]?.id)
+      position = 'after'
+      break
+    }
+  }
+  if (targetGid == null) {
+    targetGid = Number(groups[groups.length - 1]?.id)
+    position = 'after'
+  }
+  if (targetGid === draggedGroupId.value) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  hoverGroupDropTargetId.value = targetGid
+  hoverGroupDropPosition.value = position
+}
+
+/**
+ * 分组列表容器的 drop：松手在容器（含空隙）时用最后一次 dragover 的落点执行换位
+ */
+const handleGroupsContainerDrop = async (event: DragEvent) => {
+  event.preventDefault()
+  const isGroupDrag =
+    event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE) || draggedGroupId.value != null
+  if (!isGroupDrag) return
+  const sourceGid = draggedGroupId.value
+  const targetGid = hoverGroupDropTargetId.value
+  const position = hoverGroupDropPosition.value
+  if (sourceGid == null || targetGid == null || position == null) {
+    handleGroupDragEnd()
+    return
+  }
+  await applyGroupReorder(sourceGid, targetGid, position)
 }
 
 /**
@@ -823,6 +1023,8 @@ const persistGroupFieldOrder = async (groupId: number, orderedFieldIds: any[]) =
  */
 const handleGroupDrop = async (groupId: number, event: DragEvent) => {
   event.preventDefault()
+  // 分组拖拽排序：不在此处理，让事件冒泡到父级 field-group-item 的 handleGroupItemDrop
+  if (event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE)) return
   event.stopPropagation()
   draggedOverGroupId.value = null
   clearHoverInsert()
@@ -854,6 +1056,8 @@ const handleGroupDrop = async (groupId: number, event: DragEvent) => {
  */
 const handleGroupFieldDrop = async (groupId: number, targetFieldItem: any, event: DragEvent) => {
   event.preventDefault()
+  // 分组拖拽排序：不在此处理，让事件冒泡到父级 field-group-item 的 handleGroupItemDrop
+  if (event.dataTransfer?.types?.includes(GROUP_DRAG_TYPE)) return
   event.stopPropagation()
   draggedOverGroupId.value = null
   clearHoverInsert()
@@ -1533,8 +1737,42 @@ onBeforeUnmount(() => {
   border: 1px solid #e4e7ed;
   border-radius: 6px;
   transition: all 0.2s ease;
-  overflow: hidden;
+  overflow: visible;
   background: #ffffff;
+  position: relative;
+
+  &.is-dragging-group {
+    opacity: 0.5;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 分组之间的放置区域：高亮条 + 中线，明确“插入到该分组上/下” */
+  .group-drop-zone {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--el-color-primary-rgb), 0.08);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .group-drop-zone--before {
+    top: -7px;
+  }
+  .group-drop-zone--after {
+    bottom: -7px;
+  }
+  .group-drop-zone-line {
+    display: block;
+    width: 100%;
+    height: 3px;
+    background: var(--el-color-primary);
+    border-radius: 2px;
+    box-shadow: 0 0 6px rgba(var(--el-color-primary-rgb), 0.4);
+  }
 
   .field-group-header {
     display: flex;
@@ -1550,7 +1788,16 @@ onBeforeUnmount(() => {
       align-items: center;
       gap: 8px;
       flex: 1;
+      cursor: grab;
+      user-select: none;
+      &:active {
+        cursor: grabbing;
+      }
 
+      .field-group-drag-handle {
+        color: #909399;
+        flex-shrink: 0;
+      }
       .field-group-toggle-icon {
         color: #606266;
         flex-shrink: 0;
