@@ -117,7 +117,8 @@ export function checkBusinessTypeExists(businessType: string) {
       }) as Promise<BusinessTypeRespVO[]>
     })
     .then((list: BusinessTypeRespVO[]) => {
-      return list.some((item) => item.value === businessType)
+      // return list.some((item) => item.value === businessType)
+      return list
     })
 }
 

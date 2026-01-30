@@ -110,6 +110,13 @@
                     上报人: {{ getItemData(item).reporterName }}
                 </span>
             </div>
+            <!-- 及时性报告显示 -->
+            <div v-if="getTimelyReport(item.type || item.actionType, getItemData(item))" class="record-timely-report">
+              <el-tag type="success" size="small">
+                <Icon icon="ep:document-checked" class="mr-5px" />
+                及时性报告: {{ getTimelyReport(item.type || item.actionType, getItemData(item)) }}
+              </el-tag>
+            </div>
             <div v-if="getRecordOperator(getItemData(item))" class="record-footer">
               <span class="record-user">
                 <Icon icon="ep:user" class="mr-5px" />
@@ -400,30 +407,42 @@ const parseExternalReportContent = (content: string | undefined | null): any => 
   return null
 }
 
-// 解析 reason 字段，如果是 JSON 格式，提取 comment
-const parseReasonJson = (reason: any): string | null => {
-  if (!reason) return null
-  // 如果已经是解析后的对象，直接返回 comment
+// 解析 reason 字段，如果是 JSON 格式，提取 comment 和 timelyReport
+const parseReasonJson = (reason: any): { comment: string | null; timelyReport: string | null } => {
+  const defaultResult = { comment: null, timelyReport: null }
+  
+  if (!reason) return defaultResult
+  
+  // 如果已经是解析后的对象，直接返回
   if (typeof reason === 'object' && reason !== null) {
-    return reason.comment || null
+    return {
+      comment: reason.comment || null,
+      timelyReport: reason.timelyReport || null
+    }
   }
+  
   // 如果是字符串，检查是否是 JSON 格式
   if (typeof reason === 'string' && reason.trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(reason)
       if (parsed && typeof parsed === 'object' && parsed !== null) {
-        return parsed.comment || null
+        return {
+          comment: parsed.comment || null,
+          timelyReport: parsed.timelyReport || null
+        }
       }
     } catch (e) {
-      // 不是有效的 JSON，返回原值
-      return reason
+      // 不是有效的 JSON，返回原值作为 comment
+      return { comment: reason, timelyReport: null }
     }
   }
+  
   // 如果 reason 是普通字符串，直接返回
   if (typeof reason === 'string') {
-    return reason
+    return { comment: reason, timelyReport: null }
   }
-  return null
+  
+  return defaultResult
 }
 
 // 判断是否为填报表单提交
@@ -636,24 +655,24 @@ const getRecordContent = (type: string, data: any) => {
   switch (type) {
     case 'start':
     case 'response_start':
-      return data.comment || parseReasonJson(data.reason) || '应急响应已启动'
+      return data.comment || parseReasonJson(data.reason).comment || '应急响应已启动'
     case 'complete':
-      return data.result || data.comment || parseReasonJson(data.reason) || '响应已完成'
+      return data.result || data.comment || parseReasonJson(data.reason).comment || '响应已完成'
     case 'suspend':
-      return data.comment || parseReasonJson(data.reason) || '响应已暂停'
+      return data.comment || parseReasonJson(data.reason).comment || '响应已暂停'
     case 'resume':
-      return data.comment || parseReasonJson(data.reason) || '响应已恢复'
+      return data.comment || parseReasonJson(data.reason).comment || '响应已恢复'
     case 'upgrade':
     case 'response_upgrade':
-      return data.comment || parseReasonJson(data.reason) || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
+      return data.comment || parseReasonJson(data.reason).comment || `响应级别升级至 ${data.newResponseLevel || data.responseLevel || ''}级`
     case 'cancel':
     case 'response_cancel':
-      return data.comment || parseReasonJson(data.reason) || '响应已取消'
+      return data.comment || parseReasonJson(data.reason).comment || '响应已取消'
     case 'task':
     case 'task_complete':
     case 'task_completed':
     case 'task_start':
-      return data.result || data.comment || parseReasonJson(data.reason) || data.content || data.description || '任务操作'
+      return data.result || data.comment || parseReasonJson(data.reason).comment || data.content || data.description || '任务操作'
     case 'task_create':
       return data.comment || data.description || `任务 "${data.taskName || ''}" 已创建`
     case 'task_pending':
@@ -664,8 +683,13 @@ const getRecordContent = (type: string, data: any) => {
       if (formComment?.formName) {
         return `已填写表单: ${formComment.formName}`
       }
-      // 优先使用 comment 字段，如果不存在，尝试从 reason JSON 中解析
-      const commentText = data.comment || parseReasonJson(data.reason)
+      // 同时解析 reason 和 comment（接口可能把 JSON 放在 comment 里），只显示解析后的文本，不显示原始 JSON
+      const parsedReason = parseReasonJson(data.reason)
+      const parsedComment = parseReasonJson(data.comment)
+      const commentText =
+        parsedComment.comment ||
+        parsedReason.comment ||
+        (typeof data.comment === 'string' && !data.comment.trim().startsWith('{') ? data.comment : null)
       if (commentText) {
         return commentText
       }
@@ -703,6 +727,34 @@ const getRecordContent = (type: string, data: any) => {
     default:
       return data.comment || data.content || data.description || data.reason || ''
   }
+}
+
+// 获取及时性报告
+const getTimelyReport = (type: string, data: any): string | null => {
+  if (!data) return null
+  
+  // 仅对任务状态变更类型显示及时性报告
+  if (type !== 'task_status_change') return null
+  
+  // 尝试从 reason 字段解析
+  const parsedReason = parseReasonJson(data.reason)
+  if (parsedReason.timelyReport) {
+    return parsedReason.timelyReport
+  }
+  
+  // 尝试从 comment 字段解析
+  if (data.comment && typeof data.comment === 'string' && data.comment.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(data.comment)
+      if (parsed && parsed.timelyReport) {
+        return parsed.timelyReport
+      }
+    } catch (e) {
+      // 解析失败,忽略
+    }
+  }
+  
+  return null
 }
 
 // 获取操作人
@@ -1324,6 +1376,21 @@ defineExpose({
       align-items: center;
       font-size: 12px;
       color: #909399;
+    }
+
+    .record-timely-report {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      border-top: 1px solid #f0f0f0;
+      flex-wrap: wrap;
+      align-items: center;
+
+      .mr-5px {
+        margin-right: 5px;
+      }
     }
   }
 }

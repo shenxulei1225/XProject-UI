@@ -65,30 +65,6 @@
         </div>
       </div>
 
-      <!-- 固定位置的模型预览悬浮框：等抽屉完全打开后再显示 -->
-      <div v-if="hoverPreview.visible && isDrawerOpened" class="fixed-model-preview" :style="getFixedPreviewStyle"
-        @mouseenter="handlePreviewMouseEnter" @mouseleave="handlePreviewMouseLeave">
-        <div class="model-preview-popover" v-loading="hoverPreview.loading" element-loading-text="加载字段中...">
-          <div class="preview-header">
-            <div class="preview-title">
-              模型预览-
-              <span class="preview-name">{{ getPreviewModelName }}</span>
-            </div>
-          </div>
-          <el-divider />
-          <div class="preview-body">
-            <el-form v-if="hoverPreview.fields.length" label-width="110px" size="small" class="preview-form">
-              <el-form-item v-for="field in hoverPreview.fields" :key="getBoundFieldItemKey(field)"
-                :label="field.name || field.fieldName || field.field?.name || '未命名字段'" class="preview-form-item">
-                <DynamicFieldRenderer :model-value="field.previewValue" :field="field" :disabled="false" size="small"
-                  mode="preview" />
-              </el-form-item>
-            </el-form>
-            <el-empty v-else description="暂无绑定字段" :image-size="80" />
-          </div>
-        </div>
-      </div>
-
       <!-- 右侧：新增/编辑表单 -->
       <div class="model-form-section" ref="modelFormSectionRef" v-loading="formLoading">
         <div class="form-container">
@@ -116,7 +92,7 @@
             </div> -->
 
             <!-- 下：字段预览区域 -->
-            <div class="field-preview-section">
+            <div class="field-preview-section" >
               <div style="display: flex; align-items: center; justify-content: space-between;margin-bottom: 16px;">
                 <div class="section-title">
                   <div style="flex: 1;">

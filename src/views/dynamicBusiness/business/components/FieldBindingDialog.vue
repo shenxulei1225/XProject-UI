@@ -2,7 +2,7 @@
   <el-dialog
     v-model="dialogVisible"
     title="字段绑定"
-    width="1200px"
+    width="80%"
     class="field-binding-dialog"
     top="5vh"
     :close-on-click-modal="false"

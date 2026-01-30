@@ -225,7 +225,7 @@ const isEventTerminated = computed(() => {
 // 当待处理数量为 0 且当前事件状态不是 processing 时，在前端视图中将事件状态视为 processing
 const currentEventStatus = computed(() => {
   if (taskStats.value.pending === 0 && props.eventStatus && props.eventStatus !== 'processing') {
-    return 'processing'
+    return 'warning'
   }
   return props.eventStatus || ''
 })
@@ -380,6 +380,7 @@ const getTaskStatusTagType = (status: string | undefined): 'success' | 'info' | 
   return map[status] || 'info'
 }
 
+// 是否可以开始任务
 const canStartTask = (task: any): boolean => {
   const status = task.status
   if (isFillFormTask(task)) {
@@ -388,15 +389,23 @@ const canStartTask = (task: any): boolean => {
   return status === 'pending' || status === 'UNASSIGNED'
 }
 
+// 获取任务关联的表单 ID（可能来自 task.formId 或 task.commandInfo.formId）
+const getTaskFormId = (task: any): number | null => {
+  if (!task) return null
+  const id = task.formId ?? task.commandInfo?.formId
+  if (id == null) return null
+  const num = Number(id)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
+// 是否是填报任务：指令步骤且已绑定有效表单
 const isFillFormTask = (task: any): boolean => {
-  return task.taskType === 'COMMAND_STEP' && task.formId != null && task.formId > 0
+  return task?.taskType === 'COMMAND_STEP' && getTaskFormId(task) != null
 }
 
 // 填报任务是否可以填报：指令任务 + 绑定表单 + 状态为待处理
 const canFillForm = (task: any): boolean => {
-  const status = task.status
-  // 只在“待处理”状态显示填报按钮，不再包含 UNASSIGNED
-  return isFillFormTask(task) && status === 'pending'
+  return isFillFormTask(task) && task?.status === 'pending'
 }
 
 const canCompleteTask = (task: any): boolean => {
@@ -523,11 +532,13 @@ const handleTaskOperationSuccess = async () => {
 }
 
 const openFillFormDialog = (task: any) => {
-  if (!task?.id || !task?.formId) {
+  const formId = getTaskFormId(task)
+  if (!task?.id || formId == null) {
     ElMessage.error('缺少任务信息或表单信息')
     return
   }
-  currentFillFormTask.value = task
+  // 确保弹窗拿到的 task 上有 formId（可能原本只在 commandInfo 上）
+  currentFillFormTask.value = { ...task, formId }
   fillFormDialogVisible.value = true
 }
 

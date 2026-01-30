@@ -67,7 +67,7 @@
           <div class="page-card-header">
             <div class="page-card-title">{{ page.name }}
 
-              <span class="subtitle-text" style="font-size: 12px; color: #909399;">{{ page.pattern || '未知模式' }}</span>
+              <span class="subtitle-text" style="font-size: 12px; color: #909399;">{{ page.pattern || '' }}</span>
             </div>
           </div>
           <div

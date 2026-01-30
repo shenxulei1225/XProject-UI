@@ -144,7 +144,7 @@
                             v-model="fieldItem.required"
                             class="required-checkbox"
                           >
-                            是否必填
+                            必填
                           </el-checkbox>
                         </template>
                         <template v-else>
@@ -241,7 +241,7 @@
                         class="required-checkbox"
                         :disabled="isBaseField(fieldItem)"
                       >
-                        是否必填
+                        必填
                       </el-checkbox>
                       <el-button
                         circle
@@ -1327,6 +1327,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   min-height: 0;
   height: 100%;
+  // width: 600px;
 }
 
 .bound-fields-scroll {

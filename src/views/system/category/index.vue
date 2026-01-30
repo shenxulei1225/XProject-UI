@@ -130,10 +130,14 @@ const businessTypeOptions = ref<any[]>([])
 const loadBusinessTypeOptions = async () => {
   try {
     const dictOptions = getDictOptions(DICT_TYPE.BUSINESS_TYPE)
+    console.log('dictOptions', dictOptions)
     businessTypeOptions.value = dictOptions.map((item) => ({
       label: item.label,
       value: item.value
     }))
+    queryParams.businessTypeCode = businessTypeOptions.value?.[0]?.value || ''
+    console.log('queryParams.businessTypeCode', queryParams.businessTypeCode)
+    getList()
   } catch (error) {
     console.error('加载业务类型失败:', error)
     businessTypeOptions.value = []
