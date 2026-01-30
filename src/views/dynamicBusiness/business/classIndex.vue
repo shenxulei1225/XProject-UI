@@ -43,43 +43,25 @@ const findMenuIdByBusinessType = async (code: string): Promise<number | undefine
     const businessList = await getBusinessList()
     const business = businessList.find((b: any) => b.code === code)
     if (business?.menuId) {
-      console.log('[classIndex] ✅ 从业务列表获取到 menuId:', {
-        code,
-        menuId: business.menuId
-      })
+      
       return Number(business.menuId)
     }
     
-    // 方法2：如果业务列表中 menuId 为 null，尝试从页面配置列表查找
-    console.log('[classIndex] ⚠️ 业务列表中 menuId 为 null，尝试从页面配置列表查找:', {
-      code,
-      businessName: business?.name
-    })
     try {
       const pageConfigs = await PageConfigApi.getPageConfigListByPageType('data_management')
       const pageConfig = pageConfigs.find((c: any) => 
         c.config?.businessType === code
       )
       if (pageConfig?.menuId) {
-        console.log('[classIndex] ✅ 从页面配置列表获取到 menuId:', {
-          code,
-          menuId: pageConfig.menuId,
-          pageName: pageConfig.config?.pageName
-        })
+
         return Number(pageConfig.menuId)
       }
     } catch (pageConfigError) {
-      console.warn('[classIndex] 从页面配置列表查找 menuId 失败:', pageConfigError)
     }
     
-    console.warn('[classIndex] ❌ 无法找到业务类型对应的 menuId:', {
-      code,
-      businessName: business?.name
-    })
+    
     return undefined
   } catch (error) {
-    // API 调用失败是预期情况，使用 warn 而不是 error
-    console.warn('[classIndex] 查找业务 menuId 失败，将使用默认值:', error)
     return undefined
   }
 }
@@ -142,32 +124,8 @@ if (!metaId) {
 // 统一加载配置（只调用一次 API）
 const { config: rawConfig, loading, error, refresh: refreshLoader } = usePageConfigLoader(menuId)
 
-// 添加日志追踪 businessType 传递
-watch(() => rawConfig.value?.config?.businessType, (newBusinessType) => {
-  console.log('[classIndex] 📋 配置中的 businessType:', {
-    newBusinessType,
-    rawConfigBusinessType: rawConfig.value?.config?.businessType,
-    routeCode: route.params.code,
-    routeQuery: route.query.query,
-    menuId: menuId.value,
-    willPassToTemplateRenderer: rawConfig.value?.config?.businessType
-  })
-}, { immediate: true })
 
-// 添加日志追踪配置加载和 businessType
-watch(() => rawConfig.value, (newConfig) => {
-  if (newConfig) {
-    console.log('[classIndex] 📋 配置加载完成:', {
-      menuId: menuId.value,
-      businessType: newConfig.config?.businessType,
-      pageType: newConfig.config?.pageType,
-      viewsCount: newConfig.config?.views?.length || 0,
-      routeCode: route.params.code,
-      routeQuery: route.query.query,
-      willPassToTemplateRenderer: newConfig.config?.businessType
-    })
-  }
-}, { immediate: true, deep: true })
+
 
 // 处理配置（解析 → 标准化 → 验证 → 提取模式配置）
 const templateEngine = new TemplateEngine()
@@ -176,7 +134,6 @@ const processedConfig = computed(() => {
   try {
     return templateEngine.process(rawConfig.value)
   } catch (e) {
-    console.error('[classIndex] 配置处理失败:', e)
     return null
   }
 })
@@ -204,7 +161,6 @@ onActivated(async () => {
     const now = Date.now()
     // 如果距离上次刷新时间超过间隔，或者配置未加载，则刷新
     if (now - lastRefreshTime > REFRESH_INTERVAL || !rawConfig.value) {
-      console.log('[classIndex] 页面激活，刷新配置，menuId:', menuId.value)
       lastRefreshTime = now
       await refreshLoader()
     }

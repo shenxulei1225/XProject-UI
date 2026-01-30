@@ -51,28 +51,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>()
 
-// 添加日志追踪 businessType 传递
-watch(() => props.businessType, (newBusinessType) => {
-  console.log('[TemplateRenderer] 📋 接收到的 businessType prop:', {
-    businessType: newBusinessType,
-    configPageType: props.config?.pageType,
-    configPageName: props.config?.pageName,
-    willPassToPageComponent: newBusinessType
-  })
-}, { immediate: true })
 
-// 调试日志：追踪传递给页面组件的 props
-watch([() => props.config, () => props.businessType], ([config, businessType]) => {
-  if (import.meta.env.DEV && config) {
-    console.log('[TemplateRenderer] 📤 传递给页面组件的 props:', {
-      pageType: config?.pageType,
-      businessType: businessType,
-      hasPatternConfig: !!props.patternConfig,
-      configKeys: config ? Object.keys(config) : [],
-      viewsCount: config?.views?.length || 0
-    })
-  }
-}, { immediate: true })
 
 /**
  * 根据 pageType 选择对应的页面组件
@@ -137,7 +116,6 @@ const handleRefresh = () => {
  * 处理渲染错误
  */
 const handleRenderError = (error: Error) => {
-  console.error('[TemplateRenderer] 组件渲染失败:', error)
   // 错误已由 ErrorBoundary 处理，这里只记录日志
 }
 </script>

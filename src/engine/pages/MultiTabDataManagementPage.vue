@@ -10,7 +10,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import ProTable from '@/components/ProTable/index.vue'
+import ProTable, { type ProColumn } from '@/components/ProTable/index.vue'
 import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelector.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
 import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntityDrawer.vue'
@@ -23,6 +23,7 @@ import { usePatternStrategy } from '@/hooks/web/usePatternStrategy'
 import { useCategoryTree } from '@/views/dynamicBusiness/business/hooks/useCategoryTree'
 import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityList'
 import { useDragDrop } from '@/views/dynamicBusiness/business/hooks/useDragDrop'
+import { BusinessTypeBaseFieldApi } from '@/api/system/businessType'
 
 import type { PatternConfig } from '@/types/pattern-config'
 
@@ -138,46 +139,23 @@ const activeView = computed(() => {
 const rightContentBusinessType = computed<string>(() => {
   // 优先级1：视图配置中的 rightContentBusinessType（新增）
   if (activeView.value?.rightContentBusinessType) {
-    console.log('[MultiTabDataManagementPage] ✅ 使用视图配置的右侧业务类型:', {
-      viewName: activeView.value.name,
-      rightContentBusinessType: activeView.value.rightContentBusinessType,
-      source: 'view.rightContentBusinessType'
-    })
+ 
     return String(activeView.value.rightContentBusinessType)
   }
   
-  // 优先级2：Props 中传递的 businessType（从原始配置中提取，作为默认值）
-  console.log('[MultiTabDataManagementPage] 检查业务类型:', {
-    propsBusinessType: props.businessType,
-    routeBusinessType: routeBusinessType.value,
-    activeViewRightContentBusinessType: activeView.value?.rightContentBusinessType,
-    allProps: Object.keys(props)
-  })
+ 
   
   if (props.businessType) {
-    console.log('[MultiTabDataManagementPage] ✅ 使用页面配置的业务类型（默认值）:', props.businessType)
     return String(props.businessType)
   }
   
   // 优先级3：如果配置中没有，使用路由参数
   if (routeBusinessType.value) {
-    console.log('[MultiTabDataManagementPage] 使用路由参数中的业务类型:', routeBusinessType.value, {
-      routeParams: route.params,
-      routeQuery: route.query,
-      routeMeta: route.meta,
-      warning: '路由参数可能不正确，建议检查页面配置中的 businessType'
-    })
+  
     return routeBusinessType.value
   }
   
-  console.warn('[MultiTabDataManagementPage] 未找到业务类型，可能导致数据加载错误', {
-    routeBusinessType: routeBusinessType.value,
-    propsBusinessType: props.businessType,
-    activeViewRightContentBusinessType: activeView.value?.rightContentBusinessType,
-    routeParams: route.params,
-    routeQuery: route.query,
-    routeMeta: route.meta
-  })
+ 
   return ''
 })
 
@@ -225,18 +203,10 @@ const {
   showCategoryTree,
   // 统一分类节点点击逻辑，在 onNodeClick 中处理实体列表加载
   onNodeClick: (data: any) => {
-    console.log('[MultiTabDataManagementPage] onNodeClick 被调用:', {
-      data,
-      isModel: data.isModel,
-      hasId: !!data.id,
-      hasOriginalModelId: !!data.originalModelId
-    })
-
     try {
       // 加载对应的实体列表
       if (data.id && !data.isModel) {
         // 分类节点：只传 categoryId
-        console.log('[MultiTabDataManagementPage] 点击分类节点:', data.id)
         loadEntityList(null, data.id)
       } else if (data.isModel && data.originalModelId) {
         // 模型节点：在模式B下，实体不直接关联分类，只有模型关联分类
@@ -245,30 +215,17 @@ const {
         const modelId = data.originalModelId
         const categoryId = data.parentCategoryId || data.categoryId || null
 
-        console.log('[MultiTabDataManagementPage] 点击模型节点:', {
-          modelId,
-          categoryId,
-          parentCategoryId: data.parentCategoryId,
-          dataCategoryId: data.categoryId
-        })
-
+       
         // 模型节点：显示该模型的所有实体
         // 在模式B下，模型关联到分类，所以该模型的所有实体都应该显示
         // 不需要检查分类关联，因为点击模型节点就是为了查看该模型的实体
-        console.log('[MultiTabDataManagementPage] 点击模型节点，显示该模型的所有实体:', {
-          modelId,
-          categoryId,
-          parentCategoryId: data.parentCategoryId,
-          dataCategoryId: data.categoryId
-        })
+    
 
         loadEntityList(modelId, null) // 只传递modelId，不传递categoryId
       } else {
-        console.log('[MultiTabDataManagementPage] 点击其他节点，加载默认列表')
         loadEntityList()
       }
     } catch (error) {
-      console.error('[MultiTabDataManagementPage] onNodeClick 处理出错:', error)
       // 即使出错也要确保UI能响应后续点击
     }
   }
@@ -288,6 +245,7 @@ const {
   entityTotal,
   entityQueryParams,
   entityColumns,
+  getParsedCustomFields,
   loadModelList,
   selectedModelId,
   loadEntityList,
@@ -311,6 +269,161 @@ const {
   selectedCategoryId,
   onCategoryRefresh: handleCategoryRefresh
 })
+
+// ==================== 业务基础字段列处理 ====================
+/**
+ * 根据当前视图配置和右侧业务类型，
+ * 为实体列表动态添加「业务基础字段」列，
+ * 并根据视图中的 defaultDisplayFields 控制默认显示的字段。
+ *
+ * 约定：
+ * - BusinessTypeBaseFieldApi 返回的字段使用 fieldCode 作为实体上的属性名
+ * - 视图配置中的 defaultDisplayFields 存储的是基础字段的 ID（字符串或数字）
+ */
+const baseFieldColumnsLoadedBusinessType = ref<string | null>(null)
+/** 上次加载列配置时的视图 ID，用于左侧切换视图时强制重新读取 */
+const baseFieldColumnsLoadedViewId = ref<string | null>(null)
+
+const updateEntityColumnsWithBaseFields = async () => {
+  const businessType = rightContentBusinessType.value
+  if (!businessType) {
+    return
+  }
+
+  try {
+    // 获取当前视图配置中的默认显示字段 ID 列表
+    // 优先从 activeView 获取，如果获取不到则从 props.config.views 中查找
+    const activeViewId = activeView.value?.id ?? ''
+    let rawDefaultDisplayFields: any[] | undefined
+
+    // 方法1：从 activeView.value 获取
+    const activeViewAny = activeView.value as any
+    rawDefaultDisplayFields = activeViewAny?.defaultDisplayFields
+
+    // 方法2：如果 activeView 中没有，从 props.config.views 中查找
+    if (!rawDefaultDisplayFields && activeViewId && props.config.views) {
+      const viewFromConfig = props.config.views.find((v: any) => v.id === activeViewId)
+      rawDefaultDisplayFields = viewFromConfig?.defaultDisplayFields
+    }
+
+    const defaultDisplayFieldIds: string[] =
+      Array.isArray(rawDefaultDisplayFields)
+        ? rawDefaultDisplayFields.map((id: any) => String(id))
+        : []
+
+    // 左侧切换视图时：只要视图 ID 或业务类型变化，就必须重新读取列和默认显示字段
+    const viewOrBusinessChanged =
+      baseFieldColumnsLoadedViewId.value !== activeViewId ||
+      baseFieldColumnsLoadedBusinessType.value !== businessType
+    // 仅当「当前视图+业务类型」已加载过且本视图没有配置默认显示字段时才跳过
+    const canSkip =
+      !viewOrBusinessChanged &&
+      baseFieldColumnsLoadedViewId.value === activeViewId &&
+      baseFieldColumnsLoadedBusinessType.value === businessType &&
+      defaultDisplayFieldIds.length === 0
+
+    if (canSkip) {
+      return
+    }
+
+    const baseFields = await BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessType)
+    const baseFieldsArray = baseFields || []
+
+    // 将基础字段转换为 ProColumn：全部加入列配置，通过 defaultVisible 控制默认显示
+    // 动态添加的基础字段值在 row 的 customFields（JSON）里，用 formatter 从 customFields 取数
+    let baseFieldColumns: ProColumn[] = baseFieldsArray.map((field) => {
+      const idKey = String(field.id)
+      const codeKey = String(field.fieldCode)
+      // 兼容两种配置方式：defaultDisplayFields 里既可能是字段 ID，也可能是字段编码
+      const matchById = defaultDisplayFieldIds.includes(idKey)
+      const matchByCode = defaultDisplayFieldIds.includes(codeKey)
+      const isDefault = matchById || matchByCode
+
+      return {
+        prop: field.fieldCode,
+        label: field.fieldName,
+        minWidth: 140,
+        showOverflowTooltip: true,
+        // 在 defaultDisplayFields 里的字段默认显示，其余默认隐藏（仍可在列勾选里打开）
+        defaultVisible: isDefault,
+        // 动态基础字段值可能在 row 顶层，也可能在 row.customFields 中，优先用顶层再取 customFields
+        formatter: (row: any, _col: ProColumn, value: any) => {
+          if (value !== undefined && value !== null && value !== '') return value
+          const cf = getParsedCustomFields(row?.customFields)
+          return cf[field.fieldCode] ?? value
+        }
+      }
+    })
+
+    // 为了体验更好：默认显示的字段排在前面，按 defaultDisplayFields 顺序，其余保持原顺序
+    baseFieldColumns.sort((a, b) => {
+      const fa = baseFieldsArray.find((f) => f.fieldCode === a.prop)
+      const fb = baseFieldsArray.find((f) => f.fieldCode === b.prop)
+      const iaId = fa ? defaultDisplayFieldIds.indexOf(String(fa.id)) : -1
+      const ibId = fb ? defaultDisplayFieldIds.indexOf(String(fb.id)) : -1
+      const iaCode = fa ? defaultDisplayFieldIds.indexOf(String(fa.fieldCode)) : -1
+      const ibCode = fb ? defaultDisplayFieldIds.indexOf(String(fb.fieldCode)) : -1
+
+      const ia = iaId !== -1 ? iaId : iaCode
+      const ib = ibId !== -1 ? ibId : ibCode
+
+      if (ia === -1 && ib === -1) {
+        // 都不是默认显示字段，按原 sortOrder 或 id 排序
+        const faOrder =
+          fa && typeof (fa as any).sortOrder === 'number'
+            ? (fa as any).sortOrder
+            : Number((fa as any)?.id ?? 0)
+        const fbOrder =
+          fb && typeof (fb as any).sortOrder === 'number'
+            ? (fb as any).sortOrder
+            : Number((fb as any)?.id ?? 0)
+        return faOrder - fbOrder
+      }
+
+      if (ia === -1) return 1
+      if (ib === -1) return -1
+      return ia - ib
+    })
+
+    // 保留原有的「名称」和「操作」列，其它动态列全部基于基础字段重建
+    const nameColumn = entityColumns.value.find((c) => c.prop === 'name')
+    const actionColumn = entityColumns.value.find((c) => c.prop === 'action')
+
+    const newColumns: ProColumn[] = []
+    if (nameColumn) {
+      newColumns.push(nameColumn)
+    }
+    newColumns.push(...baseFieldColumns)
+    if (actionColumn) {
+      newColumns.push(actionColumn)
+    }
+
+    // 如果没有找到任何基础字段，则保持原始列配置不变
+    if (newColumns.length > 0) {
+      // 使用 nextTick 确保 ProTable 的 watch 能正确响应列变化
+      await nextTick()
+      entityColumns.value = newColumns
+      baseFieldColumnsLoadedBusinessType.value = businessType
+      baseFieldColumnsLoadedViewId.value = activeViewId
+      // 再次等待一个 tick，确保 ProTable 的 initState 执行完成
+      await nextTick()
+    }
+  } catch (error) {
+  }
+}
+
+// 当右侧业务类型或视图切换时，重新构建实体列表列
+watch(
+  () => ({
+    businessType: rightContentBusinessType.value,
+    viewId: activeView.value?.id,
+    defaultDisplayFields: (activeView.value as any)?.defaultDisplayFields
+  }),
+  () => {
+    updateEntityColumnsWithBaseFields()
+  },
+  { immediate: true, deep: true }
+)
 
 // 复用通用拖拽/解绑逻辑
 // 【优化】移除废弃变量（draggedEntity、draggedModelNode、draggedCategoryNode）
@@ -343,13 +456,7 @@ const {
 const handleViewChange = async (viewId: string) => {
   // 【关键优化】直接更新 activeViewId（单一数据源），patternStrategy 会自动同步
   activeViewId.value = viewId
-  console.log('[MultiTabDataManagementPage] 视图切换:', {
-    viewId,
-    activeViewId: activeViewId.value,
-    currentPattern: patternStrategy.currentPattern.value,
-    activeView: activeView.value,
-    activeViewPattern: activeView.value?.pattern
-  })
+
   // 重新加载分类树和实体列表
   if (showCategoryTree.value) {
     if (patternStrategy.shouldMergeModelToTree.value) {
@@ -441,39 +548,16 @@ onMounted(async () => {
   isInitializing.value = true
   
   try {
-    console.log('[MultiTabDataManagementPage] 初始化加载:', {
-      rightContentBusinessType: rightContentBusinessType.value,
-      leftTreeBusinessType: patternStrategy.currentLeftTreeBusinessType.value,
-      menuId: menuId.value,
-      activeView: activeView.value,
-      activeViewId: activeViewId.value,
-      activeViewLeftTreeBusinessType: activeView.value?.leftTreeBusinessType,
-      pattern: activeView.value?.pattern,
-      showCategoryTree: showCategoryTree.value,
-      allViews: (props.config.views || []).map(v => ({
-        id: v.id,
-        name: v.name,
-        leftTreeBusinessType: v.leftTreeBusinessType,
-        pattern: v.pattern
-      })),
-      businessTypeSource: {
-        fromProps: props.businessType,
-        fromRoute: routeBusinessType.value,
-        finalUsed: rightContentBusinessType.value,
-        source: props.businessType ? 'props (配置)' : (routeBusinessType.value ? 'route (路由)' : 'none (未找到)')
-      }
-    })
+    
     
     // 如果业务类型为空，等待路由更新
     if (!rightContentBusinessType.value) {
-      console.warn('[MultiTabDataManagementPage] 右侧业务类型为空，等待路由更新')
       return
     }
     
     // 加载分类树和模型列表
     if (showCategoryTree.value) {
       if (patternStrategy.shouldMergeModelToTree.value) {
-        console.log('[MultiTabDataManagementPage] 模式B：并行加载分类树和模型列表，然后合并')
         // 同时开始加载分类树和模型列表（并行加载，提升性能）
         const categoryTreePromise = loadCategoryTree()
         const modelListPromise = loadLeftTreeModelList()
@@ -483,7 +567,6 @@ onMounted(async () => {
         // 模式A/C：只需要加载分类树
         await loadCategoryTree()
       }
-      console.log('[MultiTabDataManagementPage] 分类树加载完成，节点数:', filteredCategoryTree.value?.length || 0)
     }
     
     // 加载实体列表
@@ -491,7 +574,6 @@ onMounted(async () => {
     
     // 【优化】实体行拖拽已由 useDragDrop hook 统一管理，无需手动初始化
   } catch (error) {
-    console.error('[MultiTabDataManagementPage] 初始化加载失败:', error)
     ElMessage.error('页面加载失败，请刷新重试')
   } finally {
     // 延迟设置，确保初始化完成后再允许 watch 触发
@@ -504,7 +586,6 @@ onMounted(async () => {
 watch(() => activeView.value, async (newView, oldView) => {
   // 如果正在初始化，跳过（避免与 onMounted 重复加载）
   if (isInitializing.value) {
-    console.log('[MultiTabDataManagementPage] 初始化中，跳过 watch 触发')
     return
   }
   
@@ -513,10 +594,7 @@ watch(() => activeView.value, async (newView, oldView) => {
     return
   }
   
-  console.log('[MultiTabDataManagementPage] 视图变化，重新加载数据:', {
-    oldViewId: oldView?.id,
-    newViewId: newView?.id
-  })
+
   
   if (showCategoryTree.value) {
     // 模式B需要合并模型到分类树

@@ -236,7 +236,6 @@ export const usePatternStrategy = (
 
   // 刷新配置（已简化，不再需要）
   const refreshConfig = async () => {
-    console.warn('[PatternStrategy] refreshConfig 已废弃，配置由 TemplateEngine 统一管理')
   }
 
   // ==================== 多视图支持（需要在 currentPattern 之前定义） ====================
@@ -327,20 +326,9 @@ export const usePatternStrategy = (
     
     const found = views.value.find(v => v.id === activeViewId.value)
     if (!found && activeViewId.value) {
-      console.warn(`[PatternStrategy] 视图 "${activeViewId.value}" 不在视图列表中`, {
-        activeViewId: activeViewId.value,
-        availableViews: views.value.map(v => v.id)
-      })
+     
     } else if (found) {
-      console.log(`[PatternStrategy] 找到激活视图:`, {
-        id: found.id,
-        name: found.name,
-        pattern: found.pattern,
-        topLevelCategoryId: (found as any).topLevelCategoryId,
-        categorySystemName: (found as any).categorySystemName,
-        leftTreeBusinessType: found.leftTreeBusinessType,
-        fullView: found
-      })
+    
     }
     return found
   })
@@ -458,7 +446,7 @@ export const usePatternStrategy = (
   const setActiveView = (viewId: string): void => {
     // 如果使用了模板引擎管理的 activeViewId，不处理（由模板引擎管理）
     if (options?.templateActiveViewId) {
-      console.warn(`[PatternStrategy] 使用了模板引擎管理的 activeViewId，setActiveView 不会生效，请直接修改模板引擎的 activeViewId`)
+      
       return
     }
     
@@ -467,7 +455,7 @@ export const usePatternStrategy = (
     if (viewExists) {
       internalActiveViewId.value = viewId
     } else {
-      console.warn(`[PatternStrategy] 视图 "${viewId}" 不存在，无法切换`)
+      
     }
   }
 
@@ -555,7 +543,7 @@ export const usePatternStrategy = (
       case 'model-category':
         // 模式B：关联实体的模型到分类
         if (!entity.modelId) {
-          console.warn('[PatternStrategy] 实体没有关联模型，无法执行 model-category 拖拽')
+          
           return null
         }
         const result = {
@@ -563,7 +551,7 @@ export const usePatternStrategy = (
           modelId: entity.modelId,
           categoryId: category.id
         }
-        console.log('[PatternStrategy.handleDragDrop] 返回 model-category 结果:', result)
+        
         return result
 
       case 'entity-category':
@@ -573,13 +561,13 @@ export const usePatternStrategy = (
           entityId: entity.id,
           categoryId: category.id
         }
-        console.log('[PatternStrategy.handleDragDrop] 返回 entity-category 结果:', entityResult)
+        
         return entityResult
 
       case 'none':
       default:
         // 不支持拖拽
-        console.warn('[PatternStrategy.handleDragDrop] 当前模式不支持拖拽，behavior:', behavior)
+        
         return null
     }
   }

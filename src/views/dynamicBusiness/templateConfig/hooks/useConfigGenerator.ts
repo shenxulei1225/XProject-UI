@@ -29,6 +29,8 @@ export interface ViewConfig {
   isDefault: boolean
   enabled: boolean
   fields: string[]
+  /** 默认显示的字段列表（字段code数组），用于列表初始化时显示 */
+  defaultDisplayFields?: string[]
   /** 分类体系名称（用户友好的名称，如："设备类型分类"、"区域分类"） */
   categorySystemName?: string
   /** 视图分类体系的根分类ID（见 ViewConfig.topLevelCategoryId 的语义说明） */
@@ -103,6 +105,7 @@ export function useConfigGenerator() {
           isDefault: index === 0, // 第一个 Tab 为默认视图
           enabled: true, // 所有视图默认启用
           fields: sanitizedData.fields, // 所有视图共享字段列表
+          defaultDisplayFields: (tab as any).defaultDisplayFields || undefined, // 默认显示的字段列表
           // 复制视图时需要保留的分类体系信息
           topLevelCategoryId: tab.topLevelCategoryId !== undefined ? tab.topLevelCategoryId : undefined,
           categorySystemName: tab.categorySystemName || undefined

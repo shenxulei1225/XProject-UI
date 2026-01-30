@@ -71,7 +71,6 @@ watch(() => props.activeView, (newVal) => {
 // 注意：这里只更新内部状态，不触发 view-change 事件
 // view-change 事件只在用户主动切换时触发
 watch(() => props.views, (newViews) => {
-  console.log('newViews----->>> :', newViews)
   if (newViews.length > 0) {
     const viewExists = newViews.some(v => v.id === activeViewId.value)
     if (!viewExists) {

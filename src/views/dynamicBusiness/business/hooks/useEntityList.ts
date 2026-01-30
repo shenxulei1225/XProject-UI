@@ -245,8 +245,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     if (!customFieldsStr) return {}
     try {
       return typeof customFieldsStr === 'string' ? JSON.parse(customFieldsStr) : customFieldsStr
-    } catch (error) {
-      console.error('解析 customFields 失败', error)
+    } catch {
       return {}
     }
   }
@@ -434,43 +433,16 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
       return
     }
 
-    // 生成加载锁的 key
     const lockKey = `entityNames_${targetBusinessType}_${targetModelCode || 'null'}_${displayFieldCode || 'null'}`
     
-    // 调试日志
-    const callStack = new Error().stack
-    const callerInfo = callStack?.split('\n')[2]?.trim() || 'unknown'
-    console.log('[loadEntityNames] 调用开始:', {
-      lockKey,
-      targetBusinessType,
-      targetModelCode,
-      displayFieldCode,
-      entityIdsCount: entityIds.length,
-      uncachedIdsCount: uncachedIds.length,
-      hasLock: entityNamesLoadingPromises.has(lockKey),
-      caller: callerInfo,
-      timestamp: new Date().toISOString()
-    })
-    
-    // 检查是否有正在进行的加载
     if (entityNamesLoadingPromises.has(lockKey)) {
-      // 等待正在进行的请求完成
-      console.warn('[loadEntityNames] ⚠️ 检测到重复调用，等待已有请求完成:', {
-        lockKey,
-        caller: callerInfo
-      })
       try {
         await entityNamesLoadingPromises.get(lockKey)
-        console.log('[loadEntityNames] ✅ 等待已有请求完成，跳过本次调用')
-      } catch (error) {
+      } catch {
         // 如果之前的请求失败，继续执行新的请求
-        console.warn('[loadEntityNames] ⚠️ 之前的实体名称请求失败，重新加载', error)
       }
       return
     }
-
-    // 创建加载 Promise
-    console.log('[loadEntityNames] 🔒 设置锁并开始加载:', lockKey)
     const loadPromise = (async () => {
       try {
         const params: any = {
@@ -487,27 +459,13 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
             if (targetModel) {
               params.modelId = targetModel.id
             }
-          } catch (error) {
-            console.error('获取目标模型失败:', error)
+          } catch {
+            // 获取目标模型失败，忽略
           }
         }
 
-        const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-        console.log('[loadEntityNames] 📡 发起 API 请求 (getBusinessEntityList):', {
-          requestId,
-          lockKey,
-          params,
-          uncachedIdsCount: uncachedIds.length,
-          timestamp: new Date().toISOString(),
-          callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
-        })
         const res = await BusinessEntityApi.getBusinessEntityList(params)
         const entities = parseApiResponse(res)
-        console.log('[loadEntityNames] 🔵 API 响应: getBusinessEntityList', {
-          requestId,
-          lockKey,
-          entitiesCount: entities.length
-        })
 
       entities.forEach((entity: any) => {
         const cacheKey = `${targetBusinessType}_${entity.id}`
@@ -522,22 +480,17 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
             if (displayValue) {
               displayName = String(displayValue)
             }
-          } catch (error) {
-            console.error('解析 customFields 失败:', error)
+          } catch {
+            // 解析 customFields 失败，忽略
           }
         }
 
         entityNameCache.value[cacheKey] = displayName
       })
-        console.log('[loadEntityNames] ✅ 加载完成:', {
-          lockKey,
-          entitiesCount: entities.length
-        })
-      } catch (error) {
-        console.error('[loadEntityNames] ❌ 加载关联实体名字失败', error)
+      } catch {
+        // 加载关联实体名字失败，忽略
       } finally {
         entityNamesLoadingPromises.delete(lockKey)
-        console.log('[loadEntityNames] 🔓 释放锁:', lockKey)
       }
     })()
     
@@ -555,7 +508,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
   const enrichEntityTree = async (tree: any[]): Promise<any[]> => {
     // 确保输入是数组
     if (!Array.isArray(tree)) {
-      console.error('[enrichEntityTree] ❌ 输入数据不是数组:', tree)
       return []
     }
 
@@ -625,21 +577,8 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     // 只在有 ENTITY_REF 字段需要加载时才发起请求
     // 避免在 fieldMap 为空时触发不必要的 list 接口调用
     if (entityRefValueMap.size > 0) {
-      console.log('[enrichEntityTree] 发现 ENTITY_REF 字段，准备加载实体名称:', {
-        entityRefCount: entityRefValueMap.size,
-        configs: Array.from(entityRefValueMap.entries()).map(([key, config]) => ({
-          key,
-          targetBusinessType: config.targetBusinessType,
-          entityIdsCount: config.entityIds.size
-        }))
-      })
-      const loadPromises = Array.from(entityRefValueMap.entries()).map(([key, config]) => {
+      const loadPromises = Array.from(entityRefValueMap.entries()).map(([, config]) => {
         const entityIds = Array.from(config.entityIds)
-        console.log('[enrichEntityTree] 调用 loadEntityNames:', {
-          key,
-          targetBusinessType: config.targetBusinessType,
-          entityIdsCount: entityIds.length
-        })
         return loadEntityNames(
           entityIds,
           config.targetBusinessType,
@@ -649,20 +588,9 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
       })
 
       await Promise.all(loadPromises)
-    } else {
-      console.log('[enrichEntityTree] 未发现 ENTITY_REF 字段，跳过实体名称加载')
     }
 
-    console.log('[enrichEntityTree] 数据增强完成，返回树数据:', {
-      inputCount: tree.length,
-      outputCount: enrichedTree.length,
-      isArray: Array.isArray(enrichedTree),
-      sample: enrichedTree.slice(0, 3).map(n => ({ id: n.id, name: n.name, hasChildren: !!n.children }))
-    })
-
-    // 确保返回的是数组
     if (!Array.isArray(enrichedTree)) {
-      console.error('[enrichEntityTree] ❌ 返回的数据不是数组:', enrichedTree)
       return []
     }
 
@@ -676,16 +604,7 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
    * 保留此函数是为了向后兼容，但实际不会被调用
    */
   const loadModelList = async () => {
-    const businessTypeCode = rightContentBusinessType.value
-    const callStack = new Error().stack
-    const callerInfo = callStack?.split('\n')[2]?.trim() || 'unknown'
-    console.warn('[loadModelList] ⚠️ 此函数已被废弃，不应被调用', {
-      businessTypeCode,
-      caller: callerInfo,
-      timestamp: new Date().toISOString(),
-      callStack: callStack?.split('\n').slice(0, 8).join('\n')
-    })
-    // 不再实际加载，避免重复请求
+    // 此函数已被废弃，模型列表通过 useCategoryTree 的 loadLeftTreeModelList 加载
     return
   }
 
@@ -719,12 +638,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     // 如果当前既没有 dmConfig.businessType，也没有路由业务类型，就不发请求
     // 避免请求一个没有 businessTypeCode 的全量数据
     if (!effectiveBusinessType) {
-      console.warn('[loadEntityList] 跳过加载：暂无有效业务类型', {
-        dmBusinessType: patternStrategy.dmBusinessType.value,
-        rightContentBusinessType: rightContentBusinessType.value,
-        modelId,
-        categoryId
-      })
       return
     }
 
@@ -739,50 +652,20 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
     // 注意：如果参数不同（modelId 或 categoryId 不同），应该允许并发请求
     // 因为 lockKey 包含了 modelId 和 categoryId，所以不同参数的请求不会冲突
     if (!forceRefresh && loadingPromises.has(lockKey)) {
-      // 等待正在进行的请求完成（相同参数的请求）
-      console.log('[loadEntityList] ⚠️ 检测到相同参数的重复调用，等待已有请求完成:', {
-        lockKey,
-        modelId,
-        categoryId
-      })
       try {
         await loadingPromises.get(lockKey)
-        console.log('[loadEntityList] ✅ 等待已有请求完成，跳过本次调用')
         return
-      } catch (error) {
-        // 如果之前的请求失败，继续执行新的请求
-        console.warn('[loadEntityList] ⚠️ 之前的请求失败，继续执行新的请求', error)
-        // 清除失败的锁，继续执行新的请求
+      } catch {
         loadingPromises.delete(lockKey)
       }
     }
     
-    // 创建加载 Promise（先设置锁，再执行，避免并发问题）
-    console.log('[loadEntityList] 🔒 开始加载实体列表:', {
-      lockKey,
-      modelId,
-      categoryId,
-      effectiveBusinessType,
-      currentSequence,
-      loadSequence
-    })
     const loadPromise = (async () => {
-      console.log('[loadEntityList] 🚀 开始执行加载任务:', lockKey)
       entityLoading.value = true
       try {
         const { isPatternC, currentPattern } = patternStrategy
         
-        // 当前页面右侧列表实际使用的业务类型（可能来自 dmConfig.businessType）
         const rightListBusinessType = effectiveBusinessType
-
-        // 打印当前业务类型和本次调用的入参情况
-        console.log('[loadEntityList] 当前业务类型与查询参数:', {
-          businessType: rightListBusinessType,
-          isPatternC: isPatternC.value,
-          currentPattern: currentPattern.value,
-          modelId,
-          categoryId
-        })
         
         // 根据参数和模式确定 Scene
         let scene: EntityQueryScene
@@ -846,11 +729,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
             pageParams.status = entityQueryParams.status
           }
           
-          console.log('[loadEntityList] 🚀 使用分页接口 page（查看全部场景）', {
-            params: pageParams,
-            businessTypeCode: rightListBusinessType
-          })
-          
           res = await BusinessEntityApi.getBusinessEntityPage(pageParams)
         } else {
           // 对于其他场景，使用统一查询接口
@@ -876,31 +754,12 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           if (scene === EntityQueryScene.PATTERN_C_CATEGORY_ENTITIES_CROSS_BUSINESS) {
             const entitySourceBusinessType = patternStrategy.entitySourceBusinessType.value || rightListBusinessType
             if (!entitySourceBusinessType) {
-              console.error('[loadEntityList] ❌ 模式C查询跨业务类型实体时，entitySourceBusinessType 参数不能为空', {
-                patternStrategyEntitySourceBusinessType: patternStrategy.entitySourceBusinessType.value,
-                rightListBusinessType,
-                categoryId
-              })
               entityList.value = []
               entityLoading.value = false
               return
             }
             params.entitySourceBusinessType = entitySourceBusinessType
-            console.log('[loadEntityList] 📋 模式C参数设置:', {
-              categoryId,
-              entitySourceBusinessType,
-              source: patternStrategy.entitySourceBusinessType.value ? 'patternStrategy' : 'rightListBusinessType'
-            })
           }
-          
-          console.log('[loadEntityList] 🔵 调用新统一接口 queryEntities', {
-            params,
-            scene,
-            businessTypeCode: rightListBusinessType,
-            modelId,
-            categoryId,
-            entitySourceBusinessType: params.entitySourceBusinessType
-          })
           
           // 调用新接口
           res = await BusinessEntityApi.queryEntities(params)
@@ -921,73 +780,24 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
           total = pageResult.total
         }
         
-        console.log('[loadEntityList] 🔵 API 响应:', {
-          resultCount: list.length,
-          total,
-          scene,
-          hasPagination: true,
-          isLightweight: isViewAll
-        })
-
-        // 打印接口原始返回数据（只截取前 10 条，避免控制台卡顿）
-        console.log('[loadEntityList] 接口返回原始数据:', {
-          businessType: rightListBusinessType,
-          total: Array.isArray(list) ? list.length : 0,
-          sample: Array.isArray(list) ? list.slice(0, 10) : list,
-          isArray: Array.isArray(list),
-          listType: typeof list
-        })
-        
         const enrichedTree = await enrichEntityTree(list)
-        
-        console.log('[loadEntityList] 数据增强完成:', {
-          originalCount: Array.isArray(list) ? list.length : 0,
-          enrichedCount: Array.isArray(enrichedTree) ? enrichedTree.length : 0,
-          isArray: Array.isArray(enrichedTree),
-          currentSequence,
-          loadSequence,
-          willUpdate: currentSequence === loadSequence
-        })
 
         // 只在这是当前最新的一次请求时才更新列表，避免旧请求覆盖新数据
         if (currentSequence === loadSequence) {
-          // 确保 enrichedTree 是数组
           if (!Array.isArray(enrichedTree)) {
-            console.error('[loadEntityList] ❌ enrichedTree 不是数组，无法更新:', enrichedTree)
             entityList.value = []
             entityTotal.value = 0
           } else {
             entityList.value = enrichedTree
-            // 设置是否使用分页标记（轻量级接口也支持分页了）
             isUsingPagination.value = true
-            // 使用后端返回的 total
             if (typeof total === 'number') {
               entityTotal.value = total
             } else {
-              // 如果后端没有返回 total，使用前端计算的总数作为降级方案
               entityTotal.value = countTreeNodes(enrichedTree)
             }
-            console.log('[loadEntityList] ✅ 数据已更新到 entityList:', {
-              entityListLength: entityList.value.length,
-              enrichedTreeLength: enrichedTree.length,
-              entityTotal: entityTotal.value,
-              backendTotal: total,
-              isViewAll,
-              modelId,
-              categoryId
-            })
           }
-        } else {
-          console.warn('[loadEntityList] ⚠️ 忽略过期结果：有更新的请求已完成', {
-            currentSequence,
-            latestSequence: loadSequence,
-            businessType: rightListBusinessType,
-            modelId,
-            categoryId
-          })
         }
-      } catch (error) {
-        console.error('[loadEntityList] ❌ 获取实体列表失败', error)
+      } catch {
         entityList.value = []
       } finally {
         entityLoading.value = false
@@ -1059,7 +869,6 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
       await loadEntityList(selectedModelId.value, selectedCategoryId.value)
     } catch (error) {
       if (error !== 'cancel') {
-        console.error('删除实体失败', error)
         ElMessage.error('删除失败')
       }
     }

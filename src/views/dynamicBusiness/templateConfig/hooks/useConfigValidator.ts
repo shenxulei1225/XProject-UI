@@ -208,10 +208,13 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
 
   /**
    * 验证字段列表
+   * TODO: 字段配置校验已暂停，后期恢复
    */
   const validateFields = async (): Promise<ValidationError[]> => {
-    const fields = formData.value.fields
-    return validateField('fields', fields, VALIDATION_RULES.fields)
+    // 暂时跳过字段配置校验
+    return []
+    // const fields = formData.value.fields
+    // return validateField('fields', fields, VALIDATION_RULES.fields)
   }
 
   /**
@@ -223,11 +226,12 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
 
     try {
       // 并行验证所有字段
+      // TODO: validateFields() 已暂停校验，后期恢复
       const results = await Promise.all([
         validatePageName(),
         validateBusinessType(),
         validateTabs(),
-        validateFields()
+        validateFields() // 当前返回空数组，不进行校验
       ])
 
       // 合并所有错误

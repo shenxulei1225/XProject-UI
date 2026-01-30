@@ -182,7 +182,11 @@ export class ConfigNormalizer {
         isDefault,
         // 保留第一级别分类相关字段
         topLevelCategoryId: (v as any).topLevelCategoryId,
-        categorySystemName: (v as any).categorySystemName
+        categorySystemName: (v as any).categorySystemName,
+        // 默认显示的列（业务基础字段 ID 或 fieldCode 列表）
+        defaultDisplayFields: Array.isArray((v as any).defaultDisplayFields)
+          ? (v as any).defaultDisplayFields.map((id: any) => String(id))
+          : undefined
       }
     })
   }

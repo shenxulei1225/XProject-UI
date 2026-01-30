@@ -236,6 +236,7 @@ const initFromTemplate = async () => {
             leftTreeBusinessType: view.leftTreeBusinessType,
             rightContentBusinessType: view.rightContentBusinessType, // 新增：支持从已有配置加载
             displayOrder: view.displayOrder ?? index,
+            defaultDisplayFields: (view as any).defaultDisplayFields || undefined, // 支持从已有配置加载默认显示字段
           };
         }) || [],
       fields: config.views?.[0]?.fields || config.fields || [],
@@ -268,6 +269,8 @@ const loadExistingConfig = async () => {
           name: view.name || '',
           pattern: view.pattern || 'A',
           leftTreeBusinessType: view.leftTreeBusinessType || '',
+          rightContentBusinessType: view.rightContentBusinessType || '',
+          defaultDisplayFields: view.defaultDisplayFields || [],
           displayOrder: view.displayOrder ?? index,
         };
       }),
@@ -532,6 +535,10 @@ const generateAndValidateConfig = (): PageConfig | null => {
         if ((!view.fields || view.fields.length === 0) && source.fields && source.fields.length > 0) {
           view.fields = source.fields.slice();
         }
+        // 复用视图默认显示字段配置：如果来源视图有配置，则使用来源视图的配置
+        if ((source as any).defaultDisplayFields && Array.isArray((source as any).defaultDisplayFields)) {
+          (view as any).defaultDisplayFields = (source as any).defaultDisplayFields.slice();
+        }
       }
     });
 
@@ -590,7 +597,8 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     displayOrder: view.displayOrder,
     // ✅ 关键：包含 topLevelCategoryId 和 categorySystemName
     topLevelCategoryId: view.topLevelCategoryId,
-    categorySystemName: view.categorySystemName
+    categorySystemName: view.categorySystemName,
+    defaultDisplayFields: view.defaultDisplayFields || undefined // 包含默认显示字段配置
   }));
   
   // ⚠️ 重要：完全使用 pageConfig 中的值，不使用 formData，确保使用经过验证和处理后的配置
@@ -622,7 +630,8 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
         rightContentBusinessType: t.rightContentBusinessType, // 新增
         displayOrder: t.displayOrder,
         topLevelCategoryId: t.topLevelCategoryId,
-        categorySystemName: t.categorySystemName
+        categorySystemName: t.categorySystemName,
+        defaultDisplayFields: t.defaultDisplayFields // 新增：默认显示字段
       })),
       fieldsCount: requestData.fields?.length || 0
     },

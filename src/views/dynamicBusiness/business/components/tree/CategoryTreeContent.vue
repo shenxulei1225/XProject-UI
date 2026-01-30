@@ -228,10 +228,6 @@ watch(() => activeBusinessTypeCode.value, (newCode, oldCode) => {
   if (newCode !== oldCode && oldCode) {
     // 业务类型切换时，重置首次加载状态（新业务类型需要首次加载策略）
     // 但保留之前业务类型的展开状态
-    console.log('[CategoryTreeContent] 业务类型切换，重置首次加载状态:', {
-      from: oldCode,
-      to: newCode
-    })
     // 触发业务类型变化事件，让父组件知道需要重新加载分类树
     emit('business-type-change', newCode)
   }
@@ -302,7 +298,6 @@ const handleSearchBlur = () => {
 
 // 节点点击
 const handleNodeClick = (data: any, node?: any) => {
-  console.log('[CategoryTreeContent] 节点点击:', { data, node })
   emit('node-click', data, node)
 }
 
@@ -328,7 +323,6 @@ const handleNodeExpand = (data: any, node?: any) => {
       userExpandedKeysMap.value.set(activeBusinessTypeCode.value, treeRef.value.store?.getExpandedKeys?.() || [])
 
     } catch (error) {
-      console.warn('[CategoryTreeContent] 更新展开状态失败:', error)
     }
   }
 }
@@ -353,7 +347,6 @@ const handleNodeCollapse = (data: any, node?: any) => {
       userExpandedKeysMap.value.set(activeBusinessTypeCode.value, filteredKeys)
 
     } catch (error) {
-      console.warn('[CategoryTreeContent] 更新折叠状态失败:', error)
     }
   }
 }
@@ -433,16 +426,7 @@ provide('isScrolling', isScrolling)
 
 // 性能监控：监听树数据变化
 watch(() => props.treeData, (newData, oldData) => {
-  console.log('[CategoryTreeContent] 树数据变化:', {
-    newDataCount: newData?.length || 0,
-    oldDataCount: oldData?.length || 0,
-    firstNode: newData?.[0] ? {
-      id: newData[0].id,
-      name: newData[0].name,
-      childrenCount: newData[0].children?.length || 0,
-      hasChildren: !!newData[0].children
-    } : null
-  })
+ 
   if (newData && newData.length > 0) {
     const currentBusinessType = activeBusinessTypeCode.value
     const hasSavedState = userExpandedKeysMap.value.has(currentBusinessType)
@@ -479,7 +463,6 @@ watch(() => props.treeData, (newData, oldData) => {
           }
         })
       } catch (error) {
-        console.warn('[CategoryTreeContent] 恢复展开状态失败:', error)
       }
     } else if (!hasSavedState) {
       // 首次加载后，保存初始展开的节点（第一层节点）
@@ -491,29 +474,15 @@ watch(() => props.treeData, (newData, oldData) => {
               userExpandedKeysMap.value.set(currentBusinessType, currentExpandedKeys)
             }
           } catch (error) {
-            console.warn('[CategoryTreeContent] 保存初始展开状态失败:', error)
           }
         }
       })
     }
     
-    const startTime = performance.now()
     // 使用 requestAnimationFrame 确保在浏览器下一次重绘前完成
     requestAnimationFrame(() => {
       nextTick(() => {
-        const endTime = performance.now()
-        const duration = endTime - startTime
-        if (duration > 10) {
-          console.log('[CategoryTreeContent] ⏱️ 树数据更新并渲染耗时:', {
-            nodeCount: newData.length,
-            duration: `${duration.toFixed(2)} ms`,
-            defaultExpandAll: props.defaultExpandAll,
-            businessType: currentBusinessType,
-            hasSavedState,
-            preservedExpandedKeys: userExpandedKeysMap.value.get(currentBusinessType)?.length || 0,
-            dataChanged: newData !== oldData
-          })
-        }
+
       })
     })
   }

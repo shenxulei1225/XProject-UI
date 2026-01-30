@@ -396,10 +396,11 @@
                   </div>
                 </el-tooltip>
               </template>
-              <template v-if="$slots[col.prop]" #default="scope">
-                <slot :name="col.prop" v-bind="scope">
-                  {{ scope.row[col.prop] }}
+              <template #default="scope">
+                <slot v-if="$slots[col.prop]" :name="col.prop" v-bind="scope">
+                  {{ getCellDisplayValue(scope.row, col) }}
                 </slot>
+                <span v-else>{{ getCellDisplayValue(scope.row, col) }}</span>
               </template>
             </el-table-column>
           </el-table>
@@ -459,6 +460,8 @@ export interface ProColumn {
   showOverflowTooltip?: boolean
   /** 是否禁用列显示切换 */
   disableToggle?: boolean
+  /** 默认是否显示（不影响 selection/index/expand 类型），不填则默认显示 */
+  defaultVisible?: boolean
   /** 是否启用搜索 */
   search?: boolean
   /** 搜索类型 */
@@ -477,6 +480,15 @@ export interface ProColumn {
   filterOptions?: { label: string; value: any }[]
   /** 筛选框占位符 */
   filterPlaceholder?: string
+  /**
+   * 单元格格式化函数。
+   * 用于从 row 中解析显示值，例如当值为 customFields 中时可用此从 row.customFields 取数。
+   * @param row 行数据
+   * @param column 列配置
+   * @param value 当前 row[column.prop] 的值
+   * @returns 显示用的值
+   */
+  formatter?: (row: any, column: ProColumn, value: any) => any
 }
 
 /**
@@ -622,8 +634,15 @@ const initState = () => {
       searchModel[field.prop] = ''
     }
   })
-  // 初始化显示列（排除 selection、index、expand 类型）
-  visibleColumns.value = props.columns?.filter((c) => !c.type || (c.type !== 'selection' && c.type !== 'index' && c.type !== 'expand')).map((c) => c.prop) || []
+  // 初始化显示列（排除 selection、index、expand 类型，且 defaultVisible !== false 才默认显示）
+  const filteredColumns = props.columns?.filter(
+    (c) =>
+      (!c.type || (c.type !== 'selection' && c.type !== 'index' && c.type !== 'expand')) &&
+      c.defaultVisible !== false
+  ) || []
+  
+  visibleColumns.value = filteredColumns.map((c) => c.prop)
+  
   // 初始化筛选值
   props.columns?.forEach((col) => {
     if (col.filterable) {
@@ -694,6 +713,15 @@ const handleRefresh = () => {
 const getFieldWidth = (field: ProColumn) => {
   const width = field.searchWidth ?? props.searchItemWidth ?? 260
   return typeof width === 'number' ? `${width}px` : width
+}
+
+/** 取单元格显示值：若列配置了 formatter 则用 formatter，否则用 row[prop] */
+const getCellDisplayValue = (row: any, col: ProColumn): any => {
+  const raw = row[col.prop]
+  if (col.formatter) {
+    return col.formatter(row, col, raw)
+  }
+  return raw
 }
 
 // 分页

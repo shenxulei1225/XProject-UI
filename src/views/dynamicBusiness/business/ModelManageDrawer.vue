@@ -252,7 +252,7 @@ defineOptions({ name: 'ModelManageDrawer' })
 const props = defineProps<{
   currentBusinessType?: string | number
 }>()
-console.log(props.currentBusinessType)
+
 const emit = defineEmits<{
   close: []
 }>()

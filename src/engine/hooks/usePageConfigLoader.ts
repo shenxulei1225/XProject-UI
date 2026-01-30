@@ -54,14 +54,12 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
   const load = async () => {
     // 如果 menuId 无效，不加载
     if (!menuId.value || menuId.value <= 0) {
-      console.warn('[usePageConfigLoader] menuId 无效，跳过加载')
       return
     }
 
     // 检查缓存
     const cached = configCache.get(menuId.value)
     if (cached) {
-      console.log(`[usePageConfigLoader] 使用缓存的配置，menuId: ${menuId.value}`)
       config.value = cached
       return
     }
@@ -70,7 +68,6 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
     error.value = null
 
     try {
-      console.log(`[usePageConfigLoader] 开始加载配置，menuId: ${menuId.value}`)
       const response = await PageConfigApi.getPageConfigByMenuId(menuId.value)
       
       if (!response) {
@@ -82,14 +79,9 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
       configCache.set(menuId.value, response)
       config.value = response
       
-      console.log('[usePageConfigLoader] 配置加载成功:', {
-        menuId: menuId.value,
-        pageType: response.pageType,
-        configKeys: response.config ? Object.keys(response.config) : []
-      })
+      
     } catch (e) {
       error.value = e as Error
-      console.error('[usePageConfigLoader] 配置加载失败:', e)
     } finally {
       loading.value = false
     }
@@ -100,7 +92,6 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
    * 清除缓存并重新加载
    */
   const refresh = async () => {
-    console.log('[usePageConfigLoader] 刷新配置')
     // 清除缓存
     if (menuId.value) {
       configCache.delete(menuId.value)
@@ -116,13 +107,11 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
       // 只有当 menuId 从无效变为有效，或者从有效变为另一个有效值时才加载
       // 避免在 menuId 为 0 时触发加载
       if (newMenuId !== oldMenuId && newMenuId > 0) {
-        console.log(`[usePageConfigLoader] menuId 变化: ${oldMenuId} -> ${newMenuId}`)
         load()
       } else if (newMenuId === oldMenuId && newMenuId > 0) {
         // immediate: true 时，如果初始 menuId 有效，也需要加载
         // 但需要避免重复加载（如果已经有缓存或正在加载）
         if (!configCache.has(newMenuId) && !loading.value) {
-          console.log(`[usePageConfigLoader] 初始加载配置，menuId: ${newMenuId}`)
           load()
         }
       }
@@ -146,9 +135,7 @@ export function usePageConfigLoader(menuId: Ref<number>): UsePageConfigLoaderRet
 export function clearPageConfigCache(menuId?: number): void {
   if (menuId !== undefined) {
     configCache.delete(menuId)
-    console.log(`[usePageConfigLoader] 已清除缓存，menuId: ${menuId}`)
   } else {
     configCache.clear()
-    console.log('[usePageConfigLoader] 已清除所有缓存')
   }
 }

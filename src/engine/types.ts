@@ -144,6 +144,11 @@ export interface ParsedViewConfig {
    * 用途：在多视图页面中，不同视图可以使用不同的分类体系，通过指定根分类ID实现分类隔离
    */
   topLevelCategoryId?: number | string | null
+  /**
+   * 默认显示的列（业务基础字段 ID 或 fieldCode 列表）
+   * 用于右侧实体列表表格默认勾选显示的列
+   */
+  defaultDisplayFields?: string[]
 }
 
 /**

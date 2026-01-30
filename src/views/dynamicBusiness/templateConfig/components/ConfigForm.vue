@@ -143,7 +143,7 @@
       </el-form-item>
 
       <!-- 字段配置 -->
-      <el-divider content-position="left" >
+      <!-- <el-divider content-position="left" >
         <span class="section-title">字段配置</span>
       </el-divider>
 
@@ -163,7 +163,7 @@
         <div v-if="getFieldError('fields')" class="form-item-error">
           {{ getFieldError('fields') }}
         </div>
-      </el-form-item>
+      </el-form-item> -->
     </el-form>
 
     <!-- Tab编辑对话框 -->
@@ -177,7 +177,7 @@
         ref="tabFormRef"
         :model="editingTab"
         :rules="tabRules"
-        label-width="120px"
+        label-width="140px"
       >
         <el-form-item label="Tab名称" prop="name">
           <el-input
@@ -214,6 +214,7 @@
               v-for="type in businessTypes"
               :key="type.value"
               :value="type.value"
+              :label="type.label"
               :disabled="isBusinessTypeSelected(type.value)"
             >
               <span style="flex: 1">{{ type.label }}</span>
@@ -233,6 +234,7 @@
             filterable
             :loading="businessTypesLoading"
             style="width: 100%"
+            @change="handleRightContentBusinessTypeChange"
           >
             <el-option
               v-for="type in businessTypes"
@@ -244,6 +246,35 @@
           <div class="form-item-tip">
             右侧实体列表显示的业务对象类型。<span v-if="editingTab.isReused && !editingTab.rightContentBusinessType" class="text-warning">⚠️ 复用的视图未配置右侧业务对象，建议手动设置</span>
           </div>
+        </el-form-item>
+
+        <!-- 基础字段选择 -->
+        <el-form-item 
+          v-if="editingTab.rightContentBusinessType && baseFields.length > 0" 
+          label="列表显示字段"
+          prop="defaultDisplayFields"
+        >
+          <div class="base-fields-list">
+            <el-checkbox-group v-model="editingTab.defaultDisplayFields">
+              <el-checkbox
+                v-for="field in baseFields"
+                :key="field.id"
+                :label="String(field.id)"
+                :value="String(field.id)"
+              >
+                {{ field.fieldName }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </div>
+          <div class="form-item-tip">
+            选择列表默认显示的字段，勾选的字段将在初始化时默认显示
+          </div>
+        </el-form-item>
+        <el-form-item 
+          v-else-if="editingTab.rightContentBusinessType && baseFieldsLoading" 
+          label="列表显示字段"
+        >
+          <el-skeleton :rows="3" animated />
         </el-form-item>
       </el-form>
 
@@ -271,6 +302,7 @@ import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
 import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
+import { BusinessTypeBaseFieldApi, type BusinessTypeBaseFieldRespVO } from '@/api/system/businessType'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
 import ExistingViewSelector from './ExistingViewSelector.vue'
@@ -281,6 +313,8 @@ import ExistingViewSelector from './ExistingViewSelector.vue'
 interface ExtendedTabConfig extends TabConfig {
   /** 是否为复用的Tab */
   isReused?: boolean
+  /** 默认显示的字段列表（字段ID字符串数组） */
+  defaultDisplayFields?: string[]
 }
 
 /**
@@ -341,6 +375,9 @@ const formData = reactive<ConfigFormData>({
   fields: []
 })
 
+// 标记当前是否正在从 props 同步到本地表单，避免 watch 之间相互触发造成死循环
+let isSyncingFromProps = false
+
 // 业务类型选项
 const businessTypes = ref<{ label: string; value: string }[]>([])
 // 业务类型加载状态
@@ -388,17 +425,17 @@ const loadMenus = async () => {
   }
 }
 
-// 可用字段选项
-const availableFields = [
-  { label: '名称', value: 'name' },
-  { label: '编号', value: 'code' },
-  { label: '型号', value: 'model' },
-  { label: '状态', value: 'status' },
-  { label: '位置', value: 'location' },
-  { label: '描述', value: 'description' },
-  { label: '创建时间', value: 'createTime' },
-  { label: '更新时间', value: 'updateTime' }
-]
+// 可用字段选项（已废弃，现在使用业务类型的基础字段）
+// const availableFields = [
+//   { label: '名称', value: 'name' },
+//   { label: '编号', value: 'code' },
+//   { label: '型号', value: 'model' },
+//   { label: '状态', value: 'status' },
+//   { label: '位置', value: 'location' },
+//   { label: '描述', value: 'description' },
+//   { label: '创建时间', value: 'createTime' },
+//   { label: '更新时间', value: 'updateTime' }
+// ]
 
 // 表单验证规则
 const rules: FormRules = {
@@ -409,12 +446,12 @@ const rules: FormRules = {
   businessType: [
     { required: true, message: '请选择业务类型', trigger: 'change' }
   ],
-  parentMenuId: [
-    { required: true, message: '请选择', trigger: 'change' }
-  ],
+  // parentMenuId: [
+  //   { required: true, message: '请选择', trigger: 'change' }
+  // ],
   tabs: [
     {
-      validator: (rule, value, callback) => {
+      validator: (_rule, value, callback) => {
         if (!value || value.length === 0) {
           callback(new Error('至少配置1个Tab'))
         } else {
@@ -431,18 +468,19 @@ const rules: FormRules = {
       trigger: 'change'
     }
   ],
-  fields: [
-    {
-      validator: (rule, value, callback) => {
-        if (!value || value.length === 0) {
-          callback(new Error('至少选择1个显示字段'))
-        } else {
-          callback()
-        }
-      },
-      trigger: 'change'
-    }
-  ]
+  // TODO: 字段配置校验已暂停，后期恢复
+  // fields: [
+  //   {
+  //     validator: (rule, value, callback) => {
+  //       if (!value || value.length === 0) {
+  //         callback(new Error('至少选择1个显示字段'))
+  //       } else {
+  //         callback()
+  //       }
+  //     },
+  //     trigger: 'change'
+  //   }
+  // ]
 }
 
 // Tab对话框显示状态
@@ -461,8 +499,14 @@ const editingTab = reactive<ExtendedTabConfig>({
   pattern: 'A',
   leftTreeBusinessType: '',
   rightContentBusinessType: '', // 新增：右侧内容业务类型
-  displayOrder: 0
+  displayOrder: 0,
+  defaultDisplayFields: [] // 默认显示的字段列表
 })
+
+// 基础字段列表
+const baseFields = ref<BusinessTypeBaseFieldRespVO[]>([])
+// 基础字段加载状态
+const baseFieldsLoading = ref(false)
 
 // Tab表单验证规则
 const tabRules: FormRules = {
@@ -472,14 +516,45 @@ const tabRules: FormRules = {
   ],
   pattern: [
     { required: true, message: '请选择架构模式', trigger: 'change' }
-  ]
+  ],
+  leftTreeBusinessType: [
+    { required: true, message: '请选择左侧树业务类型', trigger: 'change' }
+  ],
+  rightContentBusinessType: [
+    { required: true, message: '请选择右侧业务对象', trigger: 'change' }
+  ],
 }
 
-// 监听 modelValue 变化
+// 监听 modelValue 变化，规范化 tabs 数据，确保每个 Tab 都有必填字段
 watch(
   () => props.modelValue,
   (val) => {
-    Object.assign(formData, val)
+    if (!val) return
+
+    const normalizedTabs: ExtendedTabConfig[] = (val.tabs || []).map((tab, index) => {
+      const t = tab as ExtendedTabConfig
+      return {
+        // 先铺开后端/父组件传入的数据
+        ...t,
+        // 必填：右侧业务对象，旧数据没有时给默认空字符串，后续在表单里强制用户补齐
+        rightContentBusinessType: t.rightContentBusinessType ?? '',
+        // 默认显示字段列表，旧数据可能不存在
+        defaultDisplayFields: t.defaultDisplayFields || [],
+        // 显示顺序兜底
+        displayOrder: t.displayOrder ?? index
+      }
+    })
+
+    // 标记为 props -> 本地 的同步过程，防止触发下面 formData 的 watch 时又反向 emit
+    isSyncingFromProps = true
+    Object.assign(formData, {
+      ...val,
+      tabs: normalizedTabs
+    })
+    // 在当前 tick 结束后再恢复标记，确保本次同步产生的变更不会触发反向 emit
+    nextTick(() => {
+      isSyncingFromProps = false
+    })
   },
   { immediate: true, deep: true }
 )
@@ -488,6 +563,8 @@ watch(
 watch(
   formData,
   (val) => {
+    // 如果当前是由 props 同步过来的更新，则不再向父组件反向同步，避免死循环
+    if (isSyncingFromProps) return
     emit('update:modelValue', { ...val })
   },
   { deep: true }
@@ -566,15 +643,17 @@ const handleAddTab = () => {
     pattern: 'A',
     leftTreeBusinessType: '',
     rightContentBusinessType: '', // 新增：右侧内容业务类型
-    displayOrder: formData.tabs.length
+    displayOrder: formData.tabs.length,
+    defaultDisplayFields: [] // 默认显示的字段列表（字段ID）
   })
+  baseFields.value = []
   tabDialogVisible.value = true
 }
 
 /**
  * 处理编辑Tab
  */
-const handleEditTab = (index: number) => {
+const handleEditTab = async (index: number) => {
   // 边界检查
   if (!formData.tabs || formData.tabs.length === 0) {
     ElMessage.warning('没有可编辑的Tab')
@@ -594,7 +673,19 @@ const handleEditTab = (index: number) => {
   }
 
   editingTabIndex.value = index
-  Object.assign(editingTab, formData.tabs[index])
+  console.log('formData.tabs[index]',   formData.tabs[index])
+  Object.assign(editingTab, {
+    ...formData.tabs[index],
+    defaultDisplayFields: (formData.tabs[index] as ExtendedTabConfig).defaultDisplayFields || []
+  })
+  
+  // 如果已有右侧业务对象，加载基础字段
+  if (editingTab.rightContentBusinessType) {
+    await loadBaseFields(editingTab.rightContentBusinessType)
+  } else {
+    baseFields.value = []
+  }
+  
   tabDialogVisible.value = true
 }
 
@@ -693,6 +784,46 @@ const isBusinessTypeSelected = (businessType: string): boolean => {
 }
 
 /**
+ * 加载业务类型的基础字段
+ */
+const loadBaseFields = async (businessTypeCode: string) => {
+  if (!businessTypeCode) {
+    baseFields.value = []
+    return
+  }
+
+  baseFieldsLoading.value = true
+  try {
+    const list = await BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessTypeCode)
+    baseFields.value = Array.isArray(list) ? list : []
+    
+    // 如果当前没有默认显示字段，且基础字段有数据，默认选中所有字段（使用字段ID）
+    if (!editingTab.defaultDisplayFields || editingTab.defaultDisplayFields.length === 0) {
+      editingTab.defaultDisplayFields = baseFields.value.map(field => String(field.id))
+    }
+  } catch (error) {
+    console.error('加载基础字段失败:', error)
+    ElMessage.error('加载基础字段失败')
+    baseFields.value = []
+  } finally {
+    baseFieldsLoading.value = false
+  }
+}
+
+/**
+ * 处理右侧业务对象变化
+ */
+const handleRightContentBusinessTypeChange = async (businessTypeCode: string) => {
+  // 清空之前的字段选择
+  editingTab.defaultDisplayFields = []
+  baseFields.value = []
+  
+  if (businessTypeCode) {
+    await loadBaseFields(businessTypeCode)
+  }
+}
+
+/**
  * 处理保存Tab
  */
 const handleSaveTab = async () => {
@@ -748,6 +879,7 @@ const handleReuseTabConfirm = (views: any[]) => {
       displayOrder: formData.tabs.length,
       topLevelCategoryId: view.topLevelCategoryId,
       categorySystemName: view.categorySystemName,
+      defaultDisplayFields: (view as any).defaultDisplayFields || undefined, // 保留默认显示字段配置
       isReused: true // 标记为复用的Tab
     }
     formData.tabs.push(newTab)
@@ -883,6 +1015,29 @@ defineExpose({
 
     :deep(.el-checkbox) {
       margin-right: 0;
+    }
+  }
+
+  .base-fields-list {
+    width: 100%;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    background: #fafafa;
+
+    :deep(.el-checkbox-group) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 0;
+    }
+
+    :deep(.el-checkbox) {
+      margin-right: 0;
+      width: 50%;
+      box-sizing: border-box;
+      padding-right: 12px;
     }
   }
 
