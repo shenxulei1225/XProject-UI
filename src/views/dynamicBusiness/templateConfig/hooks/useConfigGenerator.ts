@@ -80,9 +80,9 @@ export function useConfigGenerator() {
         throw new Error('至少需要配置一个Tab')
       }
 
-      if (!sanitizedData.fields || sanitizedData.fields.length === 0) {
-        throw new Error('至少需要选择一个字段')
-      }
+      // if (!sanitizedData.fields || sanitizedData.fields.length === 0) {
+      //   throw new Error('至少需要选择一个字段')
+      // }
 
       // 生成视图配置列表
       const views: ViewConfig[] = sanitizedData.tabs.map((tab: any, index) => {

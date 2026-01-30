@@ -186,14 +186,14 @@
                       </div>
 
                       <!-- 兜底：如果没有任何分组信息，则仍按原始顺序平铺展示 -->
-                      <template v-if="modelFieldGroups.length === 0">
+                      <!-- <template v-if="modelFieldGroups.length === 0">
                         <el-form-item v-for="fieldItem in boundFields" :key="fieldItem?.id || fieldItem?.field?.id"
                           :label="fieldItem?.name || fieldItem?.fieldName || fieldItem?.field?.name || '未命名字段'"
                           class="preview-field-item" :required="fieldItem?.required">
                           <DynamicFieldRenderer v-model="boundFieldsFormData[getBoundFieldProp(fieldItem)]"
                             :field="fieldItem" mode="form" @open-ref-multi-dialog="handleOpenRefMultiDialog" />
                         </el-form-item>
-                      </template>
+                      </template> -->
                     </el-form>
                   </div>
                 </div>

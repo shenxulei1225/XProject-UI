@@ -296,7 +296,7 @@ defineExpose({
     margin-bottom: 0px !important;
   }
   .el-drawer__body {
-    padding-right: 0px !important;
+    padding-right: 10px !important;
   }
 }
 </style>
