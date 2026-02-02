@@ -22,6 +22,25 @@ const props = defineProps({
 
 const elRef = ref<ElRef>(null)
 
+// 业务图标 (PNG)：格式 businessIcon:xxx.png
+const businessIconModules = import.meta.glob<{ default: string }>(
+  '@/assets/businessIcon/*.png',
+  { eager: true, import: 'default' }
+)
+const businessIconMap = Object.fromEntries(
+  Object.entries(businessIconModules).map(([path, mod]) => {
+    const name = path.replace(/^.*\/([^/]+)$/, '$1')
+    const url = typeof mod === 'string' ? mod : (mod as { default: string })?.default
+    return [name, url]
+  })
+)
+const isBusinessIcon = computed(() => props.icon?.startsWith('businessIcon:'))
+const businessIconUrl = computed(() => {
+  if (!isBusinessIcon.value || !props.icon) return ''
+  const name = props.icon.replace('businessIcon:', '')
+  return businessIconMap[name] || ''
+})
+
 const isLocal = computed(() => props.icon?.startsWith('svg-icon:'))
 
 const symbolId = computed(() => {
@@ -75,7 +94,13 @@ watch(
 
 <template>
   <ElIcon :class="prefixCls" :color="color" :size="size">
-    <svg v-if="isLocal" :class="getSvgClass">
+    <img
+      v-if="isBusinessIcon && businessIconUrl"
+      :src="businessIconUrl"
+      :alt="icon"
+      :style="{ width: size + 'px', height: size + 'px', objectFit: 'contain' }"
+    />
+    <svg v-else-if="isLocal" :class="getSvgClass">
       <use :xlink:href="symbolId" />
     </svg>
 

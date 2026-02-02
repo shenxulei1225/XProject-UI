@@ -42,7 +42,14 @@
       
       <!-- 业务列表 -->
       <div v-else class="business-grid" v-loading="loading">
-        <BusinessCard
+        <!-- <BusinessCard
+          v-for="business in filteredBusinessList"
+          :key="business.id"
+          :business="business"
+          @click="handleBusinessClick"
+          @edit="handleBusinessEdit"
+        /> -->
+        <BusinessCardv2
           v-for="business in filteredBusinessList"
           :key="business.id"
           :business="business"
@@ -96,6 +103,7 @@ import { useRouter } from 'vue-router'
 import { Search, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import BusinessCard from './components/BusinessCard.vue'
+import BusinessCardv2 from './components/BusinessCard-v2.vue'
 import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
 import EditBusinessDialog from './components/EditBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'

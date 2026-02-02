@@ -28,6 +28,14 @@
           class="base-field-form"
         >
           <el-form-item
+              label="实体名称"
+              :required="true"
+              class="base-field-item"
+              placeholder="可配置别名，例如：设备名称"
+            >
+            <el-input v-model="businessName" placeholder="请输入实体名称" />
+          </el-form-item>
+          <el-form-item
             v-for="item in fieldList"
             :key="item.id"
             :label="item.fieldName"

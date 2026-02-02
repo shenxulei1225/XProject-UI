@@ -5,6 +5,23 @@ import { IconJson } from '@/components/Icon/src/data'
 
 defineOptions({ name: 'IconSelect' })
 
+// 业务图标：从 @/assets/businessIcon 目录加载所有 png
+const businessIconModules = import.meta.glob<{ default: string }>(
+  '@/assets/businessIcon/*.png',
+  { eager: true, import: 'default' }
+)
+const businessIconList = Object.keys(businessIconModules).map((path) => {
+  const name = path.replace(/^.*\/([^/]+)$/, '$1')
+  return name
+})
+const businessIconMap = Object.fromEntries(
+  Object.entries(businessIconModules).map(([path, mod]) => {
+    const name = path.replace(/^.*\/([^/]+)$/, '$1')
+    const url = typeof mod === 'string' ? mod : (mod as { default: string })?.default
+    return [name, url]
+  })
+)
+
 type ParameterCSSProperties = (item?: string) => CSSProperties | undefined
 
 const props = defineProps({
@@ -21,7 +38,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: string) }>()
 
 const visible = ref(false)
 const inputValue = toRef(props, 'modelValue')
-const iconList = ref(IconJson)
+const iconList = ref({ ...IconJson, 'businessIcon:': businessIconList })
 const icon = ref('add-location')
 const currentActiveType = ref('ep:')
 // 深拷贝图标数据，前端做搜索
@@ -39,13 +56,17 @@ const tabsList = [
     name: 'ep:'
   },
   {
+    label: '业务图标展示',
+    name: 'businessIcon:'
+  },
+  {
     label: 'Font Awesome 4',
     name: 'fa:'
   },
   {
     label: 'Font Awesome 5 Solid',
     name: 'fa-solid:'
-  }
+  },
 ]
 
 const pageList = computed(() => {
@@ -141,7 +162,13 @@ watch(
               class="h-32px w-40px flex cursor-pointer items-center justify-center"
               @click="visible = !visible"
             >
-              <Icon :icon="currentActiveType + icon" />
+              <img
+                v-if="currentActiveType === 'businessIcon:' && icon"
+                :src="businessIconMap[icon]"
+                :alt="icon"
+                class="h-24px w-24px object-contain"
+              />
+              <Icon v-else :icon="currentActiveType + icon" />
             </div>
           </template>
 
@@ -166,7 +193,13 @@ watch(
                     class="icon-item mr-2 mt-1 w-1/10 flex cursor-pointer items-center justify-center border border-solid p-2"
                     @click="onChangeIcon(item)"
                   >
-                    <Icon :icon="currentActiveType + item" />
+                    <img
+                      v-if="currentActiveType === 'businessIcon:'"
+                      :src="businessIconMap[item]"
+                      :alt="item"
+                      class="h-24px w-24px object-contain"
+                    />
+                    <Icon v-else :icon="currentActiveType + item" />
                   </li>
                 </ul>
               </ElScrollbar>
