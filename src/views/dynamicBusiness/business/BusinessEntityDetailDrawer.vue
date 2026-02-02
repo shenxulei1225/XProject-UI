@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     v-model="visible"
-    title="实体详情"
+    :title="drawerTitle"
     direction="rtl"
     size="50%"
     class="entity-detail-drawer"
@@ -163,11 +163,19 @@ const props = withDefaults(
   defineProps<{
     // 是否显示分类字段/分类树
     showCategoryTree?: boolean
+    // 实体别名（用于显示标题）
+    entityAlias?: string
   }>(),
   {
-    showCategoryTree: true
+    showCategoryTree: true,
+    entityAlias: ''
   }
 )
+
+const drawerTitle = computed(() => {
+  const alias = props.entityAlias || '实体'
+  return `${alias}详情`
+})
 
 const visible = ref(false)
 const loading = ref(false)

@@ -218,7 +218,8 @@
     <!-- 字段绑定弹窗 -->
     <FieldBindingDialog v-model="fieldBindingDialogVisible" :bound-fields="boundFields"
       :bound-fields-form-data="boundFieldsFormData" :model-id="(formData as any).id" :template-id="(formData as any).id"
-      :dragged-template="draggedTemplate" :dragged-model="draggedModel" @update:bound-fields="handleUpdateBoundFields"
+      :dragged-template="draggedTemplate" :dragged-model="draggedModel" :entity-alias="currentEntityAlias"
+      @update:bound-fields="handleUpdateBoundFields"
       @update:bound-fields-form-data="handleUpdateBoundFieldsFormData" @confirm="handleFieldBindingConfirm"
       @closed="handleFieldBindingDialogClosed" />
 
@@ -241,6 +242,7 @@ import { Plus, Edit, Delete, Search, ArrowDown, ArrowUp } from '@element-plus/ic
 import { TemplateModelApi, type ModelCreateReqVO, type ModelUpdateReqVO, type ChildModelCreateReqVO, type TemplateCreateReqVO, type TemplateFieldAssignmentReqVO } from '@/api/template'
 import * as FieldApi from '@/api/fields'
 import { assignFieldsToModel, getModelFields, listModelFieldGroups } from '@/api/businessModels'
+import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 import FieldDialog from './FieldDialog.vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import { DynamicFieldRenderer } from './components/field'
@@ -306,6 +308,26 @@ const editingModelId = ref<number | undefined>(undefined)
 const editingModelName = ref('')
 const editingModelDescription = ref('')
 const currentBusinessType = computed(() => props.currentBusinessType)
+
+// 当前业务别名（用于字段绑定里展示“别名名称”只读项）
+const currentEntityAlias = ref<string>('')
+watch(
+  () => props.currentBusinessType,
+  async (val) => {
+    const code = val == null ? '' : String(val)
+    if (!code) {
+      currentEntityAlias.value = ''
+      return
+    }
+    try {
+      const res = await getBusinessPagesByCode(code)
+      currentEntityAlias.value = res?.alias ?? ''
+    } catch {
+      currentEntityAlias.value = ''
+    }
+  },
+  { immediate: true }
+)
 
 // 模型搜索相关状态
 const modelSearchKeyword = ref('')

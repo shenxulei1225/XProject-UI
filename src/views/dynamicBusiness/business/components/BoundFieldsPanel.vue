@@ -224,6 +224,36 @@
               @dragover.prevent="handleUngroupedDragOver($event)"
               @drop="handleUngroupedDrop($event)"
             >
+            <!-- 别名字段（只读展示，不可操作） -->
+            <el-form-item
+              v-if="entityAlias"
+              :label="`${entityAlias}名称`"
+              class="bound-field-item alias-field-readonly"
+              style="background-color: #f5f7fa;padding: 10px 0;border-radius: 5px;opacity: 0.7;cursor: default;"
+            >
+              <template #label>
+                <div class="field-label">
+                  <span class="field-name">{{ entityAlias }}名称</span>
+                </div>
+              </template>
+              <div style="display: flex; align-items: center; width: 100%; gap: 8px;">
+                <div style="display: flex; align-items: center; flex: 1; gap: 8px;">
+                  <el-input
+                    :value="boundFieldsFormData.name || ''"
+                    disabled
+                    :placeholder="`请输入${entityAlias}名称`"
+                    style="flex: 1"
+                  />
+                </div>
+                <div
+                  v-if="localViewMode === 'edit'"
+                  style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;"
+                >
+                  <span class="base-field-hint" style="width: 100px;">只读字段<br>不可操作</span>
+                </div>
+              </div>
+            </el-form-item>
+            
               <el-form-item
                 v-for="fieldItem in ungroupedFields"
                 :key="fieldItem.id || fieldItem.field?.id"
@@ -365,6 +395,8 @@ interface Props {
   draggedTemplate?: any | null
   draggedModel?: any | null
   modelId?: number
+  // 实体别名（用于显示别名字段）
+  entityAlias?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -374,8 +406,12 @@ const props = withDefaults(defineProps<Props>(), {
   draggedField: null,
   draggedTemplate: null,
   draggedModel: null,
-  modelId: undefined
+  modelId: undefined,
+  entityAlias: ''
 })
+
+// 给模板使用的别名（避免直接在模板里引用 props.xxx 触发类型推导异常）
+const entityAlias = computed(() => props.entityAlias || '')
 
 const emit = defineEmits<{
   'update:boundFields': [fields: any[]]
@@ -1888,6 +1924,16 @@ onBeforeUnmount(() => {
 
 .ungrouped-fields-section {
   margin-top: 0px;
+}
+
+/* 别名字段样式：完全只读，不可操作 */
+.alias-field-readonly {
+  pointer-events: none;
+  user-select: none;
+}
+.alias-field-readonly * {
+  pointer-events: none;
+  cursor: default !important;
 }
 
 .add-group-block {

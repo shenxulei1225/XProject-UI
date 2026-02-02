@@ -24,6 +24,15 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="业务数据是什么" prop="alias">
+        <el-input
+          v-model="formData.alias"
+          placeholder="例如：产品、设备、人员等"
+          maxlength="128"
+          show-word-limit
+        />
+      </el-form-item>
+
       <el-form-item label="业务图标" prop="icon">
         <IconSelect v-model="formData.icon" clearable />
       </el-form-item>
@@ -77,6 +86,7 @@ const loading = ref(false)
 const formData = reactive<BusinessPortalCreateReqVO>({
   name: '',
   code: '',
+  alias: '',
   icon: '',
   description: ''
 })
@@ -201,6 +211,7 @@ const handleClose = () => {
   formRef.value?.resetFields()
   formData.name = ''
   formData.code = ''
+  formData.alias = ''
   formData.icon = ''
   formData.description = ''
   emit('cancel')
@@ -210,6 +221,7 @@ watch(() => props.visible, (val) => {
   if (val) {
     formData.name = ''
     formData.code = ''
+    formData.alias = ''
     formData.icon = ''
     formData.description = ''
   }

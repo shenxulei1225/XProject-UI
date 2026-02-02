@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import ProTable, { type ProColumn } from '@/components/ProTable/index.vue'
 import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelector.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
@@ -24,6 +24,7 @@ import { useCategoryTree } from '@/views/dynamicBusiness/business/hooks/useCateg
 import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityList'
 import { useDragDrop } from '@/views/dynamicBusiness/business/hooks/useDragDrop'
 import { BusinessTypeBaseFieldApi } from '@/api/system/businessType'
+import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 
 import type { PatternConfig } from '@/types/pattern-config'
 
@@ -114,6 +115,7 @@ const activeView = computed(() => {
   }
 })
 
+
 /**
  * 右侧实体列表的业务类型代码
  * 
@@ -158,6 +160,28 @@ const rightContentBusinessType = computed<string>(() => {
  
   return ''
 })
+
+
+// 当前实体的别名，根据 rightContentBusinessType 变化时调业务详情接口获取并更新
+const currentEntityAlias = ref<string>('')
+
+// rightContentBusinessType 变化时调业务详情接口，取别名赋给 currentEntityAlias
+watch(
+  rightContentBusinessType,
+  async (code) => {
+    if (!code) {
+      currentEntityAlias.value = ''
+      return
+    }
+    try {
+      const res = await getBusinessPagesByCode(code)
+      currentEntityAlias.value = res?.alias ?? ''
+    } catch {
+      currentEntityAlias.value = ''
+    }
+  },
+  { immediate: true }
+)
 
 /**
  * 左侧树使用的业务类型代码
@@ -269,6 +293,33 @@ const {
   selectedCategoryId,
   onCategoryRefresh: handleCategoryRefresh
 })
+
+// currentEntityAlias 变化时，更新 entityColumns 中 name 列的 label
+watch(
+  currentEntityAlias,
+  (alias) => {
+    const nameColumn = entityColumns.value.find((c) => c.prop === 'name')
+    if (nameColumn) {
+      nameColumn.label = alias ? `${alias}名称` : '实体名称'
+    }
+  },
+  { immediate: true }
+)
+
+// 重写 handleDeleteEntity，使用别名显示删除确认框
+const handleDeleteEntityWithAlias = async (entity: any) => {
+  try {
+    const alias = currentEntityAlias.value || '实体'
+    await ElMessageBox.confirm(`确定要删除${alias}"${entity.name}"吗？`, `删除${alias}`, {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await handleDeleteEntity(entity)
+  } catch (error) {
+    // 取消操作不显示错误
+  }
+}
 
 // ==================== 业务基础字段列处理 ====================
 /**
@@ -388,6 +439,11 @@ const updateEntityColumnsWithBaseFields = async () => {
     // 保留原有的「名称」和「操作」列，其它动态列全部基于基础字段重建
     const nameColumn = entityColumns.value.find((c) => c.prop === 'name')
     const actionColumn = entityColumns.value.find((c) => c.prop === 'action')
+
+    // 如果有别名，更新 name 列的 label 为 别名+"名称"
+    if (nameColumn) {
+      nameColumn.label = currentEntityAlias.value ? `${currentEntityAlias.value}名称` : '实体名称'
+    }
 
     const newColumns: ProColumn[] = []
     if (nameColumn) {
@@ -689,7 +745,7 @@ watch(() => activeView.value, async (newView, oldView) => {
           <!-- 搜索区域后的插槽 - 添加实体按钮 -->
           <template #[`toolbar-after-search`]>
             <el-button type="primary" @click="handleCreateEntityClick">
-              添加实体
+              添加{{ currentEntityAlias || '实体' }}
             </el-button>
             <el-button type="primary" @click="handleOpenModelManage">
               模型管理
@@ -723,7 +779,7 @@ watch(() => activeView.value, async (newView, oldView) => {
             <el-button link type="primary" @click="handleEditEntity(row)">
               编辑
             </el-button>
-            <el-button link type="danger" @click="handleDeleteEntity(row)">
+            <el-button link type="danger" @click="handleDeleteEntityWithAlias(row)">
               删除
             </el-button>
           </template>
@@ -739,13 +795,15 @@ watch(() => activeView.value, async (newView, oldView) => {
       :showCategoryTree="showCategoryTree"
       :top-level-category-id="activeView?.topLevelCategoryId ?? null"
       :views="config.views || []"
+      :entity-alias="currentEntityAlias"
       @success="handleEntitySaveSuccess"
     />
 
     <!-- 业务实体详情抽屉 -->
     <BusinessEntityDetailDrawer 
       ref="businessEntityDetailDrawerRef" 
-      :showCategoryTree="showCategoryTree" 
+      :showCategoryTree="showCategoryTree"
+      :entity-alias="currentEntityAlias"
     />
 
     <!-- 模型选择弹窗 -->

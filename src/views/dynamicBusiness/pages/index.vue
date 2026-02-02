@@ -266,6 +266,7 @@ const availableTargets = ref<AvailableTarget[]>([])
 
 const businessForm = ref({
   name: '',
+  alias: '' as string | undefined,
   icon: ''
 })
 
@@ -371,6 +372,7 @@ const handleSaveSettings = async () => {
   try {
     const updateData: BusinessPortalUpdateReqVO = {
       name: businessForm.value.name.trim(),
+      alias: businessForm.value.alias?.trim() || undefined,
       icon: businessForm.value.icon?.trim() || undefined
     }
 
@@ -391,6 +393,7 @@ const handleSaveSettings = async () => {
     // 更新本地业务信息
     if (businessInfo.value) {
       businessInfo.value.name = updateData.name
+      businessInfo.value.alias = updateData.alias
       businessInfo.value.icon = updateData.icon
     }
 
@@ -599,6 +602,7 @@ onMounted(async () => {
   // 初始化表单
   if (businessInfo.value) {
     businessForm.value.name = businessInfo.value.name
+    businessForm.value.alias = businessInfo.value.alias || ''
     businessForm.value.icon = businessInfo.value.icon || ''
   }
 
@@ -615,6 +619,7 @@ watch(
     console.log('[index.vue] watch businessInfo triggered. newVal?.menuId:', newVal?.menuId); // 新增日志
     if (newVal) {
       businessForm.value.name = newVal.name
+      businessForm.value.alias = newVal.alias || ''
       businessForm.value.icon = newVal.icon || ''
     }
   },

@@ -127,6 +127,7 @@ const filteredBusinessList = computed(() => {
   return businessList.value.filter(business =>
     business.name.toLowerCase().includes(keyword) ||
     business.code.toLowerCase().includes(keyword) ||
+    business.alias?.toLowerCase().includes(keyword) ||
     business.description?.toLowerCase().includes(keyword)
   )
 })

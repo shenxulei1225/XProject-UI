@@ -256,6 +256,14 @@
         >
           <div class="base-fields-list">
             <el-checkbox-group v-model="editingTab.defaultDisplayFields">
+              <el-checkbox 
+                label="name" 
+                value="name"
+                :disabled="true"
+                :checked="true"
+              >
+                {{ currentEntityAlias || '实体' }}名称
+              </el-checkbox>
               <el-checkbox
                 v-for="field in baseFields"
                 :key="field.id"
@@ -303,6 +311,7 @@ import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
 import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
 import { BusinessTypeBaseFieldApi, type BusinessTypeBaseFieldRespVO } from '@/api/system/businessType'
+import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
 import ExistingViewSelector from './ExistingViewSelector.vue'
@@ -507,6 +516,8 @@ const editingTab = reactive<ExtendedTabConfig>({
 const baseFields = ref<BusinessTypeBaseFieldRespVO[]>([])
 // 基础字段加载状态
 const baseFieldsLoading = ref(false)
+// 当前业务的别名
+const currentEntityAlias = ref<string>('')
 
 // Tab表单验证规则
 const tabRules: FormRules = {
@@ -674,16 +685,21 @@ const handleEditTab = async (index: number) => {
 
   editingTabIndex.value = index
   console.log('formData.tabs[index]',   formData.tabs[index])
+  const existingFields = (formData.tabs[index] as ExtendedTabConfig).defaultDisplayFields || []
+  // 确保 "name" 字段在列表中（因为提交时会过滤掉，所以编辑时需要重新添加）
+  const fieldsWithName = existingFields.includes('name') ? existingFields : ['name', ...existingFields]
+  
   Object.assign(editingTab, {
     ...formData.tabs[index],
-    defaultDisplayFields: (formData.tabs[index] as ExtendedTabConfig).defaultDisplayFields || []
+    defaultDisplayFields: fieldsWithName
   })
   
-  // 如果已有右侧业务对象，加载基础字段
+  // 如果已有右侧业务对象，加载基础字段（会同时加载别名）
   if (editingTab.rightContentBusinessType) {
     await loadBaseFields(editingTab.rightContentBusinessType)
   } else {
     baseFields.value = []
+    currentEntityAlias.value = ''
   }
   
   tabDialogVisible.value = true
@@ -789,22 +805,34 @@ const isBusinessTypeSelected = (businessType: string): boolean => {
 const loadBaseFields = async (businessTypeCode: string) => {
   if (!businessTypeCode) {
     baseFields.value = []
+    currentEntityAlias.value = ''
     return
   }
 
   baseFieldsLoading.value = true
   try {
-    const list = await BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessTypeCode)
+    // 并行加载基础字段和业务别名
+    const [list, businessInfo] = await Promise.all([
+      BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessTypeCode),
+      getBusinessPagesByCode(businessTypeCode).catch(() => null)
+    ])
+    
     baseFields.value = Array.isArray(list) ? list : []
+    currentEntityAlias.value = businessInfo?.alias || ''
     
     // 如果当前没有默认显示字段，且基础字段有数据，默认选中所有字段（使用字段ID）
+    // 同时确保 "name" 字段默认勾选
     if (!editingTab.defaultDisplayFields || editingTab.defaultDisplayFields.length === 0) {
-      editingTab.defaultDisplayFields = baseFields.value.map(field => String(field.id))
+      editingTab.defaultDisplayFields = ['name', ...baseFields.value.map(field => String(field.id))]
+    } else if (!editingTab.defaultDisplayFields.includes('name')) {
+      // 如果已有字段但没有 "name"，添加 "name"
+      editingTab.defaultDisplayFields = ['name', ...editingTab.defaultDisplayFields]
     }
   } catch (error) {
     console.error('加载基础字段失败:', error)
     ElMessage.error('加载基础字段失败')
     baseFields.value = []
+    currentEntityAlias.value = ''
   } finally {
     baseFieldsLoading.value = false
   }
@@ -817,11 +845,25 @@ const handleRightContentBusinessTypeChange = async (businessTypeCode: string) =>
   // 清空之前的字段选择
   editingTab.defaultDisplayFields = []
   baseFields.value = []
+  currentEntityAlias.value = ''
   
   if (businessTypeCode) {
     await loadBaseFields(businessTypeCode)
   }
 }
+
+// 监听 defaultDisplayFields，确保 "name" 字段始终在数组中且不能被移除
+watch(
+  () => editingTab.defaultDisplayFields,
+  (fields) => {
+    if (!fields) return
+    // 如果 "name" 不在数组中，自动添加（防止用户通过其他方式取消勾选）
+    if (!fields.includes('name')) {
+      editingTab.defaultDisplayFields = ['name', ...fields]
+    }
+  },
+  { deep: true, immediate: true }
+)
 
 /**
  * 处理保存Tab
@@ -832,12 +874,20 @@ const handleSaveTab = async () => {
   try {
     await tabFormRef.value.validate()
 
+    // 创建保存的数据副本，排除 "name" 字段
+    const saveData = {
+      ...editingTab,
+      defaultDisplayFields: editingTab.defaultDisplayFields
+        ? editingTab.defaultDisplayFields.filter((field: string) => field !== 'name')
+        : []
+    }
+
     if (editingTabIndex.value === -1) {
       // 新增Tab
-      formData.tabs.push({ ...editingTab })
+      formData.tabs.push(saveData)
     } else {
       // 编辑Tab
-      Object.assign(formData.tabs[editingTabIndex.value], editingTab)
+      Object.assign(formData.tabs[editingTabIndex.value], saveData)
     }
 
     tabDialogVisible.value = false

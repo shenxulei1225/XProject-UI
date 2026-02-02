@@ -9,6 +9,8 @@ export interface BusinessPortalRespVO {
   id: number
   name: string
   code: string
+  /** 别名（非必填） */
+  alias?: string
   icon?: string
   description?: string
   menuId?: number
@@ -32,6 +34,8 @@ export interface PageInfo {
 export interface BusinessPortalCreateReqVO {
   name: string
   code?: string
+  /** 别名（非必填） */
+  alias?: string
   icon?: string
   description?: string
 }
@@ -50,6 +54,8 @@ export interface BusinessPortalCreateRespVO {
  */
 export interface BusinessPortalUpdateReqVO {
   name: string
+  /** 别名（非必填） */
+  alias?: string
   icon?: string
   description?: string
 }

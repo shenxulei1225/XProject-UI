@@ -9,6 +9,15 @@
         <span>{{ business?.name }}</span>
       </el-form-item>
 
+      <el-form-item label="业务数据是什么" prop="alias">
+        <el-input
+          v-model="formData.alias"
+          placeholder="例如：产品、设备、人员等"
+          maxlength="128"
+          show-word-limit
+        />
+      </el-form-item>
+
       <el-form-item label="业务图标" prop="icon">
         <IconSelect v-model="formData.icon" clearable />
       </el-form-item>
@@ -59,11 +68,13 @@ const formRef = ref<InstanceType<typeof ElForm>>()
 const loading = ref(false)
 
 interface EditFormData {
+  alias?: string
   icon?: string
   description?: string
 }
 
 const formData = reactive<EditFormData>({
+  alias: '',
   icon: '',
   description: ''
 })
@@ -74,6 +85,7 @@ const handleSubmit = async () => {
   loading.value = true
   const payload: BusinessPortalUpdateReqVO = {
     name: props.business.name,
+    alias: formData.alias?.trim() || undefined,
     icon: formData.icon,
     description: formData.description
   }
@@ -83,6 +95,7 @@ const handleSubmit = async () => {
 
 const handleClose = () => {
   formRef.value?.resetFields()
+  formData.alias = ''
   formData.icon = ''
   formData.description = ''
   emit('cancel')
@@ -90,10 +103,12 @@ const handleClose = () => {
 
 watch(() => props.visible, (val) => {
   if (val && props.business) {
-    // 填充表单数据（名称只读展示，这里只同步图标和描述）
+    // 填充表单数据（名称只读展示，这里同步别名、图标和描述）
+    formData.alias = props.business.alias || ''
     formData.icon = props.business.icon || ''
     formData.description = props.business.description || ''
   } else {
+    formData.alias = ''
     formData.icon = ''
     formData.description = ''
     loading.value = false // 关闭弹窗时重置 loading

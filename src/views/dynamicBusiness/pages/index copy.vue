@@ -23,12 +23,21 @@
               <span style="font-size: 12px; color: #909399; margin-left: 10px;">在此修改当前业务的基础信息，包括名称和图标。</span>
             </span>
           </template>
-        <el-form :model="businessForm" label-width="100px" style="display: flex; align-items: center;">
+        <el-form :model="businessForm" label-width="100px" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px;">
           <el-form-item label="业务名称">
             <el-input
               v-model="businessForm.name"
               placeholder="请输入业务名称"
               style="width: 300px;"
+            />
+          </el-form-item>
+          <el-form-item label="别名">
+            <el-input
+              v-model="businessForm.alias"
+              placeholder="选填"
+              style="width: 300px;"
+              maxlength="128"
+              show-word-limit
             />
           </el-form-item>
           <el-form-item label="设置图标">
@@ -301,6 +310,7 @@ const availableTargets = ref<AvailableTarget[]>([])
 
 const businessForm = ref({
   name: '',
+  alias: '' as string | undefined,
   icon: ''
 })
 
@@ -394,6 +404,7 @@ const handleSaveSettings = async () => {
   try {
     const updateData: BusinessPortalUpdateReqVO = {
       name: businessForm.value.name.trim(),
+      alias: businessForm.value.alias?.trim() || undefined,
       icon: businessForm.value.icon?.trim() || undefined
     }
 
@@ -414,6 +425,7 @@ const handleSaveSettings = async () => {
     // 更新本地业务信息
     if (businessInfo.value) {
       businessInfo.value.name = updateData.name
+      businessInfo.value.alias = updateData.alias
       businessInfo.value.icon = updateData.icon
     }
 
@@ -622,6 +634,7 @@ onMounted(async () => {
   // 初始化表单
   if (businessInfo.value) {
     businessForm.value.name = businessInfo.value.name
+    businessForm.value.alias = businessInfo.value.alias || ''
     businessForm.value.icon = businessInfo.value.icon || ''
   }
 
@@ -638,6 +651,7 @@ watch(
     console.log('[index.vue] watch businessInfo triggered. newVal?.menuId:', newVal?.menuId); // 新增日志
     if (newVal) {
       businessForm.value.name = newVal.name
+      businessForm.value.alias = newVal.alias || ''
       businessForm.value.icon = newVal.icon || ''
     }
   },

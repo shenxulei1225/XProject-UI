@@ -14,8 +14,8 @@
       label-width="110px"
       style="padding: 12px 20px 0"
     >
-      <el-form-item label="实体名称" prop="name" required>
-        <el-input v-model="formData.name" placeholder="请输入实体名称" />
+      <el-form-item :label="nameFieldLabel" prop="name" required>
+        <el-input v-model="formData.name" :placeholder="nameFieldPlaceholder" />
       </el-form-item>
       <el-form-item label="分类" prop="categoryId" v-if="showCategoryField">
         <el-popover
@@ -279,7 +279,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import type { FormRules } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
@@ -347,12 +347,15 @@ const props = withDefaults(
     isEasyIndex?: boolean
     // 视图配置列表（用于获取关联业务）
     views?: ParsedViewConfig[]
+    // 实体别名（用于显示标题）
+    entityAlias?: string
   }>(),
   {
     showCategory: true,
     showCategoryTree: true,
     isEasyIndex: false,
-    views: () => []
+    views: () => [],
+    entityAlias: ''
   }
 )
 
@@ -600,14 +603,36 @@ const selectedCategoryName = computed(() => {
   return category ? category.name : ''
 })
 
+// 表单校验规则（名称校验文案随 entityAlias 变化，由 watch 更新）
 const formRules = reactive<FormRules>({
   name: [{ required: true, message: '实体名称不能为空', trigger: 'blur' }],
   modelId: [{ required: true, message: '模型不能为空', trigger: 'change' }],
   businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'change' }]
 })
+watch(
+  () => props.entityAlias,
+  (alias) => {
+    const nameRule = formRules.name?.[0]
+    if (nameRule && typeof nameRule === 'object' && 'message' in nameRule) {
+      (nameRule as { message: string }).message = `${alias || '实体'}名称不能为空`
+    }
+  },
+  { immediate: true }
+)
 
 const drawerTitle = computed(() => {
-  return isEditMode.value ? '编辑实体' : '新增实体'
+  const alias = props.entityAlias || '实体'
+  return isEditMode.value ? `编辑${alias}` : `新增${alias}`
+})
+
+// 名称字段的标签和占位符（有别名时用别名）
+const nameFieldLabel = computed(() => {
+  const alias = props.entityAlias || '实体'
+  return `${alias}名称`
+})
+const nameFieldPlaceholder = computed(() => {
+  const alias = props.entityAlias || '实体'
+  return `请输入${alias}名称`
 })
 
 // 规范化树节点数据，将 null 的 children 转换为 undefined

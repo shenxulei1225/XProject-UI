@@ -28,12 +28,12 @@
           class="base-field-form"
         >
           <el-form-item
-              label="实体名称"
+              :label="currentEntityAlias ? `${currentEntityAlias}名称` : '实体名称'"
               :required="true"
               class="base-field-item"
-              placeholder="可配置别名，例如：设备名称"
             >
-            <el-input v-model="businessName" placeholder="请输入实体名称" />
+            <el-input v-model="configEntityAlias" placeholder="可配置别名，例如：设备名称、产品名称等" style="width: 80%;"/>
+            <el-button type="primary" @click="handleRefreshEntityAlias" style="width: 15%;margin-left: 5%;">配置</el-button>
           </el-form-item>
           <el-form-item
             v-for="item in fieldList"
@@ -75,11 +75,43 @@
       ref="baseFieldDialogRef"
       @success="loadFieldList"
     />
+
+    <!-- 配置别名弹窗 -->
+    <el-dialog
+      v-model="aliasDialogVisible"
+      title="配置业务数据别名"
+      width="500px"
+      @close="handleAliasDialogClose"
+    >
+      <el-form
+        ref="aliasFormRef"
+        :model="aliasFormData"
+        label-width="120px"
+      >
+        <el-form-item label="业务名称">
+          <span>{{ businessName }}</span>
+        </el-form-item>
+        <el-form-item label="业务数据别名" prop="alias">
+          <el-input
+            v-model="aliasFormData.alias"
+            placeholder="例如：产品、设备、人员等"
+            maxlength="128"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="aliasDialogVisible = false">取 消</el-button>
+        <el-button type="primary" @click="handleAliasSubmit" :loading="aliasSaving">
+          确 定
+        </el-button>
+      </template>
+    </el-dialog>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, reactive } from 'vue'
 import type { FormInstance } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, CircleClose } from '@element-plus/icons-vue'
@@ -88,6 +120,7 @@ import {
   type BusinessTypeBaseFieldRespVO,
   type BusinessTypeBaseFieldSaveReqVO
 } from '@/api/system/businessType'
+import { getBusinessPagesByCode, updateBusiness, type BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
 import DynamicFieldRenderer from '../business/components/field/DynamicFieldRenderer.vue'
 import BusinessBaseFieldDialog from './BusinessBaseFieldDialog.vue'
 
@@ -99,6 +132,18 @@ const saving = ref(false)
 
 const businessTypeCode = ref<string>('')
 const businessName = ref<string>('')
+const businessId = ref<number | null>(null)
+// 当前业务的别名
+const currentEntityAlias = ref<string>('')
+const configEntityAlias = ref<string>('')
+
+// 别名配置弹窗相关
+const aliasDialogVisible = ref(false)
+const aliasSaving = ref(false)
+const aliasFormRef = ref<FormInstance>()
+const aliasFormData = reactive({
+  alias: ''
+})
 
 const fieldList = ref<BusinessTypeBaseFieldRespVO[]>([])
 
@@ -192,7 +237,65 @@ const open = async (code: string, name?: string) => {
   businessTypeCode.value = code
   businessName.value = name || ''
   visible.value = true
+  
+  // 在加载基础字段之前，先获取业务的别名
+  try {
+    if (code) {
+      const res = await getBusinessPagesByCode(code)
+      businessId.value = res?.id ?? null
+      currentEntityAlias.value = res?.alias ?? ''
+    } else {
+      businessId.value = null
+      currentEntityAlias.value = ''
+    }
+  } catch (error) {
+    console.error('获取业务别名失败', error)
+    businessId.value = null
+    currentEntityAlias.value = ''
+  }
+  
   await loadFieldList()
+}
+
+// 打开配置别名弹窗
+const handleRefreshEntityAlias = () => {
+  aliasFormData.alias = currentEntityAlias.value
+  aliasDialogVisible.value = true
+}
+
+// 关闭别名弹窗
+const handleAliasDialogClose = () => {
+  aliasFormRef.value?.resetFields()
+  aliasFormData.alias = ''
+  aliasSaving.value = false
+}
+
+// 提交别名配置
+const handleAliasSubmit = async () => {
+  if (!businessId.value || !businessName.value) {
+    ElMessage.warning('缺少业务信息，无法更新别名')
+    return
+  }
+
+  aliasSaving.value = true
+  try {
+    const payload: BusinessPortalUpdateReqVO = {
+      name: businessName.value,
+      alias: aliasFormData.alias?.trim() || undefined
+    }
+    await updateBusiness(businessId.value, payload)
+    ElMessage.success('别名更新成功')
+    
+    // 更新本地别名变量
+    currentEntityAlias.value = aliasFormData.alias?.trim() || ''
+    
+    aliasDialogVisible.value = false
+  } catch (error: any) {
+    console.error('更新业务别名失败', error)
+    ElMessage.error(`更新失败：${error?.message || '未知错误'}`)
+  } finally {
+    aliasSaving.value = false
+  }
 }
 
 defineExpose({

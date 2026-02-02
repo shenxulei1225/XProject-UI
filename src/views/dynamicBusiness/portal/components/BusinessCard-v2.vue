@@ -7,6 +7,8 @@
     </div>
     <!-- 业务名 -->
     <div class="business-card-v2-name" @click.stop="handleEdit">{{ business.name }}</div>
+    <!-- 别名（有则显示） -->
+    <!-- <div v-if="business.alias" class="business-card-v2-alias" @click.stop="handleEdit">{{ business.alias }}</div> -->
     <!-- 描述 -->
     <div class="business-card-v2-description" @click.stop="handleEdit">
       {{ business.description || '暂无描述' }}
@@ -76,9 +78,16 @@ const handleEdit = () => {
     font-size: 18px;
     font-weight: 600;
     color: #293056;
-    margin-bottom: 15px;
+    margin-bottom: 6px;
     text-align: center;
     margin-top: 15px;
+  }
+
+  .business-card-v2-alias {
+    font-size: 13px;
+    color: #909399;
+    margin-bottom: 9px;
+    text-align: center;
   }
 
   .business-card-v2-description {

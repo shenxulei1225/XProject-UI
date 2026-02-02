@@ -22,6 +22,7 @@
             :dragged-template="props.draggedTemplate"
             :dragged-model="props.draggedModel"
             :model-id="props.modelId"
+            :entity-alias="props.entityAlias"
             @update:bound-fields="handleUpdateBoundFields"
             @grouping-change="handleGroupingChange"
             @refresh-bound-fields="handleRefreshBoundFields"
@@ -318,6 +319,8 @@ interface Props {
   templateId?: number
   draggedTemplate?: any | null
   draggedModel?: any | null
+  /** 实体别名（用于左侧未分组展示） */
+  entityAlias?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -327,7 +330,8 @@ const props = withDefaults(defineProps<Props>(), {
   modelId: undefined,
   templateId: undefined,
   draggedTemplate: null,
-  draggedModel: null
+  draggedModel: null,
+  entityAlias: ''
 })
 
 const emit = defineEmits<{
