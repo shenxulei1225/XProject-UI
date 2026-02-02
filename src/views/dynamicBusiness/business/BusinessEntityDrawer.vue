@@ -521,19 +521,27 @@ const relatedBusinessDialogVisible = ref(false)
 // 当前打开的关联业务
 const currentRelatedBusiness = ref<ParsedViewConfig | null>(null)
 
-// ========== REF_Multi 相关状态 ==========
-// REF_Multi 弹窗显示状态
+// ========== 关联实体选择弹窗相关状态（单选 ENTITY_REF / 多选 REF_Multi） ==========
+// 弹窗显示状态
 const refMultiDialogVisible = ref(false)
-// 当前打开的 REF_Multi 字段
+// 当前打开的字段（ENTITY_REF 或 REF_Multi）
 const currentRefMultiField = ref<ModelField | null>(null)
-// REF_Multi 目标业务类型
+// 目标业务类型（用于弹窗中加载目标实体）
 const refMultiTargetBusinessType = ref<string | number>('')
-// REF_Multi 已选中的实体ID（用于传递给子组件）
+// 已选中的实体ID列表（用于传递给子组件）
 const refMultiSelectedIds = computed(() => {
   if (!currentRefMultiField.value) return []
   const fieldId = currentRefMultiField.value.field.id
-  const selectedIds = formData.value.customFields[fieldId]
-  return Array.isArray(selectedIds) ? selectedIds : []
+  const selected = formData.value.customFields[fieldId]
+  // 多选场景：本身就是数组
+  if (Array.isArray(selected)) {
+    return selected
+  }
+  // 单选关联（ENTITY_REF）：如果已有单个值，则包装成数组，便于弹窗复用
+  if (selected !== null && selected !== undefined && selected !== '') {
+    return [selected]
+  }
+  return []
 })
 
 // 统一控制是否展示分类相关内容：
@@ -946,19 +954,29 @@ const getRefMultiDisplayText = (fieldId: number) => {
 }
 
 /**
- * 清除 REF_Multi 字段的值
+ * 清除关联字段的值（ENTITY_REF / REF_Multi）
  */
 const handleClearRefMulti = (fieldId: number) => {
-  formData.value.customFields[fieldId] = []
+  // 根据字段类型区分清空策略：ENTITY_REF 用 null，REF_Multi 保持数组
+  const field = modelFields.value.find((f: any) => f?.field?.id === fieldId)
+  const type = field?.field?.type
+  if (type === 'ENTITY_REF') {
+    formData.value.customFields[fieldId] = null
+  } else {
+    formData.value.customFields[fieldId] = []
+  }
 }
 
 /**
- * 打开 REF_Multi 弹窗
+ * 打开实体选择弹窗（单选 ENTITY_REF / 多选 REF_Multi）
  */
 const handleOpenRefMultiDialog = async (field: ModelField) => {
   currentRefMultiField.value = field
-  // 获取目标业务类型（优先从 ModelField 顶层获取，如果没有则从 field.field 中获取）
-  const targetBusinessType = field.targetBusinessType || field.field?.targetBusinessType
+  // 获取目标业务类型（优先使用模型字段分配上的 targetBusinessType，其次字段定义上的 targetBusinessType）
+  const targetBusinessType =
+    field.targetBusinessType ||
+    field.field?.targetBusinessType
+
   if (!targetBusinessType) {
     message.error('字段缺少目标业务类型配置')
     return
@@ -970,13 +988,14 @@ const handleOpenRefMultiDialog = async (field: ModelField) => {
 }
 
 /**
- * 确认 REF_Multi 选择
+ * 确认实体选择
  */
 const handleRefMultiConfirm = (selectedIds: number[]) => {
   if (!currentRefMultiField.value) return
   
   const fieldId = currentRefMultiField.value.field.id
-  formData.value.customFields[fieldId] = selectedIds
+  // 统一按多选处理：始终保存为 ID 数组（包括 ENTITY_REF）
+  formData.value.customFields[fieldId] = Array.isArray(selectedIds) ? selectedIds : []
 }
 
 // 处理树节点点击

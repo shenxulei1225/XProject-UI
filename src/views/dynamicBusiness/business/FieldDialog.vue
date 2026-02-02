@@ -122,6 +122,11 @@
         </el-select>
         
       </el-form-item>
+      <!-- <el-form-item v-if="formData.type === 'ENTITY_REF'" label="关联业务" prop="targetBusinessType">
+        <el-select v-model="formData.targetBusinessType" placeholder="请选择目标业务" class="w-100">
+          <el-option v-for="option in targetBusinessList" :key="option.value" :label="option.label" :value="option.value" />
+        </el-select>
+      </el-form-item> -->
       <!-- 枚举值配置 -->
       <el-form-item
         v-if="formData.type === 'ENUM'"
@@ -259,10 +264,14 @@
 import { ref, reactive, nextTick, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as FieldApi from '@/api/fields'
+import { getBusinessList } from '@/api/system/businessPortal'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import { UploadImg } from '@/components/UploadFile'
 import { UploadFile } from '@/components/UploadFile'
 defineOptions({ name: 'FieldDialog' })
+
+// 目前暂不依赖业务编码，targetBusinessList 为“所有动态业务列表”
+// 如需按当前业务过滤，可在后续通过 props 注入 businessTypeCode 再扩展
 
 const emit = defineEmits(['success'])
 
@@ -277,8 +286,13 @@ const formData = ref({
   type: '',
   description: '',
   unit: '',
+  // 关联字段使用：目标业务类型编码（单值），用于生成字段的 targetBusinessType
+  targetBusinessType: '',
   options: [] // 枚举选项列表
 })
+
+// 目标业务列表（所有动态业务，用于 ENTITY_REF 关联字段）
+const targetBusinessList = ref([])
 
 // 预览值
 const previewValue = ref({
@@ -361,6 +375,11 @@ const fieldTypeOptions = [
     desc: '文件上传组件，支持上传多个文件'
   },
   //测试看看ENTITY_REF
+  {
+    label: '关联字段',
+    value: 'ENTITY_REF',
+    desc: '关联字段组件，支持选择关联字段'
+  },
 ]
 
 const formRules = reactive({
@@ -370,6 +389,7 @@ const formRules = reactive({
   //   { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '字段编码必须以字母开头，只能包含字母、数字和下划线', trigger: 'blur' }
   // ],
   type: [{ required: true, message: '字段类型不能为空', trigger: 'change' }],
+  entityRef: [{ required: true, message: '关联业务不能为空', trigger: 'change' }],
   options: [
     {
       validator: (rule, value, callback) => {
@@ -441,6 +461,10 @@ watch(() => formData.value.type, (newType) => {
       ]
     }
   }
+  // 当选择“关联字段”类型时，按当前业务类型加载可关联的目标业务列表
+  if (newType === 'ENTITY_REF') {
+    loadTargetBusinessList()
+  }
 })
 
 // 当前编辑的字段ID
@@ -501,6 +525,37 @@ const newUnitFormRules = reactive({
   value: [{ required: true, message: '请输入单位值', trigger: 'blur' }],
   unitType: [{ required: true, message: '请选择单位类型', trigger: 'change' }]
 })
+
+// 加载“所有动态业务”的列表，用于关联字段下拉
+const loadTargetBusinessList = async () => {
+  try {
+    const res = await getBusinessList()
+    const list =
+      (Array.isArray(res) && res) ||
+      res?.list ||
+      res?.records ||
+      res?.data ||
+      []
+
+    // 兼容不同返回结构，统一成 { label, value }
+    targetBusinessList.value = list.map((item) => {
+      const value = item.code || item.id
+      const label =
+        item.name ||
+        item.alias ||
+        item.label ||
+        item.code ||
+        value
+      return {
+        value,
+        label
+      }
+    })
+  } catch (error) {
+    console.error('加载动态业务列表失败', error)
+    targetBusinessList.value = []
+  }
+}
 
 // 加载单位列表
 const loadUnits = async () => {
@@ -665,6 +720,8 @@ const open = () => {
   })
   // 加载单位列表
   loadUnits()
+  // 根据业务类型预加载一次可关联目标业务列表（以便用户直接选择 ENTITY_REF 时有数据）
+  loadTargetBusinessList()
 }
 
 // 打开抽屉（编辑模式）
@@ -675,6 +732,8 @@ const openForEdit = async (field) => {
 
   // 加载单位列表
   loadUnits()
+  // 根据业务类型预加载一次可关联目标业务列表
+  loadTargetBusinessList()
 
   try {
     // 加载字段详情
@@ -713,6 +772,7 @@ const resetForm = () => {
     type: '',
     description: '',
     unit: '',
+    targetBusinessType: '',
     options: []
   }
   // 重置预览值
@@ -750,8 +810,8 @@ const handleSubmit = async () => {
 
   submitLoading.value = true
   try {
-    const submitData = {...formData.value}
-    
+    const submitData = { ...formData.value }
+
     // 如果不是枚举类型，清除枚举选项
     if (submitData.type !== 'ENUM') {
       delete submitData.options
@@ -765,7 +825,19 @@ const handleSubmit = async () => {
       // 将枚举选项序列化为JSON字符串存储（后端API要求）
       submitData.options = JSON.stringify(submitData.options)
     }
-    
+
+    // 关联字段（ENTITY_REF）：字段层面仅记录目标业务类型，后续在模型绑定时写入 assignment 的 targetBusinessType
+    if (submitData.type === 'ENTITY_REF') {
+      const businessCode = formData.value.targetBusinessType
+      if (businessCode && String(businessCode).trim() !== '') {
+        submitData.targetBusinessType = String(businessCode).trim()
+      } else {
+        delete submitData.targetBusinessType
+      }
+    }
+    // 不再向后端提交 refModelCodes，由模型字段分配表维护关联关系
+    delete submitData.refModelCodes
+
     if (editingFieldId.value) {
       // 编辑模式
       await FieldApi.updateField({ ...submitData, id: editingFieldId.value })

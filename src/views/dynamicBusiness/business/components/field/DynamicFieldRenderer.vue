@@ -105,41 +105,31 @@
       <span v-if="fieldUnit" class="unit-text">{{ fieldUnit }}</span>
     </template>
 
-    <!-- 关联字段类型（ENTITY_REF） -->
+    <!-- 单选关联字段类型（ENTITY_REF）
+         改为与 REF_Multi 一样，打开实体选择弹窗，由上层控制具体业务类型 -->
     <template v-else-if="fieldType === 'ENTITY_REF'">
-      <el-select
-        :model-value="modelValue"
-        :placeholder="placeholder || `请选择${fieldName}`"
+      <el-input
+        :model-value="entityRefDisplayText"
+        :placeholder="placeholder || '请选择实体'"
+        readonly
+        clearable
         :disabled="disabled"
         :size="size"
-        filterable
-        clearable
-        :loading="entityRefOptionsLoading"
         style="width: 100%"
-        @focus="handleLoadEntityRefOptions"
-        @update:model-value="handleUpdateValue"
+        @clear="handleClearRefMulti"
       >
-        <template v-if="groupedEntityRefOptions && groupedEntityRefOptions.length > 0">
-          <template v-for="group in groupedEntityRefOptions" :key="group.label">
-            <el-option-group :label="group.label">
-              <el-option
-                v-for="option in group.options"
-                :key="option.id"
-                :label="option.displayName || option.name"
-                :value="option.id"
-              />
-            </el-option-group>
-          </template>
+        <template #suffix>
+          <el-button
+            type="primary"
+            link
+            size="small"
+            :disabled="disabled"
+            @click="handleOpenRefMultiDialog"
+          >
+            选择
+          </el-button>
         </template>
-        <template v-else-if="entityRefOptions && entityRefOptions.length > 0">
-          <el-option
-            v-for="option in entityRefOptions"
-            :key="option.id"
-            :label="option.displayName || option.name"
-            :value="option.id"
-          />
-        </template>
-      </el-select>
+      </el-input>
     </template>
 
     <!-- 多选关联字段类型（ENTITY_REF_MULTI） -->
@@ -311,6 +301,18 @@ const fieldUnit = computed(() => {
 
 // 枚举选项
 const enumOptions = computed(() => getEnumOptions(props.field))
+
+// ENTITY_REF 显示文本：仅展示“已选择 X 项”，不关心具体名称
+const entityRefDisplayText = computed(() => {
+  const v = props.modelValue
+  if (v == null || v === '' || (Array.isArray(v) && v.length === 0)) {
+    return ''
+  }
+  if (Array.isArray(v)) {
+    return `已选择 ${v.length} 项`
+  }
+  return '已选择 1 项'
+})
 
 // REF_Multi 显示文本
 const getRefMultiDisplayText = computed(() => {

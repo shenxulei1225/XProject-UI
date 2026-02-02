@@ -295,6 +295,47 @@
       <el-button type="primary" :loading="fieldGroupSubmitting" @click="handleSubmitFieldGroup">确定</el-button>
     </template>
   </el-dialog>
+
+  <!-- ENTITY_REF 关联业务选择弹窗 -->
+  <el-dialog
+    v-model="entityRefBusinessDialogVisible"
+    title="选择关联业务"
+    width="480px"
+  >
+    <div style="padding: 8px 4px;">
+      <p style="margin-bottom: 8px; font-size: 13px; color: #606266;">
+        请选择该关联字段所关联的业务类型，用于后续实体选择弹窗。
+      </p>
+      <el-form label-width="100px">
+        <el-form-item label="关联业务">
+          <el-select
+            v-model="selectedTargetBusinessType"
+            placeholder="请选择关联业务"
+            filterable
+            clearable
+            class="w-100"
+          >
+            <el-option
+              v-for="item in targetBusinessList"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+    </div>
+    <template #footer>
+      <el-button @click="handleCancelEntityRefBusiness">取 消</el-button>
+      <el-button
+        type="primary"
+        :disabled="!selectedTargetBusinessType"
+        @click="handleConfirmEntityRefBusiness"
+      >
+        确 定
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -303,6 +344,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Search, Edit } from '@element-plus/icons-vue'
 import * as FieldApi from '@/api/fields'
 import { TemplateModelApi } from '@/api/template'
+import { getBusinessList } from '@/api/system/businessPortal'
 import { getModelFields, assignFieldsToModel, assignFieldToGroup, unassignFieldFromModel, listModelFieldGroups, reorderGroupFields } from '@/api/businessModels'
 import BoundFieldsPanel from './BoundFieldsPanel.vue'
 import FieldDialog from '../FieldDialog.vue'
@@ -319,6 +361,8 @@ interface Props {
   templateId?: number
   draggedTemplate?: any | null
   draggedModel?: any | null
+  /** 当前模型编码（来自 /system/business/models/get，用于 ENTITY_REF 回填 targetModelCode 时兜底） */
+  modelCode?: string
   /** 实体别名（用于左侧未分组展示） */
   entityAlias?: string
 }
@@ -331,6 +375,7 @@ const props = withDefaults(defineProps<Props>(), {
   templateId: undefined,
   draggedTemplate: null,
   draggedModel: null,
+  modelCode: '',
   entityAlias: ''
 })
 
@@ -379,6 +424,16 @@ const draggedField = ref<any | null>(null)
 const isDraggingField = ref(false)
 // 用于通知左侧 BoundFieldsPanel 强制刷新“模型字段分组”配置
 const groupRefreshKey = ref(0)
+
+// ========== ENTITY_REF 关联业务选择弹窗相关状态 ==========
+// 是否显示“选择关联业务”弹窗（在 ENTITY_REF 字段第一次拖入模型时触发）
+const entityRefBusinessDialogVisible = ref(false)
+// 当前正在配置的 ENTITY_REF 字段（来自字段库）
+const pendingEntityRefField = ref<any | null>(null)
+// 所有可选业务列表（与 FieldDialog 中用法保持一致）
+const targetBusinessList = ref<Array<{ label: string; value: string | number }>>([])
+// 当前为该字段选择的目标业务编码
+const selectedTargetBusinessType = ref<string | number>('')
 
 // 自动滚动相关
 let autoScrollInterval: NodeJS.Timeout | null = null
@@ -509,12 +564,68 @@ const buildModelFieldAssignments = (fields: any[], formData: Record<string, any>
         isInherited: !!field.isInherited
       }
 
-      // ENUM：带上 options（后端若不需要会忽略）
       const fieldType = getBoundFieldType(field)
+
+      // ENUM：带上 options（后端若不需要会忽略）
       if (fieldType === 'ENUM') {
         const enumOptions = getBoundEnumOptions(field)
         if (enumOptions && enumOptions.length > 0) {
           assignment.options = JSON.stringify(enumOptions)
+        }
+      }
+
+      // ENTITY_REF：在模型字段分配关系上记录目标业务类型和目标 Model 编码（用于后端解析和实体侧弹窗）
+      if (fieldType === 'ENTITY_REF') {
+        const tbt =
+          field.targetBusinessType ??
+          field.field?.targetBusinessType ??
+          null
+        let tmc: string | null =
+          field.targetModelCode ??
+          field.field?.targetModelCode ??
+          null
+
+        // 如果目标 Model 编码还不存在，则尝试从 refModelCodes 推导
+        // refModelCodes 可能是 JSON 数组 ["modelCode"]，也可能是简单字符串或逗号分隔
+        if (!tmc) {
+          const rawRefCodes =
+            field.refModelCodes ??
+            field.field?.refModelCodes ??
+            ''
+          if (rawRefCodes && typeof rawRefCodes === 'string') {
+            const trimmed = rawRefCodes.trim()
+            try {
+              if (trimmed.startsWith('[')) {
+                // 优先按 JSON 数组解析
+                const arr = JSON.parse(trimmed)
+                if (Array.isArray(arr) && arr.length > 0 && arr[0] != null) {
+                  tmc = String(arr[0]).trim()
+                }
+              } else {
+                // 非 JSON：按逗号拆分，取第一个，去掉可能的引号和方括号
+                const first = trimmed.split(',')[0]
+                const cleaned = first.replace(/^[\s"\[]+/, '').replace(/[\s"\]]+$/, '')
+                if (cleaned) {
+                  tmc = cleaned
+                }
+              }
+            } catch (e) {
+              // 解析失败时忽略，保持 tmc 为空即可
+              console.warn('解析 ENTITY_REF 字段 refModelCodes 失败:', rawRefCodes, e)
+            }
+          }
+        }
+
+        // 如果仍然没有解析出目标 Model 编码，则兜底使用当前模型编码（来自 props.modelCode）
+        if (!tmc && props.modelCode) {
+          tmc = String(props.modelCode).trim()
+        }
+
+        if (tbt) {
+          assignment.targetBusinessType = String(tbt)
+        }
+        if (tmc) {
+          assignment.targetModelCode = String(tmc)
         }
       }
 
@@ -1075,6 +1186,36 @@ const handleFieldDragEnd = () => {
   }, 200)
 }
 
+// 加载“所有动态业务”的列表，用于 ENTITY_REF 关联业务选择
+const loadTargetBusinessList = async () => {
+  try {
+    const res = await getBusinessList()
+    const list =
+      (Array.isArray(res) && res) ||
+      (res as any)?.list ||
+      (res as any)?.records ||
+      (res as any)?.data ||
+      []
+
+    targetBusinessList.value = list.map((item: any) => {
+      const value = item.code || item.id
+      const label =
+        item.name ||
+        item.alias ||
+        item.label ||
+        item.code ||
+        value
+      return {
+        value,
+        label
+      }
+    })
+  } catch (error) {
+    console.error('加载动态业务列表失败', error)
+    targetBusinessList.value = []
+  }
+}
+
 // 启动自动滚动
 const startAutoScroll = () => {
   stopAutoScroll()
@@ -1411,6 +1552,24 @@ const handleBindingDrop = async (event: DragEvent) => {
     return
   }
 
+  const fieldType = getBoundFieldType(field)
+
+  // 如果是 ENTITY_REF 类型，优先弹出“选择关联业务”弹窗，由用户选择 targetBusinessType 后再真正绑定
+  if (fieldType === 'ENTITY_REF') {
+    // 懒加载一次业务列表
+    if (!targetBusinessList.value.length) {
+      await loadTargetBusinessList()
+    }
+    pendingEntityRefField.value = field
+    selectedTargetBusinessType.value =
+      field.targetBusinessType ??
+      field.field?.targetBusinessType ??
+      ''
+    entityRefBusinessDialogVisible.value = true
+    return
+  }
+
+  // 其他字段类型：直接按原逻辑绑定
   const fieldConfig = {
     ...field,
     required: false,
@@ -1423,7 +1582,6 @@ const handleBindingDrop = async (event: DragEvent) => {
   emit('update:boundFields', newBoundFields)
 
   const prop = getBoundFieldProp(fieldConfig)
-  const fieldType = getBoundFieldType(fieldConfig)
   const newFormData = { ...props.boundFieldsFormData }
   
   switch (fieldType) {
@@ -1457,6 +1615,87 @@ const handleBindingDrop = async (event: DragEvent) => {
   draggedField.value = null
 }
 
+// 确认为 ENTITY_REF 字段选择关联业务后，真正完成字段绑定并触发批量分配
+const handleConfirmEntityRefBusiness = async () => {
+  if (!pendingEntityRefField.value) {
+    entityRefBusinessDialogVisible.value = false
+    return
+  }
+
+  const field = pendingEntityRefField.value
+  const businessCode = selectedTargetBusinessType.value
+  if (businessCode && String(businessCode).trim() !== '') {
+    // 将选择的业务编码挂到字段对象上，后续 buildModelFieldAssignments 会带到 assignment.targetBusinessType
+    field.targetBusinessType = String(businessCode).trim()
+  }
+
+  // 如果字段尚未出现在 boundFields 中，则按“普通字段拖拽”逻辑追加一次
+  const exists = (latestBoundFields.value || props.boundFields || []).find(
+    (f: any) => (f.id || f.field?.id) === field.id
+  )
+
+  let nextFields = latestBoundFields.value || props.boundFields || []
+  let nextFormData = latestBoundFieldsFormData.value || props.boundFieldsFormData || {}
+
+  if (!exists) {
+    const fieldConfig: any = {
+      ...field,
+      targetBusinessType: field.targetBusinessType,
+      required: false,
+      defaultValue: null,
+      sort: nextFields.length + 1
+    }
+    nextFields = [...nextFields, fieldConfig]
+    latestBoundFields.value = nextFields
+    emit('update:boundFields', nextFields)
+
+    const prop = getBoundFieldProp(fieldConfig)
+    const fieldType = getBoundFieldType(fieldConfig)
+    nextFormData = { ...nextFormData }
+
+    switch (fieldType) {
+      case 'BOOLEAN':
+        nextFormData[prop] = false
+        break
+      case 'INTEGER':
+      case 'FLOAT':
+      case 'NUMBER':
+        nextFormData[prop] = null
+        break
+      case 'STRING':
+      case 'TEXT':
+        nextFormData[prop] = ''
+        break
+      case 'DATE':
+      case 'DATETIME':
+        nextFormData[prop] = null
+        break
+      case 'ENUM': {
+        const enumOptions = getBoundEnumOptions(fieldConfig)
+        nextFormData[prop] = enumOptions.length > 0 ? enumOptions[0].value : ''
+        break
+      }
+      default:
+        nextFormData[prop] = ''
+    }
+
+    latestBoundFieldsFormData.value = nextFormData
+    emit('update:boundFieldsFormData', nextFormData)
+  }
+
+  // 立即触发一次批量同步，写入 targetBusinessType
+  await syncModelBindings()
+
+  pendingEntityRefField.value = null
+  entityRefBusinessDialogVisible.value = false
+}
+
+// 取消为 ENTITY_REF 选择关联业务：不绑定该字段
+const handleCancelEntityRefBusiness = () => {
+  pendingEntityRefField.value = null
+  entityRefBusinessDialogVisible.value = false
+}
+
 // 从右侧字段库将“字段”直接拖拽到左侧某个分组时：
 // 1）先确保字段已绑定到当前模型（若已绑定则跳过本地新增，但仍会同步一次）
 // 2）调用 syncModelBindings，把当前绑定字段整体写入模型（assignFieldsToModel）
@@ -1475,6 +1714,21 @@ const handleExternalFieldDropToGroup = async (payload: { groupId: number; target
   const fieldId = field.id
 
   try {
+    // 如果是 ENTITY_REF 类型，并且当前还没有为该字段选择目标业务，则先弹出业务选择弹窗
+    const fieldType = getBoundFieldType(field)
+    if (fieldType === 'ENTITY_REF') {
+      if (!targetBusinessList.value.length) {
+        await loadTargetBusinessList()
+      }
+      pendingEntityRefField.value = field
+      selectedTargetBusinessType.value =
+        field.targetBusinessType ??
+        field.field?.targetBusinessType ??
+        ''
+      entityRefBusinessDialogVisible.value = true
+      return
+    }
+
     // 先保证左侧本地状态中已经包含该字段（如果已经存在则只做分组）
     const currentFields = latestBoundFields.value || props.boundFields || []
     const exists = currentFields.find((f: any) => (f.id || f.field?.id) === fieldId)

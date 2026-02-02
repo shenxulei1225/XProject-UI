@@ -213,11 +213,16 @@
     </div>
 
     <!-- 字段创建/编辑对话框 -->
-    <FieldDialog ref="fieldDialogRef" @success="handleFieldCreated" />
+    <FieldDialog
+      ref="fieldDialogRef"
+      :business-type-code="currentBusinessType"
+      @success="handleFieldCreated"
+    />
 
     <!-- 字段绑定弹窗 -->
     <FieldBindingDialog v-model="fieldBindingDialogVisible" :bound-fields="boundFields"
       :bound-fields-form-data="boundFieldsFormData" :model-id="(formData as any).id" :template-id="(formData as any).id"
+      :model-code="currentModelCode"
       :dragged-template="draggedTemplate" :dragged-model="draggedModel" :entity-alias="currentEntityAlias"
       @update:bound-fields="handleUpdateBoundFields"
       @update:bound-fields-form-data="handleUpdateBoundFieldsFormData" @confirm="handleFieldBindingConfirm"
@@ -345,6 +350,9 @@ const previewUngroupedFields = ref<any[]>([])
 const originalFormData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO | null>(null)
 const originalBoundFields = ref<any[]>([])
 const originalBoundFieldsFormData = ref<Record<string, any>>({})
+
+// 当前正在编辑/预览的模型编码（来自 /system/business/models/get）
+const currentModelCode = ref<string>('')
 
 // 当前悬停的模型ID，用于控制编辑和删除按钮的显示
 const hoveredModelId = ref<number | null>(null)
@@ -923,6 +931,16 @@ const loadModelPreview = async (id: number) => {
 
   // 加载分组信息并同步分组展示
   await loadModelFieldGroupsForPreview(id)
+
+  // 预览模式下也尝试同步当前模型编码，便于后续进入编辑 / 绑定字段时回用
+  try {
+    const res = await TemplateModelApi.getModel(id)
+    if (res && (res as any).code) {
+      currentModelCode.value = String((res as any).code || '')
+    }
+  } catch {
+    // 忽略获取失败
+  }
 }
 
 // 模型节点点击
@@ -971,6 +989,11 @@ const loadModelForEdit = async (id: number) => {
         businessTypeCode: model.businessTypeCode,
         isTemplate: model.isTemplate || selectedNode.value?.isTemplate || false
       } as ModelUpdateReqVO & { isTemplate?: boolean }
+
+      // 同步当前模型编码（来自 /system/business/models/get）
+      if ((model as any).code) {
+        currentModelCode.value = String((model as any).code || '')
+      }
     }
 
     try {
@@ -1147,6 +1170,57 @@ const bindFieldsToModel = async (modelId: number) => {
         const enumOptions = getBoundEnumOptions(field)
         if (enumOptions && enumOptions.length > 0) {
           assignment.options = JSON.stringify(enumOptions)
+        }
+      }
+
+      // 如果是 ENTITY_REF 类型，同步透传目标业务类型和目标 Model 编码（如果已知 / 可推导）
+      if (fieldType === 'ENTITY_REF') {
+        const tbt =
+          field.targetBusinessType ??
+          field.field?.targetBusinessType ??
+          null
+        let tmc: string | null =
+          field.targetModelCode ??
+          field.field?.targetModelCode ??
+          null
+
+        // 如果目标 Model 编码为空，则尝试从 refModelCodes 推导
+        if (!tmc) {
+          const rawRefCodes =
+            field.refModelCodes ??
+            field.field?.refModelCodes ??
+            ''
+          if (rawRefCodes && typeof rawRefCodes === 'string') {
+            const trimmed = rawRefCodes.trim()
+            try {
+              if (trimmed.startsWith('[')) {
+                const arr = JSON.parse(trimmed)
+                if (Array.isArray(arr) && arr.length > 0 && arr[0] != null) {
+                  tmc = String(arr[0]).trim()
+                }
+              } else {
+                const first = trimmed.split(',')[0]
+                const cleaned = first.replace(/^[\s"\[]+/, '').replace(/[\s"\]]+$/, '')
+                if (cleaned) {
+                  tmc = cleaned
+                }
+              }
+            } catch (e) {
+              console.warn('解析 ENTITY_REF 字段 refModelCodes 失败:', rawRefCodes, e)
+            }
+          }
+        }
+
+        // 如果仍然没有解析出目标 Model 编码，则兜底使用当前模型编码（来自 currentModelCode）
+        if (!tmc && currentModelCode.value) {
+          tmc = String(currentModelCode.value).trim()
+        }
+
+        if (tbt) {
+          assignment.targetBusinessType = String(tbt)
+        }
+        if (tmc) {
+          assignment.targetModelCode = String(tmc)
         }
       }
 
