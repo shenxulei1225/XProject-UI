@@ -22,19 +22,19 @@
 
       <div class="field-preview-list">
         <el-form
-          v-if="fieldList && fieldList.length"
-          label-width="100px"
-          size="small"
-          class="base-field-form"
+        v-if="(fieldList && fieldList.length) || currentEntityAlias"
+        label-width="100px"
+        size="small"
+        class="base-field-form"
         >
-          <el-form-item
-              :label="currentEntityAlias ? `${currentEntityAlias}名称` : '实体名称'"
-              :required="true"
-              class="base-field-item"
-            >
-            <el-input v-model="configEntityAlias" placeholder="可配置别名，例如：设备名称、产品名称等" style="width: 80%;"/>
-            <el-button type="primary" @click="handleRefreshEntityAlias" style="width: 15%;margin-left: 5%;">配置</el-button>
-          </el-form-item>
+        <el-form-item
+            :label="currentEntityAlias ? `${currentEntityAlias}名称` : '实体名称'"
+            :required="true"
+            class="base-field-item"
+          >
+          <el-input v-model="configEntityAlias" placeholder="可配置别名，例如：设备名称、产品名称等" style="width: 80%;"/>
+          <el-button type="primary" @click="handleRefreshEntityAlias" style="width: 15%;margin-left: 5%;">配置</el-button>
+        </el-form-item>
           <el-form-item
             v-for="item in fieldList"
             :key="item.id"
@@ -64,7 +64,7 @@
         </el-form>
 
         <el-empty
-          v-if="!loading && (!fieldList || fieldList.length === 0)"
+          v-if="!loading && (!fieldList || fieldList.length === 0) && !currentEntityAlias"
           description="暂无基础字段，请点击右上角按钮新增"
         />
       </div>

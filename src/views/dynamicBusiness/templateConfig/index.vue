@@ -256,7 +256,7 @@ const handleConfigSuccess = async (data: { menuId: number; path: string; continu
   
   if (isEditMode.value) {
     // 编辑模式：返回来源页面
-    ElMessage.success('页面配置更新成功')
+    // ElMessage.success('页面配置更新成功')
     const fromParam = route.query.from
     if (fromParam === 'pages') {
       // 从 pages 页面来的，返回 pages 页面

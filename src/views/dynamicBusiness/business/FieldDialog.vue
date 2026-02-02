@@ -359,7 +359,8 @@ const fieldTypeOptions = [
     label: '文件上传',
     value: 'UPLOAD',
     desc: '文件上传组件，支持上传多个文件'
-  }
+  },
+  //测试看看ENTITY_REF
 ]
 
 const formRules = reactive({
