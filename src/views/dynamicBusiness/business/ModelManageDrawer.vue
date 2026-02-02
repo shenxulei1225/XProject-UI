@@ -1,12 +1,12 @@
 <template>
   <el-drawer v-model="dialogVisible" title="模型管理" direction="rtl" size="60%" class="model-manage-drawer"
-    :close-on-click-modal="false" @close="closeDrawer" @opened="handleDrawerOpened">
+    :close-on-click-modal="false" @close="closeDrawer">
     <div class="model-manage-content">
       <!-- 左侧：模板和模型树 -->
       <div class="model-tree-section">
 
         <!-- 下：模型树 -->
-        <div class="model-tree-section-bottom" ref="modelTreeSectionBottomRef">
+        <div class="model-tree-section-bottom">
           <div class="section-header">
             <h3 class="section-title">模型</h3>
             <div class="header-actions">
@@ -66,7 +66,7 @@
       </div>
 
       <!-- 右侧：新增/编辑表单 -->
-      <div class="model-form-section" ref="modelFormSectionRef" v-loading="formLoading">
+      <div class="model-form-section" v-loading="formLoading">
         <div class="form-container">
           <div class="template-model-content">
             <!-- 上：基础信息表单 -->
@@ -262,8 +262,6 @@ const emit = defineEmits<{
 const message = useMessage()
 
 const dialogVisible = ref(false)
-// 抽屉是否已完全打开，用于控制悬浮预览的显示时机
-const isDrawerOpened = ref(false)
 const modelTree = ref<any[]>([])
 const selectedNode = ref<any>(null)
 const isTemplateMode = ref(false) // 当前是否为模板模式
@@ -273,8 +271,7 @@ const formLoading = ref(false)
 const parentTemplateName = ref('')
 const formRef = ref()
 const modelTreeRef = ref()
-const modelTreeSectionBottomRef = ref<HTMLElement>()
-const modelFormSectionRef = ref<HTMLElement>()
+// 悬浮预览已移除：不再需要这两个区域的 template ref
 
 // 表单数据
 const formData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO>({
@@ -287,11 +284,7 @@ const formData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCreateReqVO
   nameFieldCode: ''
 })
 
-const formRules = reactive({
-  name: [{ required: true, message: '名称不能为空', trigger: 'blur' }],
-  businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'blur' }],
-  status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
-})
+// 基础信息表单当前处于注释状态，因此不保留校验规则，避免无用状态
 
 // 字段池 & 字段绑定相关状态
 const fieldList = ref<any[]>([])
@@ -353,48 +346,14 @@ const originalFormData = ref<ModelCreateReqVO | ModelUpdateReqVO | ChildModelCre
 const originalBoundFields = ref<any[]>([])
 const originalBoundFieldsFormData = ref<Record<string, any>>({})
 
-// 树节点悬浮预览
-const hoverPreview = reactive({
-  nodeId: null as number | null,
-  modelName: '' as string,
-  visible: false,
-  loading: false,
-  fields: [] as any[]
-})
-const previewFieldsCache = reactive<Record<number, any[]>>({})
-let hideTimer: NodeJS.Timeout | null = null
-
-// 用于触发位置重新计算的响应式变量
-const windowResizeTrigger = ref(0)
-
 // 当前悬停的模型ID，用于控制编辑和删除按钮的显示
 const hoveredModelId = ref<number | null>(null)
 
-// 表单标题
-const formSectionTitle = computed(() => {
-  const isEdit = formType.value === 'update' || formType.value === 'updateTemplate'
-  const isCreate = formType.value === 'create' || formType.value === 'createTemplate'
-  const isTemplate = isTemplateMode.value || formType.value === 'createTemplate' || formType.value === 'updateTemplate'
-
-  if (isEdit) {
-    return isTemplate ? '编辑模板信息' : '编辑模型信息'
-  } else if (isCreate) {
-    return isTemplate ? '新增模板信息' : '新增模型信息'
-  }
-  return '基础信息'
-})
 const closeDrawer = () => {
   dialogVisible.value = false
-  // 抽屉关闭时，标记为未完全打开，避免误触发悬浮预览
-  isDrawerOpened.value = false
   // 重置为预览模式
   isPreviewMode.value = true
   emit('close')
-}
-
-// 抽屉完全打开后触发，允许显示悬浮预览
-const handleDrawerOpened = () => {
-  isDrawerOpened.value = true
 }
 
 
@@ -463,12 +422,6 @@ const getBoundFieldProp = (fieldItem: any) => {
   if (!fieldItem) return `field_${Math.random()}`
   const fieldId = fieldItem.id || fieldItem.field?.id
   return `field_${fieldId}`
-}
-
-// 获取已绑定字段的唯一标识
-const getBoundFieldItemKey = (fieldItem: any) => {
-  if (!fieldItem) return `field_${Math.random()}`
-  return fieldItem.id || fieldItem.field?.id || `field_${Math.random()}`
 }
 
 const getFieldId = (fieldItem: any) => {
@@ -613,57 +566,6 @@ const isBaseField = (fieldItem: any) => {
   return false
 }
 
-
-// 预览时的默认值
-const getPreviewFieldValue = (fieldItem: any) => {
-  const prop = getBoundFieldProp(fieldItem)
-  const currentValue = boundFieldsFormData.value[prop]
-  const fieldType = getBoundFieldType(fieldItem)
-
-  // 对于布尔类型，需要特殊处理 false 值
-  if (fieldType === 'BOOLEAN') {
-    if (currentValue !== undefined && currentValue !== null) {
-      return currentValue
-    }
-    if (fieldItem.defaultValue !== undefined && fieldItem.defaultValue !== null) {
-      return fieldItem.defaultValue
-    }
-    return null
-  }
-
-  // 如果有当前值，返回当前值
-  if (currentValue !== undefined && currentValue !== null && currentValue !== '') {
-    return currentValue
-  }
-
-  // 如果有默认值，返回默认值
-  if (fieldItem.defaultValue !== undefined && fieldItem.defaultValue !== null) {
-    return fieldItem.defaultValue
-  }
-
-  // 否则返回空
-  return null
-}
-
-// 构建悬浮预览字段
-const normalizePreviewField = (item: any, index: number) => {
-  const field = item.field || item
-  const fieldConfig: any = {
-    ...field,
-    field,
-    id: field.id,
-    name: field.name || field.fieldName,
-    fieldName: field.fieldName || field.name,
-    type: field.type,
-    required: item.required || false,
-    defaultValue: item.defaultValue ?? null,
-    isInherited: item.isInherited || false,
-    sort: index + 1
-  }
-
-  fieldConfig.previewValue = getPreviewFieldValue(fieldConfig)
-  return fieldConfig
-}
 
 // 初始化字段预览值
 const initFieldPreviewValue = (field: any) => {
@@ -884,12 +786,6 @@ const lastDragMouseY = ref<number | null>(null)
 
 // 模型拖拽开始
 const handleModelDragStart = (model: any, event: DragEvent) => {
-  // 隐藏悬浮预览框，避免挡住拖拽操作
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-  hoverPreview.visible = false
   draggedModel.value = model
   isDraggingModel.value = true
   if (event.dataTransfer) {
@@ -1045,126 +941,17 @@ const handleModelNodeClick = async (data: any) => {
   await loadModelPreview(data.id)
 }
 
-// 模型节点悬停（同时显示按钮和预览）
-const handleModelNodeHover = async (data: any) => {
-  // 抽屉未完全打开时，不触发悬浮预览，防止位置错乱
-  if (!isDrawerOpened.value) return
+// 模型节点悬停：仅用于显示编辑/删除按钮（悬浮预览已移除）
+const handleModelNodeHover = (data: any) => {
   if (!data?.id) return
-
-  // 设置当前悬停的模型ID，用于显示编辑和删除按钮
   hoveredModelId.value = data.id
-
-  // 同时触发预览显示
-  await handleModelPreviewShow(data)
 }
 
-// 模型节点离开（同时隐藏按钮和预览）
+// 模型节点离开：隐藏编辑/删除按钮（悬浮预览已移除）
 const handleModelNodeLeave = () => {
   // 清除悬停状态，隐藏编辑和删除按钮
   hoveredModelId.value = null
-
-  // 同时触发预览隐藏
-  handleModelPreviewHide()
 }
-
-// 模型节点悬浮预览
-const handleModelPreviewShow = async (data: any) => {
-  if (!data?.id) return
-  // 抽屉未完全打开时，不展示预览
-  if (!isDrawerOpened.value) return
-
-  // 取消之前的隐藏定时器
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-
-  hoverPreview.nodeId = data.id
-  hoverPreview.modelName = data.name || ''
-  hoverPreview.visible = true
-
-  const cachedFields = previewFieldsCache[data.id]
-  if (cachedFields) {
-    hoverPreview.fields = cachedFields
-    hoverPreview.loading = false
-    return
-  }
-
-  hoverPreview.loading = true
-  try {
-    const fieldsRes = await getModelFields(data.id)
-    const fieldsList = Array.isArray(fieldsRes) ? fieldsRes : (fieldsRes?.data || fieldsRes?.list || [])
-    hoverPreview.fields = (fieldsList || []).map((item: any, index: number) => normalizePreviewField(item, index))
-    previewFieldsCache[data.id] = hoverPreview.fields
-  } catch (error) {
-    console.error('获取模型字段预览失败', error)
-    hoverPreview.fields = []
-    message.error('加载模型字段预览失败')
-  } finally {
-    hoverPreview.loading = false
-  }
-}
-
-const handleModelPreviewHide = () => {
-  // 延迟隐藏，给用户时间移动到悬浮框
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-  }
-  hideTimer = setTimeout(() => {
-    hoverPreview.visible = false
-    hideTimer = null
-  }, 200) // 200ms 延迟
-}
-
-// 鼠标进入悬浮框时保持显示
-const handlePreviewMouseEnter = () => {
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-}
-
-// 鼠标离开悬浮框时隐藏
-const handlePreviewMouseLeave = () => {
-  hoverPreview.visible = false
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
-}
-
-// 获取固定预览框的位置样式
-const getFixedPreviewStyle = computed(() => {
-  // 依赖 windowResizeTrigger，确保窗口大小变化时重新计算
-  void windowResizeTrigger.value
-
-  if (!modelTreeSectionBottomRef.value || !modelFormSectionRef.value) {
-    return {
-      display: 'none'
-    } as Record<string, string>
-  }
-
-  const treeRect = modelTreeSectionBottomRef.value.getBoundingClientRect()
-  const previewWidth = 420 // 悬浮框宽度
-
-  // 计算悬浮框右边贴着 model-tree-section-bottom 左边的位置
-  // right = 窗口宽度 - model-tree-section-bottom 的左边位置
-  const right = window.innerWidth - treeRect.left
-
-  return {
-    position: 'fixed' as const,
-    top: `${treeRect.top + 8}px`,
-    right: `${right}px`, // 悬浮框的右边贴着 model-tree-section-bottom 的左侧
-    width: `${previewWidth}px`,
-    maxHeight: `${treeRect.height - 16}px`,
-    zIndex: 2000
-  }
-})
-
-// 获取预览模型名称
-const getPreviewModelName = computed(() => {
-  return hoverPreview.modelName || ''
-})
 
 // 加载模型数据用于编辑
 const loadModelForEdit = async (id: number) => {
@@ -1514,8 +1301,6 @@ const open = async (
   openMode: 'preview' | 'edit' | 'create' = 'preview'
 ) => {
   dialogVisible.value = true
-  // 打开时先标记为未完全打开，等待 @opened 回调
-  isDrawerOpened.value = false
   handleResetForm()
   await loadModelTree()
   await loadFieldList()
@@ -1645,32 +1430,15 @@ const handleModelInfoSuccess = async (modelId: number, _modelName: string) => {
 }
 
 
-// 窗口大小变化处理函数
-const handleWindowResize = () => {
-  // 触发位置重新计算
-  windowResizeTrigger.value++
-}
-
 onMounted(async () => {
   await loadFieldList()
-
-  // 监听窗口大小变化
-  window.addEventListener('resize', handleWindowResize)
 })
 
 onBeforeUnmount(() => {
-  // 清理定时器，防止内存泄漏
-  if (hideTimer) {
-    clearTimeout(hideTimer)
-    hideTimer = null
-  }
   // 清理自动滚动定时器
   stopAutoScroll()
   // 移除全局 dragover 监听
   document.removeEventListener('dragover', handleGlobalDragOver)
-
-  // 移除窗口大小监听
-  window.removeEventListener('resize', handleWindowResize)
 })
 
 defineExpose({ open })
@@ -2023,72 +1791,6 @@ defineExpose({ open })
   .el-drawer__body {
     padding: 20px;
     overflow: hidden;
-  }
-}
-
-/* 固定位置的模型预览悬浮框 */
-.fixed-model-preview {
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
-  border-radius: 4px;
-  background: #fff;
-  max-height: calc(100vh - 32px);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-
-  .model-preview-popover {
-    max-height: calc(100vh - 32px);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-
-    .preview-header {
-      flex-shrink: 0;
-      padding: 12px 16px;
-
-      .preview-title {
-        font-size: 14px;
-        font-weight: 500;
-        color: #303133;
-
-        .preview-name {
-          color: #409eff;
-        }
-      }
-    }
-
-    .el-divider {
-      flex-shrink: 0;
-      margin: 0;
-    }
-
-    .preview-body {
-      flex: 1;
-      overflow-y: auto;
-      overflow-x: hidden;
-      min-height: 0;
-      padding: 12px 16px;
-      max-height: calc(100vh - 120px);
-
-      /* 自定义滚动条样式 */
-      &::-webkit-scrollbar {
-        width: 6px;
-      }
-
-      &::-webkit-scrollbar-track {
-        background: #f5f5f5;
-        border-radius: 3px;
-      }
-
-      &::-webkit-scrollbar-thumb {
-        background: #c0c4cc;
-        border-radius: 3px;
-
-        &:hover {
-          background: #a8abb2;
-        }
-      }
-    }
   }
 }
 </style>
