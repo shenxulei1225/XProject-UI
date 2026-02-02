@@ -802,6 +802,7 @@ watch(
         }
         .deleteBtn{
           border-bottom-right-radius: 10px;
+          color: #f56c6c;
           &:hover {
             background: rgba(245, 108, 108, 0.12);
             color: #f56c6c;

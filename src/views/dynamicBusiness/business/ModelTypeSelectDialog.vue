@@ -38,12 +38,12 @@
                   @mouseenter="handlePreviewShow(type)"
                   @mouseleave="handlePreviewHide"
                 >
-                  <div
+                  <!-- <div
                     v-if="index === 0"
                     class="builtin-badge"
                   >
                     系统内置
-                  </div>
+                  </div> -->
                   <el-icon class="type-icon" :size="40">
                     <component :is="Document" />
                   </el-icon>
