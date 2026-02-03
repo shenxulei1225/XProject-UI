@@ -377,7 +377,7 @@ watch(
               <router-link :ref="tagLinksRefs.set" v-slot="{ navigate }" :to="{ ...item }" custom>
                 <div
                   :class="`h-full flex items-center justify-center whitespace-nowrap pl-15px ${prefixCls}__item--label`"
-                  @click="navigate"
+                  @click.prevent="(e) => navigate(e)"
                 >
                   <Icon
                     v-if="

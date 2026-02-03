@@ -62,10 +62,12 @@
         if (props.menuSelect) {
           props.menuSelect(index)
         }
-        // 自定义事件
+        // 自定义事件：外链用新窗口打开，内部路由用 push 避免整页刷新
         if (isUrl(index)) {
           window.open(index)
         } else {
+          // 与当前路由相同时不再 push，避免重复导航导致个别情况下整页刷新
+          if (unref(currentRoute).path === index) return
           push(index)
         }
       }
