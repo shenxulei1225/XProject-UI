@@ -891,7 +891,7 @@ const handleSaveTab = async () => {
     }
 
     tabDialogVisible.value = false
-    ElMessage.success(editingTabIndex.value === -1 ? 'Tab添加成功' : 'Tab编辑成功')
+    ElMessage.success(editingTabIndex.value === -1 ? 'Tab添加成功，请点击应用模板保存！' : 'Tab编辑成功，请点击应用模板保存！')
   } catch (error) {
     console.error('Tab表单验证失败:', error)
   }

@@ -25,6 +25,8 @@ import { useEntityList } from '@/views/dynamicBusiness/business/hooks/useEntityL
 import { useDragDrop } from '@/views/dynamicBusiness/business/hooks/useDragDrop'
 import { BusinessTypeBaseFieldApi } from '@/api/system/businessType'
 import { getBusinessPagesByCode } from '@/api/system/businessPortal'
+import { PageConfigApi } from '@/api/system/pageConfig'
+import { clearPageConfigCache } from '@/engine/hooks/usePageConfigLoader'
 
 import type { PatternConfig } from '@/types/pattern-config'
 
@@ -37,6 +39,9 @@ interface Props {
 const props = defineProps<Props>()
 const route = useRoute()
 console.log('props :', props.config)
+
+// 当前视图的别名配置（单独维护一份，避免 views 浅响应式导致子组件拿到旧值）
+const activeAliasOptions = ref<any[]>([])
 
 /**
  * 路由携带的业务类型
@@ -114,6 +119,18 @@ const activeView = computed(() => {
     isDefault: true
   }
 })
+
+// 当视图切换/配置变化时，同步更新当前视图别名配置
+watch(
+  () => [activeViewId.value, activeView.value] as const,
+  () => {
+    const v: any = activeView.value
+    activeAliasOptions.value = Array.isArray(v?.aliasOption)
+      ? JSON.parse(JSON.stringify(v.aliasOption))
+      : []
+  },
+  { immediate: true, deep: true }
+)
 
 
 /**
@@ -334,6 +351,8 @@ const handleDeleteEntityWithAlias = async (entity: any) => {
 const baseFieldColumnsLoadedBusinessType = ref<string | null>(null)
 /** 上次加载列配置时的视图 ID，用于左侧切换视图时强制重新读取 */
 const baseFieldColumnsLoadedViewId = ref<string | null>(null)
+/** 当前加载的基础字段数组，用于别名配置 */
+const currentBaseFieldsArray = ref<any[]>([])
 
 const updateEntityColumnsWithBaseFields = async () => {
   const businessType = rightContentBusinessType.value
@@ -357,6 +376,21 @@ const updateEntityColumnsWithBaseFields = async () => {
       rawDefaultDisplayFields = viewFromConfig?.defaultDisplayFields
     }
 
+    // 获取当前视图的别名配置
+    // 优先从 activeView 获取（可能包含最新配置），否则从 props.config.views 中查找
+    let aliasOptions: any[] = []
+    if (activeViewAny?.aliasOption && Array.isArray(activeViewAny.aliasOption)) {
+      aliasOptions = activeViewAny.aliasOption
+    } else if (activeViewId && props.config.views) {
+      const currentViewConfig: any = props.config.views.find((v: any) => v.id === activeViewId)
+      aliasOptions = (currentViewConfig?.aliasOption || []) as any[]
+    }
+    
+    // 调试日志
+    console.log('[updateEntityColumnsWithBaseFields] activeViewId:', activeViewId)
+    console.log('[updateEntityColumnsWithBaseFields] aliasOptions:', aliasOptions)
+    console.log('[updateEntityColumnsWithBaseFields] activeViewAny:', activeViewAny)
+
     const defaultDisplayFieldIds: string[] =
       Array.isArray(rawDefaultDisplayFields)
         ? rawDefaultDisplayFields.map((id: any) => String(id))
@@ -379,6 +413,8 @@ const updateEntityColumnsWithBaseFields = async () => {
 
     const baseFields = await BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessType)
     const baseFieldsArray = baseFields || []
+    // 保存基础字段数组，供别名配置使用
+    currentBaseFieldsArray.value = baseFieldsArray
 
     // 将基础字段转换为 ProColumn：全部加入列配置，通过 defaultVisible 控制默认显示
     // 动态添加的基础字段值在 row 的 customFields（JSON）里，用 formatter 从 customFields 取数
@@ -390,9 +426,21 @@ const updateEntityColumnsWithBaseFields = async () => {
       const matchByCode = defaultDisplayFieldIds.includes(codeKey)
       const isDefault = matchById || matchByCode
 
+      // 查找是否有别名配置：按 fieldId 和 fieldCode 同时匹配
+      const aliasOption = aliasOptions.find(
+        (opt: any) =>
+          opt.fieldCode === field.fieldCode && String(opt.fieldId) === String(field.id)
+      )
+      const displayLabel = aliasOption?.alias || field.fieldName
+      
+      // 调试日志：如果找到别名配置，打印出来
+      if (aliasOption) {
+        console.log(`[别名匹配成功] fieldCode: ${field.fieldCode}, fieldId: ${field.id}, alias: ${aliasOption.alias}`)
+      }
+
       return {
         prop: field.fieldCode,
-        label: field.fieldName,
+        label: displayLabel,
         minWidth: 140,
         showOverflowTooltip: true,
         // 在 defaultDisplayFields 里的字段默认显示，其余默认隐藏（仍可在列勾选里打开）
@@ -565,6 +613,157 @@ const handleCreateEntityClick = () => {
   }
 }
 
+// 列别名修改（ProTable 编辑列标题确定后）
+const handleEditAlias = async (payload: { prop: string; originalName: string; newAlias: string }) => {
+  try {
+    // 1. 获取当前视图ID和menuId
+    const currentViewId = activeViewId.value
+    const currentMenuId = menuId.value
+    
+    if (!currentMenuId) {
+      ElMessage.warning('未获取到菜单ID，无法保存别名配置')
+      return
+    }
+    
+    if (!currentViewId) {
+      ElMessage.warning('未获取到当前视图ID，无法保存别名配置')
+      return
+    }
+    
+    // 2. 从基础字段数组中查找字段信息
+    const field = currentBaseFieldsArray.value.find(f => f.fieldCode === payload.prop)
+    if (!field) {
+      ElMessage.warning('未找到对应的字段信息')
+      return
+    }
+    
+    // 3. 获取当前页面配置（需要从后端获取最新配置）
+    const pageConfig = await PageConfigApi.getPageConfigByMenuId(currentMenuId)
+    if (!pageConfig || !pageConfig.config) {
+      ElMessage.warning('未获取到页面配置')
+      return
+    }
+    
+    // 4. 深拷贝配置对象
+    const updatedConfig = JSON.parse(JSON.stringify(pageConfig.config))
+    
+    // 5. 确保 views 数组存在
+    if (!updatedConfig.views || !Array.isArray(updatedConfig.views)) {
+      ElMessage.warning('页面配置中未找到视图列表')
+      return
+    }
+    
+    // 6. 找到当前视图
+    const viewIndex = updatedConfig.views.findIndex((v: any) => v.id === currentViewId)
+    if (viewIndex === -1) {
+      ElMessage.warning('未找到当前视图配置')
+      return
+    }
+    
+    const currentView = updatedConfig.views[viewIndex]
+    
+    // 7. 初始化 aliasOption 数组（如果不存在）
+    if (!currentView.aliasOption || !Array.isArray(currentView.aliasOption)) {
+      currentView.aliasOption = []
+    }
+    
+    // 8. 查找是否已存在该字段的别名配置
+    const aliasIndex = currentView.aliasOption.findIndex(
+      (item: any) => item.fieldCode === payload.prop
+    )
+    
+    const aliasOption = {
+      fieldCode: payload.prop,
+      fieldId: field.id,
+      fieldType: field.dataType || 'string',
+      alias: payload.newAlias.trim()
+    }
+    
+    if (aliasIndex !== -1) {
+      // 如果别名为空，移除该项
+      if (!payload.newAlias.trim()) {
+        currentView.aliasOption.splice(aliasIndex, 1)
+      } else {
+        // 更新现有项
+        currentView.aliasOption[aliasIndex] = aliasOption
+      }
+    } else {
+      // 如果别名不为空，添加新项
+      if (payload.newAlias.trim()) {
+        currentView.aliasOption.push(aliasOption)
+      }
+    }
+    
+    // 9. 调用 API 更新配置
+    await PageConfigApi.updatePageConfigContent({
+      menuId: currentMenuId,
+      config: updatedConfig
+    })
+    
+    // 10. 更新本地配置（同步到 props.config.views，虽然 props 是只读的，但可以修改对象内部属性）
+    // 需要更新所有可能的视图配置引用，确保响应式系统能检测到变化
+    const localViewConfig = props.config.views?.find((v: any) => v.id === currentViewId)
+    if (localViewConfig) {
+      // 使用 Vue 的响应式更新方式：创建新数组，确保响应式更新
+      localViewConfig.aliasOption = JSON.parse(JSON.stringify(currentView.aliasOption))
+    }
+
+    // 同步更新当前视图别名配置（给编辑抽屉用）
+    activeAliasOptions.value = JSON.parse(JSON.stringify(currentView.aliasOption))
+    
+    // 11. 清除列加载缓存，强制下次重新加载（确保切换视图时也能正确应用别名）
+    baseFieldColumnsLoadedViewId.value = null
+    baseFieldColumnsLoadedBusinessType.value = null
+    
+    // 12. 立即更新 entityColumns 中对应列的 label
+    const targetColumn = entityColumns.value.find((col) => col.prop === payload.prop)
+    if (targetColumn) {
+      if (payload.newAlias.trim()) {
+        targetColumn.label = payload.newAlias.trim()
+      } else {
+        // 如果别名被清空，恢复为字段原名
+        const field = currentBaseFieldsArray.value.find((f) => f.fieldCode === payload.prop)
+        if (field) {
+          targetColumn.label = field.fieldName
+        }
+      }
+    }
+    
+    // 13. 清除页面配置缓存，确保切换菜单后再切回来时重新加载最新配置
+    clearPageConfigCache(currentMenuId)
+    
+    // 14. 强制重新加载列配置，确保 activeView 中的 aliasOption 是最新的
+    // 等待一个 tick 确保响应式更新完成
+    await nextTick()
+    // 重新触发列加载，这样会从更新后的 props.config.views 中读取最新的 aliasOption
+    await updateEntityColumnsWithBaseFields()
+    
+    // 15. 获取当前视图名称
+    const currentViewName = currentView.name || activeView.value?.name || '当前视图'
+    const savedAlias = payload.newAlias.trim() || payload.originalName
+    
+    // 16. 使用确认框提示保存成功，重要文字使用红色
+    await ElMessageBox.alert(
+      `在<span style="color: red; font-weight: bold;">${currentViewName}</span>视图中，别名<span style="color: red; font-weight: bold;">${savedAlias}</span>已保存成功`,
+      '别名配置保存成功',
+      {
+        confirmButtonText: '确定',
+        dangerouslyUseHTMLString: true,
+        type: 'success'
+      }
+    )
+    
+    // 17. 打印日志（按要求）
+    console.log('edit-alias', payload)
+    console.log('updated config:', updatedConfig)
+    console.log('current view aliasOption:', currentView.aliasOption)
+    
+  } catch (error: any) {
+    console.error('保存别名配置失败:', error)
+    ElMessage.error('保存别名配置失败: ' + (error.message || '未知错误'))
+  }
+}
+
 // 打开模型管理抽屉
 const handleOpenModelManage = () => {
   if (modelManageDrawerRef.value?.open) {
@@ -686,12 +885,14 @@ watch(() => activeView.value, async (newView, oldView) => {
           :leftPanelWidth="showCategoryTree ? 280 : 0"
           :treeProps="{ children: 'children', hasChildren: 'hasChildren' }"
           :defaultExpandAll="true"
+          :isDynamicBusiness="true"
           rowKey="id"
           @search="handleEntitySearch"
           @reset="handleEntityReset"
           @page-change="handleEntityPageChange"
           @page-size-change="handleEntityPageSizeChange"
           @add="handleCreateEntity"
+          @edit-alias="handleEditAlias"
           add-button-text="添加实体"
           :hideToolbarAddButton="true"
         >
@@ -795,6 +996,8 @@ watch(() => activeView.value, async (newView, oldView) => {
       :showCategoryTree="showCategoryTree"
       :top-level-category-id="activeView?.topLevelCategoryId ?? null"
       :views="config.views || []"
+      :active-view-id="activeViewId"
+      :alias-options="activeAliasOptions"
       :entity-alias="currentEntityAlias"
       @success="handleEntitySaveSuccess"
     />

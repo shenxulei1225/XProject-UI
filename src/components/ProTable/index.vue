@@ -281,8 +281,10 @@
                   <el-checkbox-group v-model="visibleColumns">
                     <div v-for="col in columns" :key="col.prop" class="column-checkbox">
                       <el-checkbox :label="col.prop" :disabled="col.disableToggle">
-                        {{ col.label }}
+                        {{ col.label }}<el-icon class="edit-icon" style="margin-left: 4px;" size="12" @click.prevent="handleEdit(col)" v-if="isDynamicBusiness&&col.prop!=='name'"><EditPen /></el-icon>
                       </el-checkbox>
+                      <!-- 编辑图标 -->
+                      
                     </div>
                   </el-checkbox-group>
                 </el-popover>
@@ -419,11 +421,39 @@
         />
       </div>
     </el-card>
+
+    <!-- 修改列别名弹窗 -->
+    <el-dialog
+      v-model="editAliasVisible"
+      title="修改列别名"
+      width="400px"
+      destroy-on-close
+      @close="handleEditAliasClose"
+    >
+      <div class="edit-alias-form">
+        <div class="edit-alias-row">
+          <span class="edit-alias-label">原名称：</span>
+          <span class="edit-alias-value">{{ editAliasForm.originalName }}</span>
+        </div>
+        <el-form-item label="别名" label-width="70px">
+          <el-input
+            v-model="editAliasForm.newAlias"
+            placeholder="请输入别名"
+            clearable
+            @keyup.enter="handleEditAliasConfirm"
+          />
+        </el-form-item>
+      </div>
+      <template #footer>
+        <el-button @click="editAliasVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleEditAliasConfirm">确定</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <script lang="ts" setup>
-import { Expand, Fold, Setting, RefreshRight, Filter, Search } from '@element-plus/icons-vue'
+import { Expand, Fold, Setting, RefreshRight, Filter, Search, EditPen } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useSlots, watch } from 'vue'
 import add_light from '@/assets/svgs/add_light.svg'
 import search_light from '@/assets/svgs/search_light.svg'
@@ -480,6 +510,8 @@ export interface ProColumn {
   filterOptions?: { label: string; value: any }[]
   /** 筛选框占位符 */
   filterPlaceholder?: string
+  /** 是否启用动态业务 */
+  isDynamicBusiness?: boolean
   /**
    * 单元格格式化函数。
    * 用于从 row 中解析显示值，例如当值为 customFields 中时可用此从 row.customFields 取数。
@@ -503,7 +535,7 @@ export interface TreeNodeProps {
   disabled?: string
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** 表格数据 */
   data: any[]
   /** 表格列配置 */
@@ -545,8 +577,12 @@ const props = defineProps<{
   /** 新增按钮文本 */
   addButtonText?: string
   /** 隐藏工具栏中的添加按钮（用于自定义添加按钮位置） */
-  hideToolbarAddButton?: boolean
-}>()
+  hideToolbarAddButton?: boolean  
+  /** 是否启用动态业务 */
+  isDynamicBusiness?: boolean
+}>(), {
+  isDynamicBusiness: false
+})
 
 const emit = defineEmits<{
   /** 搜索事件 */
@@ -583,6 +619,8 @@ const emit = defineEmits<{
   (e: 'filter-reset', prop: string): void
   /** 表格选择变化事件 */
   (e: 'selection-change', selection: any[]): void
+  /** 列别名修改事件（动态业务下点击列标题编辑图标确定后触发） */
+  (e: 'edit-alias', payload: { prop: string; originalName: string; newAlias: string }): void
 }>()
 
 const searchFormRef = ref()
@@ -597,6 +635,14 @@ const filterValues = reactive<Record<string, any>>({})
 const filterVisible = reactive<Record<string, boolean>>({})
 // 确认后的筛选值（用于显示标签）
 const confirmedFilterValues = reactive<Record<string, any>>({})
+
+// 修改列别名弹窗
+const editAliasVisible = ref(false)
+const editAliasForm = reactive<{ prop: string; originalName: string; newAlias: string }>({
+  prop: '',
+  originalName: '',
+  newAlias: ''
+})
 
 // 拖拽相关状态
 const dragOverNodeId = ref<string | number | null>(null)
@@ -746,6 +792,33 @@ const handleCurrentChange = (page: number) => {
 
 const handleSelectionChange = (selection: any[]) => {
   emit('selection-change', selection)
+}
+
+/** 打开修改列别名弹窗 */
+const handleEdit = (col: ProColumn) => {
+  editAliasForm.prop = col.prop
+  editAliasForm.originalName = col.label
+  editAliasForm.newAlias = col.label
+  editAliasVisible.value = true
+}
+
+/** 确定修改列别名 */
+const handleEditAliasConfirm = () => {
+  const newAlias = (editAliasForm.newAlias || '').trim()
+  if (!newAlias) return
+  emit('edit-alias', {
+    prop: editAliasForm.prop,
+    originalName: editAliasForm.originalName,
+    newAlias
+  })
+  editAliasVisible.value = false
+}
+
+/** 关闭修改列别名弹窗 */
+const handleEditAliasClose = () => {
+  editAliasForm.prop = ''
+  editAliasForm.originalName = ''
+  editAliasForm.newAlias = ''
 }
 
 watch(
@@ -1579,6 +1652,18 @@ defineExpose({
 
 .column-checkbox + .column-checkbox {
   margin-top: 6px;
+}
+
+.edit-alias-form .edit-alias-row {
+  margin-bottom: 16px;
+}
+.edit-alias-form .edit-alias-label {
+  color: var(--el-text-color-regular);
+  margin-right: 8px;
+}
+.edit-alias-form .edit-alias-value {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
 }
 
 .mb-16 {

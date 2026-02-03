@@ -186,7 +186,9 @@ export class ConfigNormalizer {
         // 默认显示的列（业务基础字段 ID 或 fieldCode 列表）
         defaultDisplayFields: Array.isArray((v as any).defaultDisplayFields)
           ? (v as any).defaultDisplayFields.map((id: any) => String(id))
-          : undefined
+          : undefined,
+        // 保留列别名配置
+        aliasOption: Array.isArray((v as any).aliasOption) ? (v as any).aliasOption : undefined
       }
     })
   }

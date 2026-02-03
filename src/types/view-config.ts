@@ -9,6 +9,20 @@
 import type { ArchitecturePattern } from './pattern-config'
 
 /**
+ * 列别名配置
+ */
+export interface AliasOption {
+  /** 字段编码 */
+  fieldCode: string
+  /** 字段ID */
+  fieldId: number | string
+  /** 字段类型 */
+  fieldType: string
+  /** 别名 */
+  alias: string
+}
+
+/**
  * 视图配置接口
  * 
  * 定义单个视图的属性，包括视图标识、名称、左侧树业务类型等
@@ -65,6 +79,13 @@ export interface ViewConfig {
    * 示例："设备类型分类"、"区域分类"、"任务分类"
    */
   categorySystemName?: string
+  /** 
+   * 列别名配置数组
+   * 
+   * 用于存储该视图中字段的别名配置
+   * 每个元素包含字段编码、字段ID、字段类型和别名
+   */
+  aliasOption?: AliasOption[]
 }
 
 /**

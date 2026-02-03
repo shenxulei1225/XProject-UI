@@ -149,6 +149,18 @@ export interface ParsedViewConfig {
    * 用于右侧实体列表表格默认勾选显示的列
    */
   defaultDisplayFields?: string[]
+  /** 
+   * 列别名配置数组
+   * 
+   * 用于存储该视图中字段的别名配置
+   * 每个元素包含字段编码、字段ID、字段类型和别名
+   */
+  aliasOption?: Array<{
+    fieldCode: string
+    fieldId: number | string
+    fieldType: string
+    alias: string
+  }>
 }
 
 /**

@@ -156,7 +156,7 @@
           <el-form-item
             v-for="field in groupItem.fields"
             :key="field?.field?.id"
-            :label="field?.field?.name"
+            :label="getAliasLabelForModelField(field)"
             :prop="`customFields.${field?.field?.id}`"
             :required="field?.required"
           >
@@ -181,7 +181,7 @@
           <el-form-item
             v-for="field in groupedModelFields.ungrouped"
             :key="field?.field?.id"
-            :label="field?.field?.name"
+            :label="getAliasLabelForModelField(field)"
             :prop="`customFields.${field?.field?.id}`"
             :required="field?.required"
           >
@@ -206,7 +206,7 @@
         <el-form-item
           v-for="field in modelFields"
           :key="field?.field?.id"
-          :label="field?.field?.name"
+          :label="getAliasLabelForModelField(field)"
           :prop="`customFields.${field?.field?.id}`"
           :required="field?.required"
         >
@@ -347,6 +347,10 @@ const props = withDefaults(
     isEasyIndex?: boolean
     // 视图配置列表（用于获取关联业务）
     views?: ParsedViewConfig[]
+    // 当前激活视图 ID（用于读取该视图的别名配置）
+    activeViewId?: string
+    // 当前视图的别名配置（父组件直接传入，避免 views 的浅响应式/引用缓存）
+    aliasOptions?: any[]
     // 实体别名（用于显示标题）
     entityAlias?: string
   }>(),
@@ -355,6 +359,8 @@ const props = withDefaults(
     showCategoryTree: true,
     isEasyIndex: false,
     views: () => [],
+    activeViewId: '',
+    aliasOptions: () => [],
     entityAlias: ''
   }
 )
@@ -382,6 +388,33 @@ const categoryTree = ref<any[]>([])
 const modelTreeData = ref<any[]>([])
 const modelTreePopoverVisible = ref(false)
 const categoryTreePopoverVisible = ref(false)
+
+// ========== 别名配置（aliasOption）相关 ==========
+const currentViewAliasOptions = computed<any[]>(() => {
+  // 优先使用父组件传入的 aliasOptions（更可靠）
+  if (Array.isArray(props.aliasOptions) && props.aliasOptions.length >= 0) {
+    return props.aliasOptions
+  }
+  const views = props.views || []
+  // 优先按 activeViewId 定位
+  const byId = props.activeViewId
+    ? views.find((v: any) => v?.id === props.activeViewId)
+    : undefined
+  const target = byId || views.find((v: any) => (v as any)?.isDefault === true) || views[0]
+  const opts = (target as any)?.aliasOption
+  return Array.isArray(opts) ? opts : []
+})
+
+const getAliasLabelForModelField = (field: ModelField) => {
+  const id = field?.field?.id
+  const code = (field?.field as any)?.code || (field?.field as any)?.fieldCode
+  const originName = field?.field?.name || ''
+  if (!id || !code) return originName
+  const opt = currentViewAliasOptions.value.find(
+    (o: any) => String(o?.fieldId) === String(id) && String(o?.fieldCode) === String(code)
+  )
+  return (opt?.alias && String(opt.alias).trim()) || originName
+}
 
 // ========== 关联字段（ENTITY_REF）相关状态 ==========
 // 关联字段选项缓存：key 为字段编码 (fieldCode)，value 为可选实体列表
@@ -680,18 +713,9 @@ const loadCategoryTree = async () => {
       return
     }
     const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    console.log('[BusinessEntityDrawer] 🔵 实际调用 API: getCategoryTree', {
-      requestId,
-      businessTypeCode: businessCode,
-      visible: visible.value,
-      timestamp: new Date().toISOString(),
-      callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
-    })
+ 
     const res = await CategoryApi.getCategoryTree({ businessTypeCode: businessCode })
-    console.log('[BusinessEntityDrawer] 🔵 API 响应: getCategoryTree', {
-      requestId,
-      resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
-    })
+  
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
     const normalizedTreeData = normalizeTreeData(treeData)
@@ -821,18 +845,9 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     // }
     
     const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    console.log('[BusinessEntityDrawer] 🔵 实际调用 API: getBusinessEntityList', {
-      requestId,
-      params,
-      visible: visible.value,
-      timestamp: new Date().toISOString(),
-      callStack: new Error().stack?.split('\n').slice(0, 5).join('\n')
-    })
+ 
     const res = await BusinessEntityApi.getBusinessEntityList(params)
-    console.log('[BusinessEntityDrawer] 🔵 API 响应: getBusinessEntityList', {
-      requestId,
-      resultCount: Array.isArray(res) ? res.length : (res as any)?.list?.length || (res as any)?.records?.length || (res as any)?.data?.length || 0
-    })
+ 
     console.log('获取到的实体列表:', res)
     const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     console.log('解析后的实体数组:', entities)
