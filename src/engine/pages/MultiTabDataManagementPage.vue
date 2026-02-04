@@ -9,10 +9,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
+import { List, Grid } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ProTable, { type ProColumn } from '@/components/ProTable/index.vue'
 import ViewSelector from '@/views/dynamicBusiness/business/components/ViewSelector.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
+import { EntityCardList } from '@/views/dynamicBusiness/business/components/list'
 import BusinessEntityDrawer from '@/views/dynamicBusiness/business/BusinessEntityDrawer.vue'
 import BusinessEntityDetailDrawer from '@/views/dynamicBusiness/business/BusinessEntityDetailDrawer.vue'
 import ModelSelectDialog from '@/views/dynamicBusiness/business/ModelTypeSelectDialog.vue'
@@ -278,6 +280,9 @@ const businessEntityDetailDrawerRef = ref()
 const modelSelectDialogRef = ref()
 const modelManageDrawerRef = ref()
 const showUncategorized = ref(false)
+
+/** 列表/卡片视图模式：仅动态业务列表页使用 */
+const viewMode = ref<'table' | 'card'>('table')
 
 // 使用实体列表Hook
 const {
@@ -886,6 +891,7 @@ watch(() => activeView.value, async (newView, oldView) => {
           :treeProps="{ children: 'children', hasChildren: 'hasChildren' }"
           :defaultExpandAll="true"
           :isDynamicBusiness="true"
+          :custom-body-mode="viewMode === 'card'"
           rowKey="id"
           @search="handleEntitySearch"
           @reset="handleEntityReset"
@@ -945,18 +951,36 @@ watch(() => activeView.value, async (newView, oldView) => {
 
           <!-- 搜索区域后的插槽 - 添加实体按钮 -->
           <template #[`toolbar-after-search`]>
-            <el-button type="primary" @click="handleCreateEntityClick">
+            <el-button type="primary" @click="handleCreateEntityClick" size="small">
               添加{{ currentEntityAlias || '实体' }}
             </el-button>
-            <el-button type="primary" @click="handleOpenModelManage">
+            <el-button type="primary" @click="handleOpenModelManage" size="small">
               模型管理
             </el-button>
           </template>
 
           <!-- 工具栏右侧 - 操作按钮 -->
           <template #[`toolbar-right`]>
+            <!-- 列表/卡片 视图切换 -->
+            <el-button-group class="view-mode-btn-group mr-8px" size="small">
+              <el-button
+                :type="viewMode === 'table' ? 'primary' : 'default'"
+                @click="viewMode = 'table'"
+                
+              >
+                <el-icon><List /></el-icon>
+                列表
+              </el-button>
+              <el-button
+                :type="viewMode === 'card' ? 'primary' : 'default'"
+                @click="viewMode = 'card'"
+              >
+                <el-icon><Grid /></el-icon>
+                卡片
+              </el-button>
+            </el-button-group>
             <!-- 显示全部/未分类 切换按钮 -->
-            <el-button-group v-if="showCategoryTree" class="filter-btn-group">
+            <el-button-group v-if="showCategoryTree" class="filter-btn-group" size="small">
               <el-button 
                 :type="!selectedCategoryId && !showUncategorized ? 'primary' : 'default'" 
                 @click="handleShowAll"
@@ -970,6 +994,18 @@ watch(() => activeView.value, async (newView, oldView) => {
                 未分类
               </el-button>
             </el-button-group>
+          </template>
+
+          <!-- 卡片视图：customBodyMode 为 true 时渲染，与表格共用同一套 list 与操作 -->
+          <template #custom-body="{ data, loading, displayColumns }">
+            <EntityCardList
+              :data="data"
+              :loading="loading"
+              :displayColumns="displayColumns"
+              :on-view="handleViewEntity"
+              :on-edit="handleEditEntity"
+              :on-delete="handleDeleteEntityWithAlias"
+            />
           </template>
 
           <!-- 操作列 -->

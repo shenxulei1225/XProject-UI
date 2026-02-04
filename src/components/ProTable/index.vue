@@ -296,7 +296,16 @@
               </div>
             </div>
           </div>
+          <!-- 自定义内容区：customBodyMode 为 true 且存在 custom-body 插槽时替代表格 -->
+          <div
+            v-if="customBodyMode && $slots['custom-body']"
+            v-loading="loading"
+            class="table-content-custom-body"
+          >
+            <slot name="custom-body" :data="data" :loading="loading" :displayColumns="displayColumns" />
+          </div>
           <el-table
+            v-else
             v-loading="loading"
             :data="data"
             :row-key="rowKey || (treeData && treeData.length > 0 ? 'id' : undefined)"
@@ -580,8 +589,11 @@ const props = withDefaults(defineProps<{
   hideToolbarAddButton?: boolean  
   /** 是否启用动态业务 */
   isDynamicBusiness?: boolean
+  /** 是否使用自定义内容区（卡片视图等），为 true 且存在 custom-body 插槽时替代表格 */
+  customBodyMode?: boolean
 }>(), {
-  isDynamicBusiness: false
+  isDynamicBusiness: false,
+  customBodyMode: false
 })
 
 const emit = defineEmits<{
@@ -1594,6 +1606,13 @@ defineExpose({
   display: flex;
   flex-direction: column;
   overflow: hidden;
+
+  /* 自定义内容区（卡片视图等）：与表格同高、可滚动 */
+  .table-content-custom-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
 
   &.with-sidebar-gap {
     margin-left: 12px;

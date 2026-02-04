@@ -9,8 +9,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { List, Grid } from '@element-plus/icons-vue'
 import ProTable from '@/components/ProTable/index.vue'
 import CategoryTreeContent from '@/views/dynamicBusiness/business/components/tree/CategoryTreeContent.vue'
+import { EntityCardList } from '@/views/dynamicBusiness/business/components/list'
 import type { ParsedPageConfig } from '../types'
 import { useDataLoader } from '../hooks/useDataLoader'
 import { usePatternStrategy } from '@/hooks/web/usePatternStrategy'
@@ -97,6 +99,9 @@ const businessEntityDetailDrawerRef = ref()
 const deviceTypeSelectDialogRef = ref()
 const showUncategorized = ref(false)
 
+/** 列表/卡片视图模式：仅动态业务列表页使用 */
+const viewMode = ref<'table' | 'card'>('table')
+
 // 使用实体列表Hook
 const {
   filteredEntities,
@@ -106,6 +111,9 @@ const {
   entityColumns,
   loadEntityList,
   handleCreateEntity,
+  handleViewEntity,
+  handleEditEntity,
+  handleDeleteEntity,
   handleEntitySearch,
   handleEntityReset,
   handleEntityPageChange,
@@ -184,6 +192,7 @@ onMounted(async () => {
           :leftPanelWidth="showCategoryTree ? 280 : 0"
           :treeProps="{ children: 'children', hasChildren: 'hasChildren' }"
           :defaultExpandAll="true"
+          :custom-body-mode="viewMode === 'card'"
           rowKey="id"
           @search="handleEntitySearch"
           @reset="handleEntityReset"
@@ -222,6 +231,23 @@ onMounted(async () => {
 
           <!-- 工具栏右侧 -->
           <template #toolbar-right>
+            <!-- 列表/卡片 视图切换 -->
+            <el-button-group class="view-mode-btn-group mr-8px">
+              <el-button
+                :type="viewMode === 'table' ? 'primary' : 'default'"
+                @click="viewMode = 'table'"
+              >
+                <el-icon><List /></el-icon>
+                列表
+              </el-button>
+              <el-button
+                :type="viewMode === 'card' ? 'primary' : 'default'"
+                @click="viewMode = 'card'"
+              >
+                <el-icon><Grid /></el-icon>
+                卡片
+              </el-button>
+            </el-button-group>
             <el-button-group v-if="showCategoryTree" class="filter-btn-group">
               <el-button 
                 :type="!selectedCategoryId && !showUncategorized ? 'primary' : 'default'" 
@@ -236,6 +262,18 @@ onMounted(async () => {
                 未分类
               </el-button>
             </el-button-group>
+          </template>
+
+          <!-- 卡片视图：customBodyMode 为 true 时渲染，与表格共用同一套 list 与操作 -->
+          <template #custom-body="{ data, loading, displayColumns }">
+            <EntityCardList
+              :data="data"
+              :loading="loading"
+              :displayColumns="displayColumns"
+              :on-view="handleViewEntity"
+              :on-edit="handleEditEntity"
+              :on-delete="handleDeleteEntity"
+            />
           </template>
         </ProTable>
       </div>
