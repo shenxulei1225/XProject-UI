@@ -9,6 +9,8 @@ import type { TabConfig } from '@/api/system/pageTemplate'
 export interface ConfigFormData {
   pageName: string
   businessType: string
+  /** 页面图标（可选，用于菜单展示） */
+  pageIcon?: string
   parentMenuId?: number | null  // 新增：父菜单ID
   tabs: TabConfig[]  // 使用 TabConfig 类型，包含 topLevelCategoryId 和 categorySystemName
   fields: string[]

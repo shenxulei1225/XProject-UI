@@ -126,6 +126,7 @@ const dialogVisible = computed({
 const formData = ref<ConfigFormData>({
   pageName: '',
   businessType: '',
+  pageIcon: '',
   parentMenuId: null,
   tabs: [],
   fields: [],
@@ -197,6 +198,7 @@ const initFromTemplate = async () => {
     formData.value = {
       pageName: config.pageName || '',
       businessType: props.businessType || config.businessType || '',
+      pageIcon: (props.template as any)?.pageIcon || config.pageIcon || '',
       parentMenuId: props.parentMenuId || null,
       tabs: reusedViews.map((view, index) => {
         const tabId = view.id || ('tab-' + index);
@@ -224,6 +226,7 @@ const initFromTemplate = async () => {
     formData.value = {
       pageName: config.pageName || '',
       businessType: props.businessType || config.businessType || '',
+      pageIcon: (props.template as any)?.pageIcon || config.pageIcon || '',
       parentMenuId: props.parentMenuId || null,
       tabs:
         config.views?.map((view: any, index: number) => {
@@ -259,10 +262,11 @@ const loadExistingConfig = async () => {
     
     const configData = config.config || {};
     
-    // 将配置数据转换为表单数据格式
+    // 将配置数据转换为表单数据格式（icon 在接口根级）
     formData.value = {
       pageName: configData.pageName || '',
       businessType: props.businessType || configData.businessType || '',
+      pageIcon: config.icon ?? '',
       tabs: (configData.views || []).map((view: any, index: number) => {
         return {
           id: view.id || ('tab-' + index),
@@ -610,6 +614,7 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     templateId: props.template?.templateId || '',
     pageName: pageConfig.pageName, // ✅ 使用 pageConfig.pageName
     businessType: pageConfig.businessType, // ✅ 使用 pageConfig.businessType
+    pageIcon: formData.value.pageIcon || undefined, // 可选页面图标
     tabs: tabs, // ✅ 已使用 pageConfig.views 构建
     fields: pageConfig.views[0]?.fields || [], // ✅ 从 pageConfig.views[0].fields 获取
   };
@@ -828,7 +833,8 @@ const handleApplyResult = async (response: any): Promise<void> => {
       response.data.menuId
     );
   } else {
-    // 更新现有配置：显示成功消息
+    // 更新现有配置（含图标等）：刷新菜单和路由，使左侧菜单图标等即时更新
+    await refreshMenuAndRoutes();
     ErrorHandler.showSuccess('页面配置更新成功！');
     emit('success', {
       menuId: response.data.menuId,

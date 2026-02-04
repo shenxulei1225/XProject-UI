@@ -25,6 +25,13 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="页面图标" prop="pageIcon">
+        <IconSelect v-model="formData.pageIcon" clearable style="width: 100%;" />
+        <div class="form-item-tip">
+          可选，用于左侧菜单展示；不选则按业务类型使用默认图标
+        </div>
+      </el-form-item>
+
       <!-- <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
         <el-select
           v-model="formData.businessType"
@@ -314,6 +321,7 @@ import { BusinessTypeBaseFieldApi, type BusinessTypeBaseFieldRespVO } from '@/ap
 import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
+import { IconSelect } from '@/components/Icon'
 import ExistingViewSelector from './ExistingViewSelector.vue'
 
 /**
@@ -334,6 +342,8 @@ export interface ConfigFormData {
   pageName: string
   /** 业务类型 */
   businessType: string
+  /** 页面图标（可选，用于菜单展示） */
+  pageIcon?: string
   /** 父菜单ID（可选） */
   parentMenuId?: number | null
   /** Tab配置列表 */
@@ -379,6 +389,7 @@ let sortableInstance: Sortable | null = null
 const formData = reactive<ConfigFormData>({
   pageName: '',
   businessType: '',
+  pageIcon: '',
   parentMenuId: null,
   tabs: [],
   fields: []

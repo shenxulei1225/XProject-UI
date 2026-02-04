@@ -281,7 +281,7 @@
                   <el-checkbox-group v-model="visibleColumns">
                     <div v-for="col in columns" :key="col.prop" class="column-checkbox">
                       <el-checkbox :label="col.prop" :disabled="col.disableToggle">
-                        {{ col.label }}<el-icon class="edit-icon" style="margin-left: 4px;" size="12" @click.prevent="handleEdit(col)" v-if="isDynamicBusiness&&col.prop!=='name'"><EditPen /></el-icon>
+                        {{ col.label }}<el-icon class="edit-icon" style="margin-left: 4px;" size="12" @click.prevent="handleEdit(col)" v-if="isDynamicBusiness&&col.prop!=='name'&&col.prop!=='action'"><EditPen /></el-icon>
                       </el-checkbox>
                       <!-- 编辑图标 -->
                       

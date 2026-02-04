@@ -44,6 +44,8 @@ export interface ApplyTemplateRequest {
     pageName: string
     /** 业务类型 */
     businessType: string
+    /** 页面图标（可选，用于菜单展示） */
+    pageIcon?: string
     /** Tab配置列表 */
     tabs: TabConfig[]
     /** 字段列表 */

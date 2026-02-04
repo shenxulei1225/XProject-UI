@@ -73,6 +73,8 @@ export interface PageConfigRespVO {
   id: number
   /** 关联菜单ID */
   menuId: number
+  /** 页面图标（用于菜单/列表展示） */
+  icon?: string
   /** 页面类型 */
   pageType: string
   /** 配置内容(JSON) */
@@ -91,6 +93,8 @@ export interface PageConfigSaveReqVO {
   id?: number
   /** 关联菜单ID */
   menuId: number
+  /** 页面图标（可选，用于菜单/列表展示） */
+  icon?: string
   /** 页面类型 */
   pageType: string
   /** 配置内容(JSON) */
