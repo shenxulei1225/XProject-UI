@@ -240,6 +240,7 @@ const initFromTemplate = async () => {
             rightContentBusinessType: view.rightContentBusinessType, // 新增：支持从已有配置加载
             displayOrder: view.displayOrder ?? index,
             defaultDisplayFields: (view as any).defaultDisplayFields || undefined, // 支持从已有配置加载默认显示字段
+            aliasOption: Array.isArray((view as any).aliasOption) ? (view as any).aliasOption : [], // 支持从已有配置加载字段别名
           };
         }) || [],
       fields: config.views?.[0]?.fields || config.fields || [],
@@ -276,6 +277,7 @@ const loadExistingConfig = async () => {
           rightContentBusinessType: view.rightContentBusinessType || '',
           defaultDisplayFields: view.defaultDisplayFields || [],
           displayOrder: view.displayOrder ?? index,
+          aliasOption: Array.isArray(view.aliasOption) ? view.aliasOption : [],
         };
       }),
       fields: configData.fields || [],
@@ -602,7 +604,8 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     // ✅ 关键：包含 topLevelCategoryId 和 categorySystemName
     topLevelCategoryId: view.topLevelCategoryId,
     categorySystemName: view.categorySystemName,
-    defaultDisplayFields: view.defaultDisplayFields || undefined // 包含默认显示字段配置
+    defaultDisplayFields: view.defaultDisplayFields || undefined, // 包含默认显示字段配置
+    aliasOption: Array.isArray((view as any).aliasOption) ? (view as any).aliasOption : undefined // 列别名配置
   }));
   
   // ⚠️ 重要：完全使用 pageConfig 中的值，不使用 formData，确保使用经过验证和处理后的配置
@@ -900,8 +903,8 @@ const handleApply = async () => {
     console.log('[handleApply] 📋 步骤3: 开始确保分类体系');
     // ✅ 使用 pageConfig.businessType，而不是 formData.value.businessType
     // ✅ 编辑模式时传递 menuId，用于排除当前页面的分类
-    const excludeMenuId = props.menuId && props.configId ? props.menuId : null
-    await ensureTopLevelCategories(pageConfig, pageConfig.businessType, excludeMenuId);
+    // 目前 ensureTopLevelCategories 仅接受 pageConfig 和 businessTypeCode 两个参数
+    await ensureTopLevelCategories(pageConfig, pageConfig.businessType);
     console.log('[handleApply] ✅ 步骤3: 分类体系确保完成，最终配置:', {
       views: pageConfig.views.map(v => ({
         id: v.id,

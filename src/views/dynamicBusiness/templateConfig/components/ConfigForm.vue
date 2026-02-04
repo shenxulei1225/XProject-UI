@@ -277,7 +277,15 @@
                 :label="String(field.id)"
                 :value="String(field.id)"
               >
-                {{ field.fieldName }}
+                <span class="base-field-label">
+                  {{ getFieldDisplayLabel(field) }}
+                  <el-icon
+                    class="alias-edit-icon"
+                    @click.prevent="handleEditFieldAlias(field)"
+                  >
+                    <Edit />
+                  </el-icon>
+                </span>
               </el-checkbox>
             </el-checkbox-group>
           </div>
@@ -306,12 +314,42 @@
       :exclude-menu-id="props.excludeMenuId"
       @confirm="handleReuseTabConfirm"
     />
+
+    <!-- 字段别名编辑弹窗 -->
+    <el-dialog
+      v-model="aliasDialogVisible"
+      title="设置字段别名"
+      width="480px"
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="80px">
+        <el-form-item label="原名称">
+          <span>{{ aliasDialogOriginalName || '—' }}</span>
+        </el-form-item>
+        <el-form-item label="当前别名">
+          <span>{{ aliasDialogCurrentAlias || '（未设置）' }}</span>
+        </el-form-item>
+        <el-form-item label="新别名">
+          <el-input
+            v-model="aliasDialogNewAlias"
+            placeholder="请输入新别名（留空则恢复为原名称）"
+            maxlength="20"
+            show-word-limit
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="handleAliasDialogCancel">取消</el-button>
+        <el-button type="primary" @click="handleAliasDialogConfirm">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { Plus, Rank, CopyDocument } from '@element-plus/icons-vue'
+import { Plus, Rank, CopyDocument, Edit } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
@@ -323,15 +361,18 @@ import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
 import { IconSelect } from '@/components/Icon'
 import ExistingViewSelector from './ExistingViewSelector.vue'
+import type { AliasOption } from '@/types/view-config'
 
 /**
- * 扩展的Tab配置（包含复用标记）
+ * 扩展的Tab配置（包含复用标记、默认显示字段与别名配置）
  */
 interface ExtendedTabConfig extends TabConfig {
   /** 是否为复用的Tab */
   isReused?: boolean
   /** 默认显示的字段列表（字段ID字符串数组） */
   defaultDisplayFields?: string[]
+  /** 字段别名配置 */
+  aliasOption?: AliasOption[]
 }
 
 /**
@@ -520,7 +561,8 @@ const editingTab = reactive<ExtendedTabConfig>({
   leftTreeBusinessType: '',
   rightContentBusinessType: '', // 新增：右侧内容业务类型
   displayOrder: 0,
-  defaultDisplayFields: [] // 默认显示的字段列表
+  defaultDisplayFields: [], // 默认显示的字段列表
+  aliasOption: [] // 字段别名配置
 })
 
 // 基础字段列表
@@ -529,6 +571,13 @@ const baseFields = ref<BusinessTypeBaseFieldRespVO[]>([])
 const baseFieldsLoading = ref(false)
 // 当前业务的别名
 const currentEntityAlias = ref<string>('')
+
+// 字段别名编辑弹窗状态
+const aliasDialogVisible = ref(false)
+const aliasDialogField = ref<BusinessTypeBaseFieldRespVO | null>(null)
+const aliasDialogOriginalName = ref('')
+const aliasDialogCurrentAlias = ref('')
+const aliasDialogNewAlias = ref('')
 
 // Tab表单验证规则
 const tabRules: FormRules = {
@@ -666,7 +715,8 @@ const handleAddTab = () => {
     leftTreeBusinessType: '',
     rightContentBusinessType: '', // 新增：右侧内容业务类型
     displayOrder: formData.tabs.length,
-    defaultDisplayFields: [] // 默认显示的字段列表（字段ID）
+    defaultDisplayFields: [], // 默认显示的字段列表（字段ID）
+    aliasOption: [] // 清空别名配置
   })
   baseFields.value = []
   tabDialogVisible.value = true
@@ -847,6 +897,91 @@ const loadBaseFields = async (businessTypeCode: string) => {
   } finally {
     baseFieldsLoading.value = false
   }
+}
+
+/**
+ * 获取某个基础字段在当前Tab下的别名
+ */
+const getFieldAlias = (field: BusinessTypeBaseFieldRespVO): string => {
+  const options = editingTab.aliasOption || []
+  const matched = options.find(
+    (opt) => String(opt.fieldId) === String(field.id) && opt.fieldCode === field.fieldCode
+  )
+  return matched?.alias || ''
+}
+
+/**
+ * 获取列表显示字段在配置表单中的展示文案
+ * - 如果存在别名，则显示「别名（原字段名）」
+ * - 否则仅显示原字段名
+ */
+const getFieldDisplayLabel = (field: BusinessTypeBaseFieldRespVO): string => {
+  const alias = getFieldAlias(field)
+  if (alias) {
+    return `${alias}`
+  }
+  return field.fieldName
+}
+
+/**
+ * 在「列表显示字段」中为单个字段设置/修改别名
+ * 仅修改当前正在编辑的 Tab（不直接落库，最终由应用模板统一提交）
+ */
+const handleEditFieldAlias = (field: BusinessTypeBaseFieldRespVO) => {
+  aliasDialogField.value = field
+  const currentAlias = getFieldAlias(field)
+  aliasDialogOriginalName.value = field.fieldName || ''
+  aliasDialogCurrentAlias.value = currentAlias || ''
+  aliasDialogNewAlias.value = currentAlias || ''
+  aliasDialogVisible.value = true
+}
+
+/**
+ * 确认保存别名（弹窗）
+ */
+const handleAliasDialogConfirm = () => {
+  const field = aliasDialogField.value
+  if (!field) {
+    aliasDialogVisible.value = false
+    return
+  }
+
+  const newAlias = (aliasDialogNewAlias.value || '').trim()
+  if (!editingTab.aliasOption) {
+    editingTab.aliasOption = []
+  }
+
+  const idx = editingTab.aliasOption.findIndex(
+    (opt) => String(opt.fieldId) === String(field.id) && opt.fieldCode === field.fieldCode
+  )
+
+  if (!newAlias) {
+    // 没有别名则删除已有配置
+    if (idx !== -1) {
+      editingTab.aliasOption.splice(idx, 1)
+    }
+  } else if (idx !== -1) {
+    editingTab.aliasOption[idx] = {
+      ...editingTab.aliasOption[idx],
+      alias: newAlias
+    }
+  } else {
+    editingTab.aliasOption.push({
+      fieldCode: field.fieldCode,
+      fieldId: field.id,
+      fieldType: (field as any).dataType || 'string',
+      alias: newAlias
+    })
+  }
+
+  aliasDialogVisible.value = false
+}
+
+/**
+ * 取消别名编辑（弹窗）
+ */
+const handleAliasDialogCancel = () => {
+  aliasDialogVisible.value = false
 }
 
 /**
@@ -1138,6 +1273,22 @@ defineExpose({
         color: #c0c4cc;
         margin-left: 8px;
       }
+    }
+  }
+
+  .base-field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .alias-edit-icon {
+    cursor: pointer;
+    font-size: 14px;
+    color: #909399;
+
+    &:hover {
+      color: #409EFF;
     }
   }
 }

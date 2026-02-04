@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid'
 import type { ConfigFormData } from './useTemplatePreview'
+import type { AliasOption } from '@/types/view-config'
 import { DataSanitizer } from '../utils/dataSanitizer'
 
 /**
@@ -35,6 +36,8 @@ export interface ViewConfig {
   categorySystemName?: string
   /** 视图分类体系的根分类ID（见 ViewConfig.topLevelCategoryId 的语义说明） */
   topLevelCategoryId?: number | string | null
+  /** 列别名配置 */
+  aliasOption?: AliasOption[]
 }
 
 /**
@@ -108,7 +111,8 @@ export function useConfigGenerator() {
           defaultDisplayFields: (tab as any).defaultDisplayFields || undefined, // 默认显示的字段列表
           // 复制视图时需要保留的分类体系信息
           topLevelCategoryId: tab.topLevelCategoryId !== undefined ? tab.topLevelCategoryId : undefined,
-          categorySystemName: tab.categorySystemName || undefined
+          categorySystemName: tab.categorySystemName || undefined,
+          aliasOption: Array.isArray((tab as any).aliasOption) ? (tab as any).aliasOption : undefined
         }
       })
 
