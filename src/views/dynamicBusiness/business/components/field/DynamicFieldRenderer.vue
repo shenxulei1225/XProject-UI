@@ -47,11 +47,30 @@
 
     <!-- 布尔类型 -->
     <template v-else-if="fieldType === 'BOOLEAN'">
-      <el-switch
-        :model-value="modelValue"
-        :disabled="disabled"
-        @update:model-value="handleUpdateValue"
-      />
+      <template v-if="booleanWidget === 'radio'">
+        <el-radio-group
+          :model-value="booleanModelValue"
+          :disabled="disabled"
+          @update:model-value="handleUpdateValue"
+        >
+          <el-radio :label="true">
+            {{ booleanTrueText || '开' }}
+          </el-radio>
+          <el-radio :label="false">
+            {{ booleanFalseText || '关' }}
+          </el-radio>
+        </el-radio-group>
+      </template>
+      <template v-else>
+        <el-switch
+          :model-value="booleanModelValue"
+          :disabled="disabled"
+          :active-text="booleanTrueText || '开'"
+          :inactive-text="booleanFalseText || '关'"
+          :inline-prompt="!!(booleanTrueText || booleanFalseText)"
+          @update:model-value="handleUpdateValue"
+        />
+      </template>
       <span v-if="fieldUnit" class="unit-text">{{ fieldUnit }}</span>
     </template>
 
@@ -263,7 +282,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getFieldUnit, getFieldType, getEnumOptions } from './fieldUtils'
+import { getFieldUnit, getFieldType, getEnumOptions, getBooleanUiConfig } from './fieldUtils'
 import type { DynamicFieldRendererProps, DynamicFieldRendererEmits } from './types'
 import { UploadImg } from '@/components/UploadFile'
 import { UploadFile } from '@/components/UploadFile'
@@ -301,6 +320,25 @@ const fieldUnit = computed(() => {
 
 // 枚举选项
 const enumOptions = computed(() => getEnumOptions(props.field))
+
+// BOOLEAN：UI 配置
+const booleanUiConfig = computed(() => getBooleanUiConfig(props.field))
+const booleanWidget = computed(() => (booleanUiConfig.value?.widget || 'switch') as string)
+const booleanTrueText = computed(() => (booleanUiConfig.value?.trueText || '').trim())
+const booleanFalseText = computed(() => (booleanUiConfig.value?.falseText || '').trim())
+
+// BOOLEAN：确保给组件的值是 boolean
+const booleanModelValue = computed<boolean>(() => {
+  const v: any = props.modelValue
+  if (v === true || v === false) return v
+  if (v === null || v === undefined || v === '') return false
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase()
+    return s === 'true' || s === '1' || s === 'yes' || s === 'y'
+  }
+  if (typeof v === 'number') return v === 1
+  return !!v
+})
 
 // ENTITY_REF 显示文本：仅展示“已选择 X 项”，不关心具体名称
 const entityRefDisplayText = computed(() => {

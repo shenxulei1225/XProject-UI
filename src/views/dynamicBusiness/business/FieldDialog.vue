@@ -59,7 +59,24 @@
             </template>
             <!-- 布尔值类型 -->
             <template v-else-if="currentPreviewType === 'BOOLEAN'">
-              <el-switch v-model="previewValue.boolean" />
+              <template v-if="formData.booleanWidget === 'radio'">
+                <el-radio-group v-model="previewValue.boolean">
+                  <el-radio-button :label="true">
+                    {{ formData.booleanTrueText || '开' }}
+                  </el-radio-button>
+                  <el-radio-button :label="false">
+                    {{ formData.booleanFalseText || '关' }}
+                  </el-radio-button>
+                </el-radio-group>
+              </template>
+              <template v-else>
+                <el-switch
+                  v-model="previewValue.boolean"
+                  :active-text="formData.booleanTrueText || '开'"
+                  :inactive-text="formData.booleanFalseText || '关'"
+                  :inline-prompt="!!(formData.booleanTrueText || formData.booleanFalseText)"
+                />
+              </template>
               <div class="preview-desc">开关组件，用于表示是/否、真/假等二元状态</div>
             </template>
             <!-- 日期类型 -->
@@ -122,6 +139,30 @@
         </el-select>
         
       </el-form-item>
+
+      <!-- 布尔值（BOOLEAN）展示配置 -->
+      <template v-if="formData.type === 'BOOLEAN'">
+        <el-form-item label="展示形式" prop="booleanWidget">
+          <el-radio-group v-model="formData.booleanWidget" style="margin-right: 10px;">
+            <el-radio-button label="switch">滑块</el-radio-button>
+            <el-radio-button label="radio">单选框</el-radio-button>
+          </el-radio-group>
+          <template v-if="formData.booleanWidget === 'switch'">
+            <el-switch v-model="previewValue.boolean" :active-text="formData.booleanTrueText || '开'" :inactive-text="formData.booleanFalseText || '关'"  />
+          </template>
+          <template v-else-if="formData.booleanWidget === 'radio'">
+              <el-radio :label="true" v-model="previewValue.boolean" >{{ formData.booleanTrueText || '开' }}</el-radio>
+              <el-radio :label="false" v-model="previewValue.boolean" >{{ formData.booleanFalseText || '关' }}</el-radio>
+          </template>
+        </el-form-item>
+        <el-form-item label="True 文案" prop="booleanTrueText">
+          <el-input v-model="formData.booleanTrueText" placeholder="如：是 / 启用 / 开" />
+        </el-form-item>
+        <el-form-item label="False 文案" prop="booleanFalseText">
+          <el-input v-model="formData.booleanFalseText" placeholder="如：否 / 停用 / 关" />
+        </el-form-item>
+      </template>
+
       <!-- <el-form-item v-if="formData.type === 'ENTITY_REF'" label="关联业务" prop="targetBusinessType">
         <el-select v-model="formData.targetBusinessType" placeholder="请选择目标业务" class="w-100">
           <el-option v-for="option in targetBusinessList" :key="option.value" :label="option.label" :value="option.value" />
@@ -288,6 +329,10 @@ const formData = ref({
   unit: '',
   // 关联字段使用：目标业务类型编码（单值），用于生成字段的 targetBusinessType
   targetBusinessType: '',
+  // BOOLEAN 展示配置（最终会序列化到 uiConfig）
+  booleanWidget: 'switch', // switch | radio
+  booleanTrueText: '',
+  booleanFalseText: '',
   options: [] // 枚举选项列表
 })
 
@@ -390,6 +435,52 @@ const formRules = reactive({
   // ],
   type: [{ required: true, message: '字段类型不能为空', trigger: 'change' }],
   entityRef: [{ required: true, message: '关联业务不能为空', trigger: 'change' }],
+  booleanWidget: [
+    {
+      validator: (rule, value, callback) => {
+        if (formData.value.type === 'BOOLEAN') {
+          if (!value) {
+            callback(new Error('请选择展示形式'))
+            return
+          }
+          if (value !== 'switch' && value !== 'radio') {
+            callback(new Error('展示形式不合法'))
+            return
+          }
+        }
+        callback()
+      },
+      trigger: 'change'
+    }
+  ],
+  booleanTrueText: [
+    {
+      validator: (rule, value, callback) => {
+        if (formData.value.type === 'BOOLEAN' && formData.value.booleanWidget === 'radio') {
+          if (!value || String(value).trim() === '') {
+            callback(new Error('单选框展示时 True 文案不能为空'))
+            return
+          }
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
+  ],
+  booleanFalseText: [
+    {
+      validator: (rule, value, callback) => {
+        if (formData.value.type === 'BOOLEAN' && formData.value.booleanWidget === 'radio') {
+          if (!value || String(value).trim() === '') {
+            callback(new Error('单选框展示时 False 文案不能为空'))
+            return
+          }
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
+  ],
   options: [
     {
       validator: (rule, value, callback) => {
@@ -459,6 +550,16 @@ watch(() => formData.value.type, (newType) => {
       formData.value.options = [
         { label: '', value: '' }
       ]
+    }
+  }
+  if (newType === 'BOOLEAN') {
+    // 初始化 BOOLEAN 展示配置
+    formData.value.booleanWidget = formData.value.booleanWidget || 'switch'
+    if (formData.value.booleanTrueText === undefined || formData.value.booleanTrueText === null) {
+      formData.value.booleanTrueText = ''
+    }
+    if (formData.value.booleanFalseText === undefined || formData.value.booleanFalseText === null) {
+      formData.value.booleanFalseText = ''
     }
   }
   // 当选择“关联字段”类型时，按当前业务类型加载可关联的目标业务列表
@@ -742,6 +843,9 @@ const openForEdit = async (field) => {
     
     formData.value = {
       ...fieldData,
+      booleanWidget: 'switch',
+      booleanTrueText: '',
+      booleanFalseText: '',
       options: fieldData.options || (fieldData.type === 'ENUM' ? [{ label: '', value: '' }] : [])
     }
     
@@ -751,6 +855,22 @@ const openForEdit = async (field) => {
         formData.value.options = JSON.parse(formData.value.options)
       } catch (e) {
         formData.value.options = [{ label: '', value: '' }]
+      }
+    }
+
+    // 解析 uiConfig（BOOLEAN 展示配置）
+    if (formData.value.type === 'BOOLEAN') {
+      try {
+        const raw = fieldData.uiConfig
+        const parsed = typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : null
+        const boolCfg = parsed?.boolean || null
+        if (boolCfg) {
+          formData.value.booleanWidget = boolCfg.widget || 'switch'
+          formData.value.booleanTrueText = boolCfg.trueText ?? ''
+          formData.value.booleanFalseText = boolCfg.falseText ?? ''
+        }
+      } catch (e) {
+        // uiConfig 解析失败时忽略，使用默认值
       }
     }
     
@@ -773,6 +893,9 @@ const resetForm = () => {
     description: '',
     unit: '',
     targetBusinessType: '',
+    booleanWidget: 'switch',
+    booleanTrueText: '',
+    booleanFalseText: '',
     options: []
   }
   // 重置预览值
@@ -824,6 +947,22 @@ const handleSubmit = async () => {
       }
       // 将枚举选项序列化为JSON字符串存储（后端API要求）
       submitData.options = JSON.stringify(submitData.options)
+    }
+
+    // BOOLEAN：序列化 uiConfig（后端存 TEXT）
+    if (submitData.type === 'BOOLEAN') {
+      const widget = formData.value.booleanWidget || 'switch'
+      const trueText = formData.value.booleanTrueText ?? ''
+      const falseText = formData.value.booleanFalseText ?? ''
+      submitData.uiConfig = JSON.stringify({
+        boolean: {
+          widget,
+          trueText,
+          falseText
+        }
+      })
+    } else {
+      delete submitData.uiConfig
     }
 
     // 关联字段（ENTITY_REF）：字段层面仅记录目标业务类型，后续在模型绑定时写入 assignment 的 targetBusinessType

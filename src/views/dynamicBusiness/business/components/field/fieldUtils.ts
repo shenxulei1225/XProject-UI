@@ -12,6 +12,7 @@ export interface FieldLike {
   code?: string
   unit?: string | { label?: string; value?: string; name?: string }
   options?: any
+  uiConfig?: any
   description?: string
   // 关联字段属性
   targetBusinessType?: string | number
@@ -22,6 +23,12 @@ export interface FieldLike {
   targetNameFieldCode?: string
   // 嵌套字段结构（如 ModelField.field）
   field?: FieldLike
+}
+
+export interface BooleanUiConfig {
+  widget?: 'switch' | 'radio' | string
+  trueText?: string
+  falseText?: string
 }
 
 /**
@@ -81,6 +88,32 @@ export function getEnumOptions(field: FieldLike | null | undefined): Array<{ lab
   }
   
   return []
+}
+
+/**
+ * 获取布尔字段 UI 配置
+ */
+export function getBooleanUiConfig(field: FieldLike | null | undefined): BooleanUiConfig {
+  if (!field) return {}
+  const fieldObj: any = (field as any).field || field
+  const raw = fieldObj?.uiConfig
+  if (!raw) return {}
+
+  // uiConfig 可能是对象（少数场景）或字符串（后端 TEXT）
+  if (typeof raw === 'object') {
+    return (raw.boolean as BooleanUiConfig) || {}
+  }
+  if (typeof raw === 'string') {
+    const text = raw.trim()
+    if (!text) return {}
+    try {
+      const parsed = JSON.parse(text)
+      return (parsed?.boolean as BooleanUiConfig) || {}
+    } catch (e) {
+      return {}
+    }
+  }
+  return {}
 }
 
 /**

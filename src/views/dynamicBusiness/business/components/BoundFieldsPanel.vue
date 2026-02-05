@@ -31,7 +31,8 @@
     <!-- 内容区域：可滚动 -->
     <div class="bound-fields-scroll" ref="scrollContainerRef">
       <el-divider>模型字段分组</el-divider>
-      <div v-if="boundFields.length === 0 && (!fieldGroups || fieldGroups.length === 0)" class="field-binding-empty">
+      <!-- 仅在没有模型且无字段、无分组时显示整页空白；有 modelId 时始终显示表单，以便先创建分组再拖字段 -->
+      <div v-if="!modelId && boundFields.length === 0 && (!fieldGroups || fieldGroups.length === 0)" class="field-binding-empty">
         <el-empty description="将右侧字段拖拽到此处进行绑定" />
       </div>
       <div v-else class="bound-fields-form">
