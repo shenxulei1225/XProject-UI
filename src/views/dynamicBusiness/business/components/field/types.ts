@@ -50,6 +50,8 @@ export interface DynamicFieldRendererProps {
   showUnit?: boolean
   /** 渲染模式 */
   mode?: FieldRenderMode
+  /** 是否启用坐标类型的地图选点按钮（仅对 COORDINATE 类型生效） */
+  enableCoordinateSelect?: boolean
   /** 关联字段选项（用于 ENTITY_REF 类型） */
   entityRefOptions?: EntityRefOption[]
   /** 关联字段选项加载状态 */

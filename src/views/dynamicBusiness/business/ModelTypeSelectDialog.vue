@@ -479,38 +479,30 @@ const handleDialogOpened = () => {
 const getFixedPreviewStyle = computed(() => {
   // 依赖 windowResizeTrigger，确保窗口大小变化时重新计算
   void windowResizeTrigger.value
-  
-  // 尝试多种方式查找 dialog 元素
+
   let dialogEl: HTMLElement | null = null
-  
-  // 方式1: 通过 class 选择器查找
-  dialogEl = document.querySelector('.device-type-dialog .el-dialog') as HTMLElement
-  
-  // 方式2: 如果找不到，尝试查找所有 dialog
-  if (!dialogEl) {
-    dialogEl = document.querySelector('.el-dialog') as HTMLElement
-  }
-  
-  // 方式3: 如果还是找不到，尝试通过 ref（如果可用）
-  if (!dialogEl && dialogRef.value) {
-    // Element Plus dialog 的 ref 可能是组件实例，尝试获取其 DOM
-    const refValue = dialogRef.value
-    if (refValue && typeof refValue === 'object') {
-      // 尝试不同的属性访问方式
-      if (refValue.$el && refValue.$el.querySelector) {
-        dialogEl = refValue.$el.querySelector('.el-dialog')
-      } else if (refValue.$el && refValue.$el.classList && refValue.$el.classList.contains('el-dialog')) {
-        dialogEl = refValue.$el
-      } else if (refValue.querySelector) {
-        dialogEl = refValue.querySelector('.el-dialog')
-      } else if (refValue.classList && refValue.classList.contains('el-dialog')) {
-        dialogEl = refValue
-      }
+
+  // 优先使用 ref 精确获取当前对话框实例的 DOM
+  const refValue = dialogRef.value as any
+  if (refValue) {
+    if (refValue.$el instanceof HTMLElement) {
+      dialogEl = refValue.$el
+    } else if (refValue.$el?.querySelector) {
+      dialogEl = refValue.$el.querySelector('.el-dialog') as HTMLElement
     }
   }
-  
+
+  // 如果还没拿到，尝试通过特定 class 查找当前弹窗
   if (!dialogEl) {
-    // 如果找不到 dialog，返回默认样式但不隐藏（让 v-if 控制显示）
+    // Element Plus 中 class 可能挂在 wrapper 或 dialog 上，分别尝试
+    dialogEl =
+      (document.querySelector('.el-dialog__wrapper.device-type-dialog .el-dialog') as HTMLElement) ||
+      (document.querySelector('.device-type-dialog.el-dialog') as HTMLElement) ||
+      (document.querySelector('.device-type-dialog') as HTMLElement)
+  }
+
+  // 兜底：仍然找不到或尺寸为 0 时，使用居中默认样式，避免跑到页面角落
+  if (!dialogEl) {
     return {
       position: 'fixed' as const,
       top: '50%',
@@ -520,14 +512,26 @@ const getFixedPreviewStyle = computed(() => {
       zIndex: 3000
     }
   }
-  
+
   const dialogRect = dialogEl.getBoundingClientRect()
+  // 如果 dialog 尚未渲染出有效尺寸，同样使用居中默认样式
+  if (!dialogRect.width || !dialogRect.height) {
+    return {
+      position: 'fixed' as const,
+      top: '50%',
+      left: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: '420px',
+      zIndex: 3000
+    }
+  }
+
   const previewWidth = 420 // 悬浮框宽度
-  
-  // 确保预览框在 dialog 上方显示
+
+  // 确保预览框在 dialog 之上
   const dialogZIndex = parseInt(window.getComputedStyle(dialogEl).zIndex) || 2000
   const previewZIndex = Math.max(dialogZIndex + 100, 3000)
-  
+
   return {
     position: 'fixed' as const,
     top: `${dialogRect.top + 20}px`,

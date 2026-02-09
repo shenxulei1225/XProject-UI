@@ -730,6 +730,12 @@ watch(boundFields, () => {
     if (!(prop in boundFieldsFormData.value)) {
       const fieldType = getBoundFieldType(field)
       switch (fieldType) {
+        case 'COORDINATE':
+          boundFieldsFormData.value[prop] = {
+            lng: null,
+            lat: null
+          }
+          break
         case 'BOOLEAN':
           boundFieldsFormData.value[prop] = false
           break
@@ -892,6 +898,12 @@ const loadModelPreview = async (id: number) => {
           boundFieldsFormData.value[prop] = item.defaultValue
         } else {
           switch (fieldType) {
+          case 'COORDINATE':
+            boundFieldsFormData.value[prop] = {
+              lng: null,
+              lat: null
+            }
+            break
             case 'BOOLEAN':
               boundFieldsFormData.value[prop] = false
               break
@@ -1019,6 +1031,12 @@ const loadModelForEdit = async (id: number) => {
             boundFieldsFormData.value[prop] = item.defaultValue
           } else {
             switch (fieldType) {
+          case 'COORDINATE':
+            boundFieldsFormData.value[prop] = {
+              lng: null,
+              lat: null
+            }
+            break
               case 'BOOLEAN':
                 boundFieldsFormData.value[prop] = false
                 break
@@ -1123,12 +1141,23 @@ const bindFieldsToTemplate = async (templateId: number) => {
     const fieldAssignments: TemplateFieldAssignmentReqVO[] = boundFields.value.map((field) => {
       const fieldId = field.id || field.field?.id
       const prop = getBoundFieldProp(field)
-      const defaultValue = boundFieldsFormData.value[prop] ?? field.defaultValue ?? null
+      const rawDefaultValue = boundFieldsFormData.value[prop] ?? field.defaultValue ?? null
+      const fieldType = getBoundFieldType(field)
+
+      let defaultValue: string | undefined
+      if (rawDefaultValue !== null && rawDefaultValue !== undefined) {
+        if (fieldType === 'COORDINATE' && typeof rawDefaultValue === 'object') {
+          // 坐标类型：以 JSON 字符串形式保存 { lng, lat }
+          defaultValue = JSON.stringify(rawDefaultValue)
+        } else {
+          defaultValue = String(rawDefaultValue)
+        }
+      }
 
       return {
         fieldId: fieldId,
         required: field.required || false,
-        defaultValue: defaultValue !== null ? String(defaultValue) : undefined,
+        defaultValue,
         sortOrder: field.sort || 0
       }
     })
@@ -1152,11 +1181,18 @@ const bindFieldsToModel = async (modelId: number) => {
       .map((field) => {
       const fieldId = field.id || field.field?.id
       const prop = getBoundFieldProp(field)
-      const defaultValue = field.isInherited
+      const rawDefaultValue = field.isInherited
         ? (field.defaultValue ?? null)
         : (boundFieldsFormData.value[prop] ?? field.defaultValue ?? null)
 
       const fieldType = getBoundFieldType(field)
+      let defaultValue: any = rawDefaultValue
+
+      // 坐标类型：默认值以 JSON 字符串形式提交，避免后端无法处理对象
+      if (fieldType === 'COORDINATE' && rawDefaultValue && typeof rawDefaultValue === 'object') {
+        defaultValue = JSON.stringify(rawDefaultValue)
+      }
+
       const assignment: any = {
         fieldId: fieldId,
         required: field.required || false,

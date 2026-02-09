@@ -11,7 +11,7 @@
       v-loading="formLoading"
       :model="formData"
       :rules="formRules"
-      label-width="110px"
+     
       style="padding: 12px 20px 0"
     >
       <el-form-item :label="nameFieldLabel" prop="name" required>
@@ -163,6 +163,7 @@
             <DynamicFieldRenderer
               v-model="formData.customFields[field.field.id]"
               :field="field"
+              :enable-coordinate-select="true"
               :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
               :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
               :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
@@ -188,6 +189,7 @@
             <DynamicFieldRenderer
               v-model="formData.customFields[field.field.id]"
               :field="field"
+              :enable-coordinate-select="true"
               :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
               :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
               :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
@@ -213,6 +215,7 @@
           <DynamicFieldRenderer
             v-model="formData.customFields[field.field.id]"
             :field="field"
+            :enable-coordinate-select="true"
             :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
             :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
             :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"

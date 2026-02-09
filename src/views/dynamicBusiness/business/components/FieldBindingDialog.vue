@@ -1343,20 +1343,34 @@ const getBoundEnumOptions = (fieldItem: any) => {
 
 // 字段绑定区域拖拽
 const handleBindingDragOver = (event: DragEvent) => {
-  if (!draggedField.value && !props.draggedTemplate && !props.draggedModel) return
+  // 检查是否有拖拽的字段、模板或模型
+  const hasDraggedField = draggedField.value || (event.dataTransfer?.types?.includes('application/field'))
+  const hasDraggedTemplate = props.draggedTemplate
+  const hasDraggedModel = props.draggedModel
+  
+  if (!hasDraggedField && !hasDraggedTemplate && !hasDraggedModel) return
+  
   event.preventDefault()
+  event.stopPropagation()
   isBindingDragOver.value = true
   if (event.dataTransfer) {
     event.dataTransfer.dropEffect = 'copy'
   }
 }
 
-const handleBindingDragLeave = () => {
+const handleBindingDragLeave = (event: DragEvent) => {
+  // 检查 relatedTarget，避免移动到子元素时误触发
+  const relatedTarget = event.relatedTarget as HTMLElement | null
+  const currentTarget = event.currentTarget as HTMLElement | null
+  if (relatedTarget && currentTarget?.contains(relatedTarget)) {
+    return
+  }
   isBindingDragOver.value = false
 }
 
 const handleBindingDrop = async (event: DragEvent) => {
   event.preventDefault()
+  event.stopPropagation()
   isBindingDragOver.value = false
   
   // 处理模板拖拽
@@ -1540,15 +1554,32 @@ const handleBindingDrop = async (event: DragEvent) => {
   }
   
   // 处理字段拖拽
-  if (!draggedField.value) return
+  let field = draggedField.value
+  
+  // 如果 draggedField.value 为空，尝试从 dataTransfer 中获取
+  if (!field && event.dataTransfer) {
+    try {
+      const fieldData = event.dataTransfer.getData('application/field')
+      if (fieldData) {
+        field = JSON.parse(fieldData)
+      }
+    } catch (e) {
+      console.error('解析拖拽数据失败', e)
+    }
+  }
+  
+  if (!field) {
+    console.warn('没有检测到拖拽的字段')
+    return
+  }
 
-  const field = draggedField.value
   const fieldId = field.id
 
   const exists = props.boundFields.find((f: any) => (f.id || f.field?.id) === fieldId)
   if (exists) {
     ElMessage.warning('该字段已绑定')
     draggedField.value = null
+    isDraggingField.value = false
     return
   }
 
@@ -1559,6 +1590,10 @@ const handleBindingDrop = async (event: DragEvent) => {
     // 懒加载一次业务列表
     if (!targetBusinessList.value.length) {
       await loadTargetBusinessList()
+    }
+    // 确保 draggedField.value 被设置，以便后续处理
+    if (!draggedField.value) {
+      draggedField.value = field
     }
     pendingEntityRefField.value = field
     selectedTargetBusinessType.value =
@@ -1612,7 +1647,9 @@ const handleBindingDrop = async (event: DragEvent) => {
   emit('update:boundFieldsFormData', newFormData)
   scheduleSync()
 
+  // 清理拖拽状态
   draggedField.value = null
+  isDraggingField.value = false
 }
 
 // 确认为 ENTITY_REF 字段选择关联业务后，真正完成字段绑定并触发批量分配

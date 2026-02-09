@@ -125,6 +125,46 @@ export function normalizeFieldValue(value: any, fieldType: string): any {
   }
   
   switch (fieldType) {
+    case 'COORDINATE': {
+      // 统一使用对象 { lng, lat }
+      if (typeof value === 'string') {
+        try {
+          const parsed = JSON.parse(value)
+          if (parsed && typeof parsed === 'object') {
+            if ('lng' in parsed && 'lat' in parsed) {
+              return {
+                lng: parsed.lng,
+                lat: parsed.lat
+              }
+            }
+            // 兼容数组 [lng, lat]
+            if (Array.isArray(parsed) && parsed.length >= 2) {
+              return {
+                lng: parsed[0],
+                lat: parsed[1]
+              }
+            }
+          }
+        } catch {
+          return null
+        }
+      }
+      if (typeof value === 'object') {
+        const lng = (value as any).lng
+        const lat = (value as any).lat
+        if (lng === undefined || lat === undefined) {
+          return null
+        }
+        return { lng, lat }
+      }
+      if (Array.isArray(value) && value.length >= 2) {
+        return {
+          lng: value[0],
+          lat: value[1]
+        }
+      }
+      return null
+    }
     case 'BOOLEAN':
       if (typeof value === 'string') {
         return value === 'true' || value === '1'
@@ -179,6 +219,11 @@ export function getFieldDefaultValue(field: FieldLike, defaultValue?: any): any 
   const fieldType = getFieldType(field)
   
   switch (fieldType) {
+    case 'COORDINATE':
+      return {
+        lng: null,
+        lat: null
+      }
     case 'BOOLEAN':
       return false
     case 'INTEGER':

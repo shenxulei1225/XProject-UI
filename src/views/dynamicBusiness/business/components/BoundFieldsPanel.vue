@@ -259,11 +259,13 @@
                 v-for="fieldItem in ungroupedFields"
                 :key="fieldItem.id || fieldItem.field?.id"
                 :label="fieldItem.name || fieldItem.fieldName || fieldItem.field?.name || '未命名字段'"
-                class="bound-field-item draggable-item"
+                :class="['bound-field-item', 'draggable-item', 'ungrouped-field-item', getUngroupedFieldHoverClass(fieldItem)]"
                 style="background-color: #f5f7fa;padding: 10px 0;border-radius: 5px;"
                 :draggable="localViewMode === 'edit'"
                 @dragstart.stop="handleBoundFieldDragStart(fieldItem, $event)"
                 @dragend="handleBoundFieldDragEnd"
+                @dragover.prevent="handleUngroupedFieldDragOver(fieldItem, $event)"
+                @drop.prevent="handleUngroupedFieldDrop(fieldItem, $event)"
                 @click="handleFocusField(fieldItem)"
               >
                 <template #label>
@@ -425,7 +427,7 @@ const emit = defineEmits<{
   'unbind-field': [fieldId: number | string]
   'focus-field': [fieldId: number | string]
   'drag-over': [event: DragEvent]
-  'drag-leave': []
+  'drag-leave': [event: DragEvent]
   'drop': [event: DragEvent]
   // 从右侧字段库将“字段”直接拖拽到某个左侧分组时触发
   // 注意：此时字段可能尚未绑定到模型，由父组件负责完成“绑定 + 分组 + 排序”的整体流程
@@ -461,6 +463,9 @@ const draggedOverGroupId = ref<number | null>(null)
 const hoverInsertGroupId = ref<number | null>(null)
 const hoverInsertFieldId = ref<any | null>(null)
 const hoverInsertPosition = ref<'before' | 'after' | null>(null)
+// 未分组区域拖拽排序时的插入位置高亮
+const hoverUngroupedFieldId = ref<any | null>(null)
+const hoverUngroupedPosition = ref<'before' | 'after' | null>(null)
 // 分组列表拖拽排序：当前拖拽的分组 id、放置目标分组 id 与位置
 const draggedGroupId = ref<number | null>(null)
 const hoverGroupDropTargetId = ref<number | null>(null)
@@ -482,6 +487,8 @@ const clearHoverInsert = () => {
   hoverInsertGroupId.value = null
   hoverInsertFieldId.value = null
   hoverInsertPosition.value = null
+  hoverUngroupedFieldId.value = null
+  hoverUngroupedPosition.value = null
 }
 
 const getScrollContainer = (): HTMLElement | null => {
@@ -720,15 +727,23 @@ const handleDragOver = (event: DragEvent) => {
   if (localViewMode.value !== 'edit') return
   if (!props.draggedField && !props.draggedTemplate && !props.draggedModel) return
   event.preventDefault()
+  event.stopPropagation()
   emit('drag-over', event)
 }
 
-const handleDragLeave = () => {
-  emit('drag-leave')
+const handleDragLeave = (event: DragEvent) => {
+  // 检查 relatedTarget，避免移动到子元素时误触发
+  const relatedTarget = event.relatedTarget as HTMLElement | null
+  const currentTarget = event.currentTarget as HTMLElement | null
+  if (relatedTarget && currentTarget?.contains(relatedTarget)) {
+    return
+  }
+  emit('drag-leave', event)
 }
 
 const handleDrop = (event: DragEvent) => {
   event.preventDefault()
+  event.stopPropagation()
   if (localViewMode.value !== 'edit') return
   emit('drop', event)
 }
@@ -1025,6 +1040,43 @@ const handleGroupFieldDragOver = (groupId: number, targetFieldItem: any, event: 
   hoverInsertPosition.value = isAfter ? 'after' : 'before'
 }
 
+/**
+ * 未分组区域内某个字段项上的 dragover：用于计算“插入前/后”的高亮位置
+ * 仅在“拖拽源本身位于未分组区域”时生效，避免和“从分组拖到未分组取消分组”的逻辑冲突
+ */
+const handleUngroupedFieldDragOver = (targetFieldItem: any, event: DragEvent) => {
+  const isDraggingBoundField = event.dataTransfer?.types?.includes('application/bound-field')
+  if (!draggedBoundField.value && !isDraggingBoundField) return
+
+  const fieldId: any = resolveDraggedFieldId(event)
+  if (!fieldId) return
+
+  // 仅当拖拽源本身就在未分组区域时，才启用“排序高亮”逻辑
+  const isFromUngrouped = ungroupedFields.value.some(
+    (f: any) => getFieldId(f) === fieldId
+  )
+  if (!isFromUngrouped) return
+
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.clientY !== undefined) {
+    lastDragMouseY.value = event.clientY
+  }
+
+  const targetId = getFieldId(targetFieldItem)
+  if (!targetId) return
+
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return
+
+  const rect = el.getBoundingClientRect()
+  const offsetY = event.clientY - rect.top
+  const isAfter = offsetY > rect.height / 2
+
+  hoverUngroupedFieldId.value = targetId
+  hoverUngroupedPosition.value = isAfter ? 'after' : 'before'
+}
+
 const persistGroupFieldOrder = async (groupId: number, orderedFieldIds: any[]) => {
   if (!props.modelId) {
     ElMessage.error('模型ID不存在')
@@ -1176,9 +1228,36 @@ const getGroupFieldHoverClass = (groupId: number, fieldItem: any) => {
   return hoverInsertPosition.value === 'before' ? 'is-insert-before' : 'is-insert-after'
 }
 
+/**
+ * 计算未分组区域字段项的插入高亮 class
+ */
+const getUngroupedFieldHoverClass = (fieldItem: any) => {
+  const fid = getFieldId(fieldItem)
+  if (
+    hoverUngroupedFieldId.value == null ||
+    hoverUngroupedPosition.value == null ||
+    fid == null ||
+    hoverUngroupedFieldId.value !== fid
+  ) {
+    return ''
+  }
+  return hoverUngroupedPosition.value === 'before' ? 'is-insert-before' : 'is-insert-after'
+}
+
 const handleUngroupedDragOver = (event: DragEvent) => {
   const isDraggingFromData = event.dataTransfer?.types?.includes('application/bound-field')
   if (!draggedBoundField.value && !isDraggingFromData) return
+
+  // 如果拖拽源本身就在未分组区域，则具体的“插入位置”命中检测交由单个字段项处理，
+  // 容器级 dragover 不再拦截，避免影响未分组内部排序
+  const fieldId: any = resolveDraggedFieldId(event)
+  if (
+    fieldId &&
+    ungroupedFields.value.some((f: any) => getFieldId(f) === fieldId)
+  ) {
+    return
+  }
+
   event.preventDefault()
   if (event.clientY !== undefined) {
     lastDragMouseY.value = event.clientY
@@ -1188,6 +1267,11 @@ const handleUngroupedDragOver = (event: DragEvent) => {
   }
 }
 
+/**
+ * 未分组区域整体 Drop（容器空白处）：
+ * - 从分组拖过来：执行“取消分组”逻辑
+ * - 从未分组内部拖拽到容器空白处：不改变顺序
+ */
 const handleUngroupedDrop = async (event: DragEvent) => {
   event.preventDefault()
   event.stopPropagation()
@@ -1196,6 +1280,14 @@ const handleUngroupedDrop = async (event: DragEvent) => {
 
   const fieldId: any = resolveDraggedFieldId(event)
   if (!fieldId) return
+
+  // 如果拖拽源本身就在未分组区域，落在容器空白处时不做排序调整
+  const isFromUngrouped = ungroupedFields.value.some(
+    (f: any) => getFieldId(f) === fieldId
+  )
+  if (isFromUngrouped) {
+    return
+  }
 
   try {
     await unassignFieldFromGroup(props.modelId, fieldId)
@@ -1208,6 +1300,130 @@ const handleUngroupedDrop = async (event: DragEvent) => {
   } finally {
     draggedBoundField.value = null
   }
+}
+
+/**
+ * 按给定的未分组字段 ID 顺序，重排整个 boundFields 列表（仅调整未分组字段之间的顺序）
+ */
+const persistUngroupedOrder = (orderedFieldIds: any[]) => {
+  // 去重
+  const uniqueIds: any[] = []
+  const seen = new Set<any>()
+  for (const id of orderedFieldIds) {
+    if (id == null || seen.has(id)) continue
+    seen.add(id)
+    uniqueIds.push(id)
+  }
+  if (uniqueIds.length === 0) return
+
+  const all = Array.isArray(props.boundFields) ? props.boundFields.slice() : []
+
+  // 建立 fieldId -> 字段对象 的映射
+  const idToField = new Map<any, any>()
+  all.forEach((f: any) => {
+    const fid = getFieldId(f)
+    if (fid != null && !idToField.has(fid)) {
+      idToField.set(fid, f)
+    }
+  })
+
+  const orderedUngroupedFields: any[] = []
+  uniqueIds.forEach((id) => {
+    const f = idToField.get(id)
+    if (f) {
+      orderedUngroupedFields.push(f)
+    }
+  })
+
+  const orderedIdSet = new Set(uniqueIds)
+  const newAll: any[] = []
+  let insertIndex = 0
+
+  // 遍历原始 boundFields：遇到“未分组字段”时，按新的顺序依次替换；其余字段保持原位置
+  all.forEach((field: any) => {
+    const fid = getFieldId(field)
+    if (fid != null && orderedIdSet.has(fid)) {
+      const next = orderedUngroupedFields[insertIndex++]
+      if (next) {
+        newAll.push(next)
+      }
+    } else {
+      newAll.push(field)
+    }
+  })
+
+  // 通过本地计算属性触发 sort 更新及 v-model 同步
+  localBoundFields.value = newAll
+}
+
+/**
+ * 未分组区域内某个具体字段项上方/下方释放：用于精细控制未分组字段的插入位置
+ */
+const handleUngroupedFieldDrop = async (targetFieldItem: any, event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+  clearHoverInsert()
+
+  if (localViewMode.value !== 'edit') return
+
+  const fieldId: any = resolveDraggedFieldId(event)
+  if (!fieldId) return
+
+  const currentIds = (ungroupedFields.value || [])
+    .map((f: any) => getFieldId(f))
+    .filter((id: any) => id != null)
+
+  if (!currentIds.length) return
+
+  const isFromUngrouped = currentIds.includes(fieldId)
+
+  // 从分组拖到未分组某个字段附近：仍按“取消分组”处理（顺序由后续刷新决定）
+  if (!isFromUngrouped) {
+    if (!props.modelId) {
+      ElMessage.error('模型ID不存在')
+      return
+    }
+    try {
+      await unassignFieldFromGroup(props.modelId, fieldId)
+      await loadFieldGroups()
+      emit('refresh-bound-fields')
+    } catch (error: any) {
+      console.error(`字段 ${fieldId} 从分组移除失败`, error)
+      ElMessage.error(`字段分组更新失败: ${error?.message || '未知错误'}`)
+    } finally {
+      draggedBoundField.value = null
+    }
+    return
+  }
+
+  const targetId = getFieldId(targetFieldItem)
+  if (!targetId) return
+
+  let targetIndex = currentIds.indexOf(targetId)
+  if (targetIndex === -1) {
+    const idsWithoutDragged = currentIds.filter((id: any) => id !== fieldId)
+    idsWithoutDragged.push(fieldId)
+    persistUngroupedOrder(idsWithoutDragged)
+    return
+  }
+
+  const idsWithoutDragged = currentIds.filter((id: any) => id !== fieldId)
+
+  const el = event.currentTarget as HTMLElement | null
+  let insertIndex = targetIndex
+  if (el) {
+    const rect = el.getBoundingClientRect()
+    const offsetY = event.clientY - rect.top
+    const isAfter = offsetY > rect.height / 2
+    insertIndex = isAfter ? targetIndex + 1 : targetIndex
+  }
+
+  if (insertIndex < 0) insertIndex = 0
+  if (insertIndex > idsWithoutDragged.length) insertIndex = idsWithoutDragged.length
+
+  idsWithoutDragged.splice(insertIndex, 0, fieldId)
+
+  persistUngroupedOrder(idsWithoutDragged)
 }
 
 const syncLeftListsFromBoundFields = () => {
@@ -1925,6 +2141,28 @@ onBeforeUnmount(() => {
 
 .ungrouped-fields-section {
   margin-top: 0px;
+}
+
+/* 未分组字段项：拖拽排序时的插入位置提示线 */
+.ungrouped-field-item {
+  position: relative;
+}
+.ungrouped-field-item.is-insert-before::before,
+.ungrouped-field-item.is-insert-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: #409eff;
+  box-shadow: 0 0 0 1px rgba(64, 158, 255, 0.5);
+  z-index: 2;
+}
+.ungrouped-field-item.is-insert-before::before {
+  top: -2px;
+}
+.ungrouped-field-item.is-insert-after::after {
+  bottom: -2px;
 }
 
 /* 别名字段样式：完全只读，不可操作 */

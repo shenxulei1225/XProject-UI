@@ -45,8 +45,14 @@
                   <el-tag v-if="item.key === 'status'" :type="entityData.status === 1 ? 'success' : 'info'">
                     {{ entityData.status === 1 ? '启用' : '禁用' }}
                   </el-tag>
-                  <template v-else-if="item.field && getFieldValue(item.field.id) !== null && getFieldValue(item.field.id) !== undefined">
-                    {{ formatFieldValue(item.modelField || item.field, getFieldValue(item.field.id)) }}
+                  <template
+                    v-else-if="
+                      item.field &&
+                      getFieldValue(item.field) !== null &&
+                      getFieldValue(item.field) !== undefined
+                    "
+                  >
+                    {{ formatFieldValue(item.modelField || item.field, getFieldValue(item.field)) }}
                     <span v-if="getFieldUnit(item.field)" class="unit-text">{{ getFieldUnit(item.field) }}</span>
                   </template>
                   <span v-else>-</span>
@@ -223,13 +229,42 @@ const allDisplayFields = computed(() => {
   return fields
 })
 
+// 根据字段定义从 customFields 中获取值，兼容 id / id字符串 / code 作为 key 的情况
+const getCustomFieldValueByField = (customFieldsObj: any, field: any) => {
+  if (!customFieldsObj || !field) return null
+
+  const fieldId = field.id
+  const fieldCode = field.code
+
+  // 优先使用数字 id
+  if (fieldId !== undefined && customFieldsObj[fieldId] !== undefined) {
+    return customFieldsObj[fieldId]
+  }
+
+  // 其次尝试 id 的字符串形式
+  if (fieldId !== undefined) {
+    const idStr = String(fieldId)
+    if (customFieldsObj[idStr] !== undefined) {
+      return customFieldsObj[idStr]
+    }
+  }
+
+  // 最后尝试使用字段编码 code
+  if (fieldCode !== undefined && customFieldsObj[fieldCode] !== undefined) {
+    return customFieldsObj[fieldCode]
+  }
+
+  return null
+}
+
 // 获取字段值
-const getFieldValue = (fieldId: number) => {
-  if (!entityData.value || !entityData.value.customFields) return null
-  const customFields = typeof entityData.value.customFields === 'string' 
-    ? JSON.parse(entityData.value.customFields) 
-    : entityData.value.customFields
-  return customFields[fieldId] ?? null
+const getFieldValue = (field: any) => {
+  if (!entityData.value || !entityData.value.customFields || !field) return null
+  const customFields =
+    typeof entityData.value.customFields === 'string'
+      ? JSON.parse(entityData.value.customFields)
+      : entityData.value.customFields
+  return getCustomFieldValueByField(customFields, field)
 }
 
 // 获取字段单位
@@ -269,7 +304,11 @@ const getEnumOptions = (field: any) => {
 }
 
 // 加载关联实体的名字到缓存
-const loadEntityNames = async (entityIds: (string | number)[], targetBusinessType: string, targetModelCode?: string, displayFieldCode?: string) => {
+const loadEntityNames = async (
+  entityIds: (string | number)[],
+  targetBusinessType: string,
+  displayFieldCode?: string
+) => {
   if (!entityIds || entityIds.length === 0 || !targetBusinessType) {
     return
   }
@@ -407,9 +446,8 @@ const loadEntityNamesForFields = async (fields: ModelField[], customFields: any)
   if (!fields || !customFields) return
   
   try {
-    const customFieldsObj = typeof customFields === 'string' 
-      ? JSON.parse(customFields) 
-      : customFields
+    const customFieldsObj =
+      typeof customFields === 'string' ? JSON.parse(customFields) : customFields
     
     // 收集所有关联字段的值
     const entityRefValueMap = new Map<string, {
@@ -421,9 +459,11 @@ const loadEntityNamesForFields = async (fields: ModelField[], customFields: any)
     
     fields.forEach((modelField) => {
       if (modelField.field?.type === 'ENTITY_REF' && modelField.targetBusinessType) {
-        const value = customFieldsObj[modelField.field.id]
+        const value = getCustomFieldValueByField(customFieldsObj, modelField.field)
         if (value !== null && value !== undefined) {
-          const key = `${modelField.targetBusinessType}_${modelField.targetModelCode || ''}_${modelField.displayFieldCode || modelField.targetNameFieldCode || ''}`
+          const key = `${modelField.targetBusinessType}_${modelField.targetModelCode || ''}_${
+            modelField.displayFieldCode || modelField.targetNameFieldCode || ''
+          }`
           if (!entityRefValueMap.has(key)) {
             entityRefValueMap.set(key, {
               entityIds: new Set(),
@@ -440,12 +480,7 @@ const loadEntityNamesForFields = async (fields: ModelField[], customFields: any)
     // 批量加载实体名字
     const loadPromises = Array.from(entityRefValueMap.entries()).map(([_, config]) => {
       const entityIds = Array.from(config.entityIds)
-      return loadEntityNames(
-        entityIds,
-        config.targetBusinessType,
-        config.targetModelCode,
-        config.displayFieldCode
-      )
+      return loadEntityNames(entityIds, config.targetBusinessType, config.displayFieldCode)
     })
     
     await Promise.all(loadPromises)
@@ -536,7 +571,7 @@ const loadEntitiesForBusinessType = async (businessType: any) => {
     
     // 优先使用 code 从 customFields 中获取值（因为通常使用 code 作为 key）
     // 如果 code 不存在或对应的值不存在，则使用 id 作为后备
-    let entityIds = null
+    let entityIds: any[] | null = null
     if (fieldCode && customFields[fieldCode] !== undefined) {
       entityIds = customFields[fieldCode]
     } else if (fieldId && customFields[fieldId] !== undefined) {

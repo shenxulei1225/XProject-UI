@@ -239,6 +239,19 @@
       />
     </template>
 
+    <!-- 坐标位置类型 -->
+    <template v-else-if="fieldType === 'COORDINATE'">
+      <CoordinateInput
+        :model-value="modelValue"
+        :disabled="disabled"
+        :size="size"
+        :placeholder="placeholder || `请选择${fieldName}坐标`"
+        :enable-select="props.enableCoordinateSelect"
+        @update:model-value="handleUpdateValue"
+      />
+      <span v-if="fieldUnit" class="unit-text">{{ fieldUnit }}</span>
+    </template>
+
     <!-- REF_Multi 类型 -->
     <template v-else-if="fieldType === 'REF_Multi'">
       <el-input
@@ -286,6 +299,7 @@ import { getFieldUnit, getFieldType, getEnumOptions, getBooleanUiConfig } from '
 import type { DynamicFieldRendererProps, DynamicFieldRendererEmits } from './types'
 import { UploadImg } from '@/components/UploadFile'
 import { UploadFile } from '@/components/UploadFile'
+import CoordinateInput from './CoordinateInput.vue'
 
 defineOptions({ name: 'DynamicFieldRenderer' })
 
@@ -294,6 +308,7 @@ const props = withDefaults(defineProps<DynamicFieldRendererProps>(), {
   size: 'default',
   showUnit: true,
   mode: 'form',
+  enableCoordinateSelect: false,
   entityRefOptions: () => [],
   entityRefOptionsLoading: false,
   groupedEntityRefOptions: () => [],

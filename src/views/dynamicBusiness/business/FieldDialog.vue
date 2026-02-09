@@ -133,6 +133,27 @@
               </div>
               <div class="preview-desc">文件上传组件，支持上传多个文件，支持下载和删除</div>
             </template>
+            <!-- 坐标位置类型 -->
+            <template v-else-if="currentPreviewType === 'COORDINATE'">
+              <div style="display: flex; gap: 8px; align-items: center; width: 100%;">
+                <el-input
+                  v-model="previewValue.coordinate.lng"
+                  placeholder="经度（示例：116.397428）"
+                  style="width: 150px;font-size: 10px;"
+                />
+                <el-input
+                  v-model="previewValue.coordinate.lat"
+                  placeholder="纬度（示例：39.90923）"
+                  style="width: 150px;font-size: 10px;"
+                />
+                <el-button type="primary" plain disabled >
+                  查看
+                </el-button>
+              </div>
+              <div class="preview-desc">
+                设置经纬度，并可点击“查看”按钮在地图上查看位置。
+              </div>
+            </template>
           </div>
         </div>
           </template>
@@ -144,8 +165,8 @@
       <template v-if="formData.type === 'BOOLEAN'">
         <el-form-item label="展示形式" prop="booleanWidget">
           <el-radio-group v-model="formData.booleanWidget" style="margin-right: 10px;">
-            <el-radio-button label="switch">滑块</el-radio-button>
             <el-radio-button label="radio">单选框</el-radio-button>
+            <el-radio-button label="switch">滑块</el-radio-button>
           </el-radio-group>
           <template v-if="formData.booleanWidget === 'switch'">
             <el-switch v-model="previewValue.boolean" :active-text="formData.booleanTrueText || '开'" :inactive-text="formData.booleanFalseText || '关'"  />
@@ -351,7 +372,12 @@ const previewValue = ref({
   enum: '',
   link: '',
   image: '',
-  upload: []
+  upload: [],
+  // 坐标位置预览值（经纬度对象）
+  coordinate: {
+    lng: '',
+    lat: ''
+  }
 })
 
 // 当前悬停的字段类型
@@ -418,6 +444,11 @@ const fieldTypeOptions = [
     label: '文件上传',
     value: 'UPLOAD',
     desc: '文件上传组件，支持上传多个文件'
+  },
+  {
+    label: '坐标位置',
+    value: 'COORDINATE',
+    desc: '经纬度坐标输入，支持地图选择与查看'
   },
   //测试看看ENTITY_REF
   {
@@ -893,7 +924,7 @@ const resetForm = () => {
     description: '',
     unit: '',
     targetBusinessType: '',
-    booleanWidget: 'switch',
+    booleanWidget: 'radio',
     booleanTrueText: '',
     booleanFalseText: '',
     options: []
@@ -910,7 +941,11 @@ const resetForm = () => {
     enum: '',
     link: '',
     image: '',
-    upload: []
+    upload: [],
+    coordinate: {
+      lng: '',
+      lat: ''
+    }
   }
 }
 
@@ -951,7 +986,7 @@ const handleSubmit = async () => {
 
     // BOOLEAN：序列化 uiConfig（后端存 TEXT）
     if (submitData.type === 'BOOLEAN') {
-      const widget = formData.value.booleanWidget || 'switch'
+      const widget = formData.value.booleanWidget || 'radio'
       const trueText = formData.value.booleanTrueText ?? ''
       const falseText = formData.value.booleanFalseText ?? ''
       submitData.uiConfig = JSON.stringify({
