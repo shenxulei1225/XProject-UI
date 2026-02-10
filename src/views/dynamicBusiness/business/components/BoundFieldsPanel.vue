@@ -32,7 +32,12 @@
     <div class="bound-fields-scroll" ref="scrollContainerRef">
       <el-divider>模型字段分组</el-divider>
       <!-- 仅在没有模型且无字段、无分组时显示整页空白；有 modelId 时始终显示表单，以便先创建分组再拖字段 -->
-      <div v-if="!modelId && boundFields.length === 0 && (!fieldGroups || fieldGroups.length === 0)" class="field-binding-empty">
+      <div
+        v-if="!modelId && boundFields.length === 0 && (!fieldGroups || fieldGroups.length === 0)"
+        class="field-binding-empty"
+        @dragover.prevent="handleDragOver"
+        @drop="handleDrop"
+      >
         <el-empty description="将右侧字段拖拽到此处进行绑定" />
       </div>
       <div v-else class="bound-fields-form">
@@ -186,7 +191,12 @@
                     </div>
                   </el-form-item>
 
-                  <div v-if="(groupFieldsMap[Number(group.id)] || []).length === 0" class="group-empty">
+                  <div
+                    v-if="(groupFieldsMap[Number(group.id)] || []).length === 0"
+                    class="group-empty"
+                    @dragover.prevent="handleGroupDragOver(Number(group.id), $event)"
+                    @drop.prevent="handleGroupDrop(Number(group.id), $event)"
+                  >
                     <el-empty description="将字段拖拽到此分组" :image-size="60" />
                   </div>
                 </div>
@@ -330,9 +340,14 @@
                 </div>
               </el-form-item>
 
-              <div v-if="getUngroupedFields().length === 0" class="group-empty">
+              <!-- <div
+                v-if="getUngroupedFields().length === 0"
+                class="group-empty"
+                @dragover.prevent="handleUngroupedDragOver($event)"
+                @drop="handleUngroupedDrop($event)"
+              >
                 <el-empty description="将分组内字段拖拽到此处取消分组" :image-size="60" />
-              </div>
+              </div> -->
             </div>
         </el-form>
         </div>
@@ -1811,6 +1826,7 @@ onBeforeUnmount(() => {
   padding: 8px;
   
   :deep(.el-empty) {
+    pointer-events: none; /* 让拖放事件穿透到父级 div，保证 @drop 能触发 */
     padding: 12px 0;
     flex-shrink: 1;
     min-height: 0;
@@ -2137,6 +2153,11 @@ onBeforeUnmount(() => {
 .group-empty {
   padding: 20px;
   text-align: center;
+}
+
+/* 让 group-empty / field-binding-empty 内的 el-empty 不拦截拖放，事件落到父级带 @drop 的 div */
+.group-empty :deep(.el-empty) {
+  pointer-events: none;
 }
 
 .ungrouped-fields-section {
