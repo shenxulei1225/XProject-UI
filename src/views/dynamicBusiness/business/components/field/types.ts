@@ -62,12 +62,18 @@ export interface DynamicFieldRendererProps {
   refMultiSelectedIds?: (number | string)[]
   /** REF_Multi 显示文本 */
   refMultiDisplayText?: string
+  /** ENTITY_REF / ENTITY_REF_MULTI 名称回显：实体 ID -> 名称，用目标业务请求后传入，用于显示实体名称 */
+  entityRefEntityNames?: Record<number | string, string>
+  /** BATCH_ENTITY_REF 名称回显：实体 ID -> 名称，仅用于渲染已选实体名称，不参与选项加载 */
+  batchEntityRefEntityNames?: Record<number | string, string>
 }
 
 /**
  * DynamicFieldRenderer 组件 Emits
+ * 需满足 vue-ts 类型约束：Record<string, any[]>
  */
 export interface DynamicFieldRendererEmits {
+  [event: string]: any[]
   /** 更新字段值 */
   'update:modelValue': [value: any]
   /** 加载关联字段选项 */

@@ -166,6 +166,8 @@
               :enable-coordinate-select="true"
               :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
               :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+              :entity-ref-entity-names="(entityRefNameMap[field.field.id] || {})"
+              :batch-entity-ref-entity-names="(batchEntityRefNameMap[field.field.id] || {})"
               :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
               :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
               mode="form"
@@ -192,6 +194,8 @@
               :enable-coordinate-select="true"
               :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
               :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+              :entity-ref-entity-names="(entityRefNameMap[field.field.id] || {})"
+              :batch-entity-ref-entity-names="(batchEntityRefNameMap[field.field.id] || {})"
               :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
               :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
               mode="form"
@@ -218,6 +222,8 @@
             :enable-coordinate-select="true"
             :grouped-entity-ref-options="getGroupedEntityRefOptions(field.field.id)"
             :entity-ref-options-loading="entityRefOptionsLoading[field.field.id]"
+            :entity-ref-entity-names="(entityRefNameMap[field.field.id] || {})"
+            :batch-entity-ref-entity-names="(batchEntityRefNameMap[field.field.id] || {})"
             :ref-multi-selected-ids="field.field.type === 'REF_Multi' ? (Array.isArray(formData.customFields[field.field.id]) ? formData.customFields[field.field.id] : []) : []"
             :ref-multi-display-text="field.field.type === 'REF_Multi' ? getRefMultiDisplayText(field.field.id) : ''"
             mode="form"
@@ -424,6 +430,10 @@ const getAliasLabelForModelField = (field: ModelField) => {
 const entityRefOptions = ref<Record<string, any[]>>({})
 // 关联字段选项加载状态：key 为字段编码 (fieldCode)
 const entityRefOptionsLoading = ref<Record<string, boolean>>({})
+// BATCH_ENTITY_REF 名称回显：key 为 fieldId，value 为 { entityId -> name }，仅用于渲染名称，不参与选项加载
+const batchEntityRefNameMap = ref<Record<number | string, Record<number | string, string>>>({})
+// ENTITY_REF / ENTITY_REF_MULTI 名称回显：同上，用目标业务请求实体名称后按 fieldId 存储
+const entityRefNameMap = ref<Record<number | string, Record<number | string, string>>>({})
 const isEntityRef = (type: string) => type === 'ENTITY_REF' || type === 'ENTITY_REF_MULTI'
 
 // 将关联实体选项按“分类”分组展示（如果没有分类则归为“未分类”）
@@ -557,18 +567,28 @@ const relatedBusinessDialogVisible = ref(false)
 // 当前打开的关联业务
 const currentRelatedBusiness = ref<ParsedViewConfig | null>(null)
 
-// ========== 关联实体选择弹窗相关状态（单选 ENTITY_REF / 多选 REF_Multi） ==========
+// ========== 关联实体选择弹窗相关状态（ENTITY_REF / REF_Multi / BATCH_ENTITY_REF） ==========
 // 弹窗显示状态
 const refMultiDialogVisible = ref(false)
-// 当前打开的字段（ENTITY_REF 或 REF_Multi）
+// 当前打开的字段（ENTITY_REF / REF_Multi / BATCH_ENTITY_REF）
 const currentRefMultiField = ref<ModelField | null>(null)
+// BATCH_ENTITY_REF 时当前操作的分组下标，非 BATCH_ENTITY_REF 为 null
+const currentBatchEntityRefGroupIndex = ref<number | null>(null)
 // 目标业务类型（用于弹窗中加载目标实体）
 const refMultiTargetBusinessType = ref<string | number>('')
-// 已选中的实体ID列表（用于传递给子组件）
+// 已选中的实体ID列表（用于传递给弹窗；BATCH_ENTITY_REF 时为当前分组的 entityIds）
 const refMultiSelectedIds = computed(() => {
   if (!currentRefMultiField.value) return []
   const fieldId = currentRefMultiField.value.field.id
+  const fieldType = currentRefMultiField.value.field?.type
   const selected = formData.value.customFields[fieldId]
+  // BATCH_ENTITY_REF：取当前分组下的 entityIds
+  if (fieldType === 'BATCH_ENTITY_REF' && currentBatchEntityRefGroupIndex.value !== null) {
+    const groups = Array.isArray(selected) ? selected : []
+    const group = groups[currentBatchEntityRefGroupIndex.value]
+    const ids = group?.entityIds
+    return Array.isArray(ids) ? ids : []
+  }
   // 多选场景：本身就是数组
   if (Array.isArray(selected)) {
     return selected
@@ -578,6 +598,10 @@ const refMultiSelectedIds = computed(() => {
     return [selected]
   }
   return []
+})
+
+watch(refMultiDialogVisible, (visible) => {
+  if (!visible) currentBatchEntityRefGroupIndex.value = null
 })
 
 // 统一控制是否展示分类相关内容：
@@ -788,34 +812,22 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     return
   }
   const fieldCode = fieldAssignment.field?.code
-  console.log('loadEntityRefOptions 被调用:', {
-    fieldId,
-    fieldCode,
-    fieldAssignment: JSON.stringify(fieldAssignment, null, 2),
-    targetBusinessType: fieldAssignment.targetBusinessType,
-    targetModelCode: fieldAssignment.targetModelCode,
-    // 尝试从 field 对象中获取
-    fieldTargetBusinessType: fieldAssignment.field?.targetBusinessType,
-    fieldRefModelCodes: fieldAssignment.field?.refModelCodes
-  })
 
   // 如果已经加载过且有数据，不重复加载
   // 注意：如果之前加载返回空数组，允许重新加载
   if (entityRefOptions.value[fieldId] !== undefined && entityRefOptions.value[fieldId]?.length > 0) {
-    console.log('已有缓存数据，跳过加载')
     return
   }
 
   // 如果正在加载中，不重复请求
   if (entityRefOptionsLoading.value[fieldId]) {
-    console.log('正在加载中，跳过重复请求')
     return
   }
   
-  // 获取关联目标信息（从字段分配数据中获取）
-  const targetBusinessType = fieldAssignment.targetBusinessType
-  const targetModelCode = fieldAssignment.targetModelCode
-  const displayFieldCode = fieldAssignment.displayFieldCode || fieldAssignment.targetNameFieldCode
+  // 获取关联目标信息（从字段分配数据中获取；兼容直接传入 field 包装对象时从 field 上取）
+  const targetBusinessType = fieldAssignment.targetBusinessType ?? fieldAssignment.field?.targetBusinessType
+  const targetModelCode = fieldAssignment.targetModelCode ?? fieldAssignment.field?.targetModelCode
+  const displayFieldCode = fieldAssignment.displayFieldCode || fieldAssignment.targetNameFieldCode || fieldAssignment.field?.displayFieldCode || fieldAssignment.field?.targetNameFieldCode
   
   if (!targetBusinessType) {
     console.warn('关联字段缺少 targetBusinessType:', fieldAssignment)
@@ -850,10 +862,15 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
  
     const res = await BusinessEntityApi.getBusinessEntityList(params)
- 
-    console.log('获取到的实体列表:', res)
     const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    console.log('解析后的实体数组:', entities)
+    console.log('[EntityRef] 目标业务实体数据:', {
+      fieldId,
+      fieldCode,
+      targetBusinessType,
+      targetModelCode,
+      count: Array.isArray(entities) ? entities.length : 0,
+      entities,
+    })
     
     // 处理实体列表，提取显示名称
     const options = entities.map((entity: any) => {
@@ -889,11 +906,44 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
 }
 
 /**
+ * 按业务类型 + 实体 ID 列表请求实体名称，仅用于 BATCH_ENTITY_REF 名称回显
+ * @returns Record<id, name>
+ */
+const loadEntityNamesByBusinessTypeAndIds = async (
+  businessTypeCode: string,
+  ids: (number | string)[]
+): Promise<Record<number | string, string>> => {
+  if (!businessTypeCode || !ids.length) return {}
+  try {
+    const res = await BusinessEntityApi.getBusinessEntityListLightweight({
+      businessTypeCode,
+      // status: '1'
+    })
+    const list = (Array.isArray(res) && res) || (res as any)?.list || (res as any)?.records || (res as any)?.data || []
+    console.log('loadEntityNamesByBusinessTypeAndIds list------>:', list)
+    const nameMap: Record<number | string, string> = {}
+    const idSet = new Set(ids.map((id) => Number(id)))
+    for (const entity of list) {
+      const id = entity?.id
+      if (id != null && idSet.has(Number(id))) {
+        nameMap[id] = entity?.name != null ? String(entity.name) : ''
+      }
+    }
+    return nameMap
+  } catch (e) {
+    console.error('加载 BATCH_ENTITY_REF 实体名称失败', e)
+    return {}
+  }
+}
+
+/**
  * 清除关联字段选项缓存
  */
 const clearEntityRefOptions = () => {
   entityRefOptions.value = {}
   entityRefOptionsLoading.value = {}
+  batchEntityRefNameMap.value = {}
+  entityRefNameMap.value = {}
 }
 
 // 获取字段单位
@@ -986,11 +1036,13 @@ const handleClearRefMulti = (fieldId: number) => {
 }
 
 /**
- * 打开实体选择弹窗（单选 ENTITY_REF / 多选 REF_Multi）
+ * 打开实体选择弹窗（ENTITY_REF / REF_Multi / BATCH_ENTITY_REF）
+ * @param field 当前字段
+ * @param groupIndex BATCH_ENTITY_REF 时传入分组下标，用于只更新该分组的 entityIds
  */
-const handleOpenRefMultiDialog = async (field: ModelField) => {
+const handleOpenRefMultiDialog = async (field: ModelField, groupIndex?: number) => {
   currentRefMultiField.value = field
-  // 获取目标业务类型（优先使用模型字段分配上的 targetBusinessType，其次字段定义上的 targetBusinessType）
+  currentBatchEntityRefGroupIndex.value = groupIndex ?? null
   const targetBusinessType =
     field.targetBusinessType ||
     field.field?.targetBusinessType
@@ -999,8 +1051,6 @@ const handleOpenRefMultiDialog = async (field: ModelField) => {
     message.error('字段缺少目标业务类型配置')
     return
   }
-  console.log('field:', field)
-  
   refMultiTargetBusinessType.value = targetBusinessType
   refMultiDialogVisible.value = true
 }
@@ -1008,12 +1058,67 @@ const handleOpenRefMultiDialog = async (field: ModelField) => {
 /**
  * 确认实体选择
  */
-const handleRefMultiConfirm = (selectedIds: number[]) => {
+const handleRefMultiConfirm = async (selectedIds: number[]) => {
   if (!currentRefMultiField.value) return
   
   const fieldId = currentRefMultiField.value.field.id
-  // 统一按多选处理：始终保存为 ID 数组（包括 ENTITY_REF）
-  formData.value.customFields[fieldId] = Array.isArray(selectedIds) ? selectedIds : []
+  const fieldType = currentRefMultiField.value.field?.type
+  const groupIndex = currentBatchEntityRefGroupIndex.value
+
+  if (fieldType === 'BATCH_ENTITY_REF' && groupIndex !== null) {
+    // BATCH_ENTITY_REF：只更新当前分组下的 entityIds，保留其他分组及 label
+    // 注意：有可能用户还没修改过该分组（例如还没输入名称），此时 customFields[fieldId] 为空，
+    // 但仍然需要为当前分组创建占位数据，避免“先选实体再输入名称”时不生效。
+    const raw = formData.value.customFields[fieldId]
+    const groups = Array.isArray(raw)
+      ? raw.map((g: any) => ({
+          label: g?.label ?? '',
+          entityIds: Array.isArray(g?.entityIds) ? [...g.entityIds] : []
+        }))
+      : []
+
+    // 确保 groups 至少有 groupIndex 对应的分组
+    while (groups.length <= groupIndex) {
+      groups.push({
+        label: '',
+        entityIds: []
+      })
+    }
+
+    // 更新当前分组的实体 ID 列表
+    groups[groupIndex].entityIds = Array.isArray(selectedIds) ? selectedIds : []
+
+    formData.value.customFields[fieldId] = groups
+    currentBatchEntityRefGroupIndex.value = null
+
+    // 同步更新名称映射，保证标签中展示实体名称而不是纯 ID
+    try {
+      const businessTypeCode =
+        String(
+          refMultiTargetBusinessType.value ||
+            (currentRefMultiField.value as any)?.targetBusinessType ||
+            currentRefMultiField.value.field?.targetBusinessType ||
+            ''
+        )
+      const idsForNames = Array.isArray(selectedIds) ? selectedIds : []
+      if (businessTypeCode && idsForNames.length > 0) {
+        const nameMap = await loadEntityNamesByBusinessTypeAndIds(
+          businessTypeCode,
+          idsForNames
+        )
+        const oldMap = batchEntityRefNameMap.value[fieldId] || {}
+        batchEntityRefNameMap.value[fieldId] = {
+          ...oldMap,
+          ...nameMap
+        }
+      }
+    } catch (e) {
+      console.error('更新 BATCH_ENTITY_REF 名称映射失败', e)
+    }
+  } else {
+    // ENTITY_REF / REF_Multi：统一按多选处理
+    formData.value.customFields[fieldId] = Array.isArray(selectedIds) ? selectedIds : []
+  }
 }
 
 // 处理树节点点击
@@ -1407,6 +1512,8 @@ const openForEdit = async (entity: any) => {
   formRef.value?.clearValidate?.()
   
   try {
+    batchEntityRefNameMap.value = {}
+    entityRefNameMap.value = {}
     // 加载实体详情
     const detail = await BusinessEntityApi.getBusinessEntity({id: entity.id, businessTypeCode: entity.businessTypeCode})
     const entityData = (Array.isArray(detail) && detail) || detail?.data || detail
@@ -1505,10 +1612,82 @@ const openForEdit = async (entity: any) => {
 
         formData.value.customFields = restoredCustomFields
 
-        // 预加载所有关联字段的选项（编辑模式下需要预加载，以便显示正确的标签，key为fieldId）
-        const entityRefFields = modelFields.value.filter(f => f.field.type === 'ENTITY_REF' || f.field.type === 'ENTITY_REF_MULTI')
-        if (entityRefFields.length > 0) {
-          await Promise.all(entityRefFields.map(field => loadEntityRefOptions(field)))
+        // ENTITY_REF / ENTITY_REF_MULTI / REF_Multi：按目标业务请求已选实体的名称，用于显示实体名称（不预加载选项）
+        const singleMultiRefFields = modelFields.value.filter(f =>
+          f.field.type === 'ENTITY_REF' || f.field.type === 'ENTITY_REF_MULTI' || f.field.type === 'REF_Multi'
+        )
+        if (singleMultiRefFields.length > 0) {
+          const idsByField = new Map<number, Set<number>>()
+          const targetTypeByField = new Map<number, string>()
+          for (const wrap of singleMultiRefFields) {
+            const fieldId = wrap.field.id
+            const targetType = wrap.field.targetBusinessType ?? (wrap as any).targetBusinessType
+            if (!targetType) continue
+            const raw = formData.value.customFields[fieldId]
+            const ids = new Set<number>()
+            if (Array.isArray(raw)) {
+              raw.forEach((id: any) => ids.add(Number(id)))
+            } else if (raw !== null && raw !== undefined && raw !== '') {
+              ids.add(Number(raw))
+            }
+            if (ids.size > 0) {
+              idsByField.set(fieldId, ids)
+              targetTypeByField.set(fieldId, targetType)
+            }
+          }
+          const typeToIds = new Map<string, Set<number>>()
+          idsByField.forEach((ids, fieldId) => {
+            const t = targetTypeByField.get(fieldId)!
+            if (!typeToIds.has(t)) typeToIds.set(t, new Set())
+            ids.forEach(id => typeToIds.get(t)!.add(id))
+          })
+          await Promise.all([...typeToIds.entries()].map(async ([businessTypeCode, idSet]) => {
+            const nameMap = await loadEntityNamesByBusinessTypeAndIds(businessTypeCode, [...idSet])
+            idsByField.forEach((fieldIds, fieldId) => {
+              if (targetTypeByField.get(fieldId) !== businessTypeCode) return
+              const subMap: Record<number | string, string> = {}
+              fieldIds.forEach(id => { if (nameMap[id] != null) subMap[id] = nameMap[id] })
+              entityRefNameMap.value[fieldId] = { ...entityRefNameMap.value[fieldId], ...subMap }
+            })
+          }))
+        }
+        // BATCH_ENTITY_REF：单独请求一份数据，仅用于已选实体名称回显（不改变聚焦再加载选项的流程）
+        const batchRefFields = modelFields.value.filter(f => f.field.type === 'BATCH_ENTITY_REF')
+        if (batchRefFields.length > 0) {
+          const idsByField = new Map<number, Set<number>>()
+          const targetTypeByField = new Map<number, string>()
+          for (const wrap of batchRefFields) {
+            const fieldId = wrap.field.id
+            const targetType = wrap.field.targetBusinessType ?? (wrap as any).targetBusinessType
+            if (!targetType) continue
+            const raw = formData.value.customFields[fieldId]
+            const arr = Array.isArray(raw) ? raw : (typeof raw === 'string' ? (() => { try { return JSON.parse(raw) } catch { return [] } })() : [])
+            const ids = new Set<number>()
+            for (const item of arr) {
+              const list = item?.entityIds
+              if (Array.isArray(list)) for (const id of list) ids.add(Number(id))
+            }
+            if (ids.size > 0) {
+              idsByField.set(fieldId, ids)
+              targetTypeByField.set(fieldId, targetType)
+            }
+          }
+          const typeToIds = new Map<string, Set<number>>()
+          idsByField.forEach((ids, fieldId) => {
+            const t = targetTypeByField.get(fieldId)!
+            if (!typeToIds.has(t)) typeToIds.set(t, new Set())
+            ids.forEach(id => typeToIds.get(t)!.add(id))
+          })
+          await Promise.all([...typeToIds.entries()].map(async ([businessTypeCode, idSet]) => {
+            const ids = [...idSet]
+            const nameMap = await loadEntityNamesByBusinessTypeAndIds(businessTypeCode, ids)
+            idsByField.forEach((fieldIds, fieldId) => {
+              if (targetTypeByField.get(fieldId) !== businessTypeCode) return
+              const map = batchEntityRefNameMap.value[fieldId] || {}
+              fieldIds.forEach(id => { if (nameMap[id] != null) map[id] = nameMap[id] })
+              batchEntityRefNameMap.value[fieldId] = { ...batchEntityRefNameMap.value[fieldId], ...map }
+            })
+          }))
         }
       }
     }

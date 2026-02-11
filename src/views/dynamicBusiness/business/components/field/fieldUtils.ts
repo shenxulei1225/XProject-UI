@@ -203,6 +203,19 @@ export function normalizeFieldValue(value: any, fieldType: string): any {
         }
       }
       return value
+    case 'BATCH_ENTITY_REF':
+      // 批量关联字段：统一为 [{ label, entityIds, entityNames? }, ...] 数组
+      if (typeof value === 'string') {
+        try {
+          const parsed = JSON.parse(value)
+          if (Array.isArray(parsed)) {
+            return parsed
+          }
+        } catch {
+          return []
+        }
+      }
+      return Array.isArray(value) ? value : []
     default:
       return value
   }
@@ -239,6 +252,8 @@ export function getFieldDefaultValue(field: FieldLike, defaultValue?: any): any 
     }
     case 'ENTITY_REF_MULTI':
     case 'REF_Multi':
+      return []
+    case 'BATCH_ENTITY_REF':
       return []
     default:
       return ''

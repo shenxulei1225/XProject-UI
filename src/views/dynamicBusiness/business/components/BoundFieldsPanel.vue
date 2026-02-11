@@ -716,7 +716,7 @@ const getPreviewPlaceholder = (fieldItem: any) => {
 // 获取编辑模式占位符
 const getEditPlaceholder = (fieldItem: any) => {
   const fieldType = getBoundFieldType(fieldItem)
-  if (['ENUM', 'DATE', 'DATETIME', 'ENTITY_REF', 'ENTITY_REF_MULTI', 'REF_Multi'].includes(fieldType)) {
+  if (['ENUM', 'DATE', 'DATETIME', 'ENTITY_REF', 'ENTITY_REF_MULTI', 'REF_Multi', 'BATCH_ENTITY_REF'].includes(fieldType)) {
     return '点击选择默认值'
   }
   return '点击输入默认值'

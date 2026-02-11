@@ -124,69 +124,126 @@
       <span v-if="fieldUnit" class="unit-text">{{ fieldUnit }}</span>
     </template>
 
-    <!-- 单选关联字段类型（ENTITY_REF）
-         改为与 REF_Multi 一样，打开实体选择弹窗，由上层控制具体业务类型 -->
+    <!-- 单选关联字段（ENTITY_REF）：展示与选择按钮分离，用标签显示名称 -->
     <template v-else-if="fieldType === 'ENTITY_REF'">
-      <el-input
-        :model-value="entityRefDisplayText"
-        :placeholder="placeholder || '请选择实体'"
-        readonly
-        clearable
-        :disabled="disabled"
-        :size="size"
-        style="width: 100%"
-        @clear="handleClearRefMulti"
-      >
-        <template #suffix>
-          <el-button
-            type="primary"
-            link
-            size="small"
+      <div class="entity-ref-row">
+        <div class="entity-ref-tags">
+          <el-tag
+            v-if="entityRefSingleId != null && entityRefSingleId !== ''"
+            closable
             :disabled="disabled"
-            @click="handleOpenRefMultiDialog"
+            size="default"
+            @close="handleClearRefMulti"
           >
+            {{ entityRefDisplayText }}
+          </el-tag>
+          <span v-else class="entity-ref-placeholder">{{ placeholder || '请选择实体' }}</span>
+        </div>
+        <div class="entity-ref-actions">
+          <el-button type="primary" link size="small" :disabled="disabled" @click="handleOpenRefMultiDialog">
             选择
           </el-button>
-        </template>
-      </el-input>
+        </div>
+      </div>
     </template>
 
-    <!-- 多选关联字段类型（ENTITY_REF_MULTI） -->
+    <!-- 多选关联字段（ENTITY_REF_MULTI）：展示与选择按钮分离，用标签列表显示名称，选择走弹窗 -->
     <template v-else-if="fieldType === 'ENTITY_REF_MULTI'">
-      <el-select
-        :model-value="modelValue"
-        :placeholder="placeholder || `请选择${fieldName}`"
-        :disabled="disabled"
-        :size="size"
-        multiple
-        filterable
-        clearable
-        :loading="entityRefOptionsLoading"
-        style="width: 100%"
-        @focus="handleLoadEntityRefOptions"
-        @update:model-value="handleUpdateValue"
-      >
-        <template v-if="groupedEntityRefOptions && groupedEntityRefOptions.length > 0">
-          <template v-for="group in groupedEntityRefOptions" :key="group.label">
-            <el-option-group :label="group.label">
-              <el-option
-                v-for="option in group.options"
-                :key="option.id"
-                :label="option.displayName || option.name"
-                :value="option.id"
-              />
-            </el-option-group>
+      <div class="entity-ref-row">
+        <div class="entity-ref-tags">
+          <template v-if="entityRefMultiIds.length > 0">
+            <el-tag
+              v-for="id in entityRefMultiIds"
+              :key="id"
+              closable
+              :disabled="disabled"
+              size="default"
+              class="entity-ref-tag"
+              @close="handleRemoveEntityRefMulti(id)"
+            >
+              {{ getEntityRefMultiName(id) }}
+            </el-tag>
           </template>
-        </template>
-        <template v-else-if="entityRefOptions && entityRefOptions.length > 0">
-          <el-option
-            v-for="option in entityRefOptions"
-            :key="option.id"
-            :label="option.displayName || option.name"
-            :value="option.id"
+          <span v-else class="entity-ref-placeholder">{{ placeholder || `请选择${fieldName}` }}</span>
+        </div>
+        <div class="entity-ref-actions">
+          <el-button type="primary" link size="small" :disabled="disabled" @click="handleOpenRefMultiDialog">
+            选择
+          </el-button>
+        </div>
+      </div>
+    </template>
+
+<!-- 批量关联字段（BATCH_ENTITY_REF）：方案 B 标签展示 + 独立选择/清空按钮 -->
+    <template v-else-if="fieldType === 'BATCH_ENTITY_REF'">
+      <!-- 实体录入场景：可编辑分组及实体集合 -->
+      <div v-if="props.mode === 'form'" class="batch-entity-ref">
+        <div
+          v-for="(group, index) in batchGroups"
+          :key="index"
+          class="batch-entity-ref-row"
+        >
+          <el-input
+            v-model="group.label"
+            :disabled="disabled"
+            size="default"
+            class="batch-entity-ref-label"
+            placeholder="名称"
+            @update:model-value="handleBatchGroupChange"
           />
-        </template>
-      </el-select>
+          <div class="batch-entity-ref-display entity-ref-tags">
+            <template v-if="(group.entityIds || []).length > 0">
+              <el-tag
+                v-for="id in (group.entityIds || [])"
+                :key="id"
+                closable
+                :disabled="disabled"
+                size="default"
+                class="entity-ref-tag"
+                @close="handleRemoveBatchGroupEntity(index, id)"
+              >
+                {{ getBatchGroupEntityName(index, id) }}
+              </el-tag>
+            </template>
+            <span v-else class="entity-ref-placeholder">{{ placeholder || '请选择关联实体' }}</span>
+          </div>
+          <div class="batch-entity-ref-actions">
+            <el-button type="primary" link size="small" :disabled="disabled" @click="handleOpenBatchEntityRefDialog(index)">
+              选择
+            </el-button>
+            <el-button type="primary" link size="small" :disabled="disabled || (group.entityIds || []).length === 0" @click="handleClearBatchGroupEntities(index)">
+              清空
+            </el-button>
+          </div>
+          <el-button
+            v-if="!disabled"
+            type="danger"
+            link
+            size="default"
+            class="batch-entity-ref-remove"
+            :icon="Delete"
+            @click="removeBatchGroup(index)"
+          />
+        </div>
+        <el-button
+          v-if="!disabled"
+          type="primary"
+          link
+          size="default"
+          class="batch-entity-ref-add"
+          :icon="Plus"
+          @click="addBatchGroup"
+        >
+          添加组
+        </el-button>
+      </div>
+      <!-- 其他场景（模型绑定预览等）：只读摘要 -->
+      <div v-else class="batch-entity-ref-preview">
+        <span v-if="batchGroups.length === 0">未配置</span>
+        <span v-else>
+          {{ batchGroups.map(g => `${g.label || '未命名分组'}(${(g.entityIds || []).length}项)`).join('；') }}
+        </span>
+      </div>
     </template>
 
     <!-- 链接类型 -->
@@ -294,9 +351,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch, watchEffect } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import { getFieldUnit, getFieldType, getEnumOptions, getBooleanUiConfig } from './fieldUtils'
-import type { DynamicFieldRendererProps, DynamicFieldRendererEmits } from './types'
+import type { DynamicFieldRendererProps } from './types'
 import { UploadImg } from '@/components/UploadFile'
 import { UploadFile } from '@/components/UploadFile'
 import CoordinateInput from './CoordinateInput.vue'
@@ -313,13 +372,36 @@ const props = withDefaults(defineProps<DynamicFieldRendererProps>(), {
   entityRefOptionsLoading: false,
   groupedEntityRefOptions: () => [],
   refMultiSelectedIds: () => [],
-  refMultiDisplayText: ''
+  refMultiDisplayText: '',
+  entityRefEntityNames: () => ({}),
+  batchEntityRefEntityNames: () => ({})
 })
 
-const emit = defineEmits<DynamicFieldRendererEmits>()
+const emit = defineEmits(['update:modelValue', 'load-entity-ref-options', 'open-ref-multi-dialog', 'clear-ref-multi'])
 
 // 字段类型
 const fieldType = computed(() => getFieldType(props.field))
+
+// ENTITY_REF / ENTITY_REF_MULTI / REF_Multi：自动触发一次 options 加载（用于名称回显 & 选择列表）
+const maybeLoadEntityRefOptions = () => {
+  const t = fieldType.value
+  if (t !== 'ENTITY_REF' && t !== 'ENTITY_REF_MULTI' && t !== 'REF_Multi') return
+  // 若父层已在加载/已有分组数据，则不重复触发
+  if (props.entityRefOptionsLoading) return
+  if ((props.groupedEntityRefOptions || []).length > 0) return
+  emit('load-entity-ref-options', props.field)
+}
+
+onMounted(() => {
+  maybeLoadEntityRefOptions()
+})
+
+watchEffect(() => {
+  // field / type 变化时也尝试触发（比如切换模型/字段）
+  void props.field
+  void fieldType.value
+  maybeLoadEntityRefOptions()
+})
 
 // 字段名称
 const fieldName = computed(() => {
@@ -355,28 +437,156 @@ const booleanModelValue = computed<boolean>(() => {
   return !!v
 })
 
-// ENTITY_REF 显示文本：仅展示“已选择 X 项”，不关心具体名称
-const entityRefDisplayText = computed(() => {
+type EntityNameMap = Record<number | string, string> | Map<number | string, string>
+
+const isMapLike = (val: unknown): val is Map<any, any> => {
+  return !!val && typeof val === 'object' && typeof (val as any).get === 'function'
+}
+
+// ===== getEntityDisplayName 调试开关与日志 =====
+// 开启方式（二选一）：
+// 1) 控制台执行：localStorage.setItem('__DBG_ENTITY_NAME__','1')
+// 2) 控制台执行：window.__DBG_ENTITY_NAME__ = true
+const __dbgEntityNameEnabled = (): boolean => {
+  try {
+    return (
+      (typeof window !== 'undefined' && !!(window as any).__DBG_ENTITY_NAME__) ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('__DBG_ENTITY_NAME__') === '1')
+    )
+  } catch {
+    return false
+  }
+}
+
+const __dbgEntityNameLog = (...args: any[]) => {
+  if (!__dbgEntityNameEnabled()) return
+  // eslint-disable-next-line no-console
+  // console.log('[getEntityDisplayName]', ...args)
+}
+
+// 从「对应业务」名称映射中取实体名称；支持 plain object / Map；取不到返回空串
+const tryGetEntityNameFromMap = (
+  map: EntityNameMap | undefined,
+  id: number | string
+): string => {
+  if (id == null || id === '') return ''
+  if (!map || typeof map !== 'object') return ''
+
+  const tryIds: Array<number | string> = [id, String(id)]
+  if (typeof id === 'string' && /^\d+$/.test(id)) {
+    tryIds.push(Number(id))
+  }
+
+  for (const key of tryIds) {
+    const name = isMapLike(map) ? map.get(key) : (map as any)[key]
+    __dbgEntityNameLog('tryGetEntityNameFromMap', {
+      id,
+      tryKey: key,
+      mapKind: isMapLike(map) ? 'Map' : 'Object',
+      hit: name != null && String(name).trim() !== '',
+      name
+    })
+    if (name != null && String(name).trim() !== '') return String(name)
+  }
+  return ''
+}
+
+// 从 options / groupedOptions 里兜底取名称（ENTITY_REF/ENTITY_REF_MULTI 场景）
+const tryGetEntityNameFromOptions = (id: number | string): string => {
+  if (id == null || id === '') return ''
+  const matchById = (optId: any) => String(optId) === String(id)
+
+  const fromFlat = (props.entityRefOptions || []).find((opt: any) => matchById(opt?.id))
+  if (fromFlat) {
+    const v = String(fromFlat.displayName || fromFlat.name || '').trim()
+    __dbgEntityNameLog('tryGetEntityNameFromOptions:flat-hit', { id, value: v, option: fromFlat })
+    return v
+  }
+
+  const grouped = props.groupedEntityRefOptions || []
+  for (const group of grouped as any[]) {
+    const found = (group?.options || []).find((opt: any) => matchById(opt?.id))
+    if (found) {
+      const v = String(found.displayName || found.name || '').trim()
+      __dbgEntityNameLog('tryGetEntityNameFromOptions:group-hit', {
+        id,
+        value: v,
+        groupLabel: group?.label,
+        option: found
+      })
+      return v
+    }
+  }
+
+  __dbgEntityNameLog('tryGetEntityNameFromOptions:miss', {
+    id,
+    flatCount: (props.entityRefOptions || []).length,
+    groupCount: (props.groupedEntityRefOptions || []).length
+  })
+  return ''
+}
+
+// 统一的名称回显：优先映射，其次 options，最后回退 id
+const getEntityDisplayName = (
+  map: EntityNameMap | undefined,
+  id: number | string
+): string => {
+  if (id == null || id === '') return ''
+  const fromMap = tryGetEntityNameFromMap(map, id)
+  if (fromMap) {
+    __dbgEntityNameLog('result:fromMap', { id, value: fromMap })
+    return fromMap
+  }
+  const fromOptions = tryGetEntityNameFromOptions(id)
+  if (fromOptions) {
+    __dbgEntityNameLog('result:fromOptions', { id, value: fromOptions })
+    return fromOptions
+  }
+  const fallback = String(id)
+  __dbgEntityNameLog('result:fallback', { id, value: fallback })
+  return fallback
+}
+
+// ENTITY_REF 当前选中的单个 ID（用于标签展示）
+const entityRefSingleId = computed(() => {
   const v = props.modelValue
-  if (v == null || v === '' || (Array.isArray(v) && v.length === 0)) {
-    return ''
-  }
-  if (Array.isArray(v)) {
-    return `已选择 ${v.length} 项`
-  }
-  return '已选择 1 项'
+  if (v == null || v === '') return null
+  return Array.isArray(v) ? (v[0] ?? null) : v
 })
 
-// REF_Multi 显示文本
+// ENTITY_REF 显示文本：el-tag 显示对应业务的实体名称
+const entityRefDisplayText = computed(() => {
+  const id = entityRefSingleId.value
+  if (id == null || id === '') return ''
+  return getEntityDisplayName(props.entityRefEntityNames as any, id)
+})
+
+// ENTITY_REF_MULTI 当前选中的 ID 数组（用于标签列表）
+const entityRefMultiIds = computed(() => {
+  const v = props.modelValue
+  if (!Array.isArray(v)) return v != null && v !== '' ? [v] : []
+  return v.filter((id) => id != null && id !== '')
+})
+
+// ENTITY_REF_MULTI：el-tag 显示对应业务的实体名称
+const getEntityRefMultiName = (id: number | string) => {
+  return getEntityDisplayName(props.entityRefEntityNames as any, id)
+}
+
+// ENTITY_REF_MULTI：从已选列表中移除一个实体
+const handleRemoveEntityRefMulti = (id: number | string) => {
+  const ids = entityRefMultiIds.value
+  const next = ids.filter((item) => item !== id && String(item) !== String(id))
+  emit('update:modelValue', next)
+}
+
+// REF_Multi 显示文本：对应业务的实体名称，或上层传入的 refMultiDisplayText
 const getRefMultiDisplayText = computed(() => {
-  if (props.refMultiDisplayText) {
-    return props.refMultiDisplayText
-  }
+  if (props.refMultiDisplayText) return props.refMultiDisplayText
   const selectedIds = props.refMultiSelectedIds || []
-  if (selectedIds.length === 0) {
-    return ''
-  }
-  return `已选择 ${selectedIds.length} 项`
+  if (selectedIds.length === 0) return ''
+  const names = selectedIds.map((id) => getEntityDisplayName(props.entityRefEntityNames as any, id))
+  return names.filter(Boolean).join('，')
 })
 
 // 更新值
@@ -384,12 +594,7 @@ const handleUpdateValue = (value: any) => {
   emit('update:modelValue', value)
 }
 
-// 加载关联字段选项
-const handleLoadEntityRefOptions = () => {
-  emit('load-entity-ref-options', props.field)
-}
-
-// 打开 REF_Multi 弹窗
+// 打开 REF_Multi / 实体选择弹窗（ENTITY_REF、ENTITY_REF_MULTI、BATCH_ENTITY_REF 均用独立按钮触发）
 const handleOpenRefMultiDialog = () => {
   emit('open-ref-multi-dialog', props.field)
 }
@@ -414,6 +619,120 @@ const handleOpenLink = () => {
     window.open(finalUrl, '_blank')
   }
 }
+
+// ========== 批量关联字段（BATCH_ENTITY_REF）相关 ==========
+
+interface BatchEntityGroup {
+  label: string
+  entityIds: Array<number | string>
+  entityNames?: string[]
+}
+
+const parseBatchGroups = (raw: any): BatchEntityGroup[] => {
+  if (!raw) return []
+  let value = raw
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      value = parsed
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(value)) return []
+  return value.map((item: any) => {
+    const ids = Array.isArray(item?.entityIds) ? item.entityIds : []
+    const names = Array.isArray(item?.entityNames) ? item.entityNames : undefined
+    return {
+      label: typeof item?.label === 'string' ? item.label : '',
+      entityIds: ids,
+      entityNames: names
+    } as BatchEntityGroup
+  })
+}
+
+const batchGroups = ref<BatchEntityGroup[]>(parseBatchGroups(props.modelValue))
+
+const ensureAtLeastOneGroup = () => {
+  if (!batchGroups.value || batchGroups.value.length === 0) {
+    batchGroups.value = [
+      {
+        label: '',
+        entityIds: []
+      }
+    ]
+  }
+}
+
+ensureAtLeastOneGroup()
+
+watch(
+  () => props.modelValue,
+  (val) => {
+    batchGroups.value = parseBatchGroups(val)
+    ensureAtLeastOneGroup()
+  }
+)
+
+const emitBatchGroupsChange = () => {
+  emit('update:modelValue', batchGroups.value)
+}
+
+const addBatchGroup = () => {
+  batchGroups.value.push({
+    label: '',
+    entityIds: []
+  })
+  emitBatchGroupsChange()
+}
+
+const removeBatchGroup = (index: number) => {
+  if (index < 0 || index >= batchGroups.value.length) return
+  if (batchGroups.value.length <= 1) {
+    ElMessage.warning('至少需要保留一个分组')
+    return
+  }
+  batchGroups.value.splice(index, 1)
+  emitBatchGroupsChange()
+}
+
+const handleBatchGroupChange = () => {
+  emitBatchGroupsChange()
+}
+
+// 打开实体选择弹窗（与 ENTITY_REF / REF_Multi 一致），第二参为分组下标（仅 BATCH_ENTITY_REF）
+const handleOpenBatchEntityRefDialog = (groupIndex: number) => {
+  emit('open-ref-multi-dialog', props.field, groupIndex)
+}
+
+// 清空某分组的已选实体
+const handleClearBatchGroupEntities = (index: number) => {
+  if (index >= 0 && index < batchGroups.value.length) {
+    batchGroups.value[index].entityIds = []
+    emitBatchGroupsChange()
+  }
+}
+
+// BATCH_ENTITY_REF：el-tag 显示对应业务的实体名称
+// 优先使用分组内 entityNames（与 entityIds 同序），其次使用上层映射，最后回退 id
+const getBatchGroupEntityName = (groupIndex: number, id: number | string) => {
+  const group = batchGroups.value?.[groupIndex]
+  const ids = group?.entityIds || []
+  const idx = ids.findIndex((x) => String(x) === String(id))
+  const inlineName = idx >= 0 ? group?.entityNames?.[idx] : undefined
+  if (inlineName != null && String(inlineName).trim() !== '') return String(inlineName)
+  return getEntityDisplayName(props.batchEntityRefEntityNames as any, id)
+}
+
+// BATCH_ENTITY_REF：从某分组中移除一个实体
+const handleRemoveBatchGroupEntity = (groupIndex: number, id: number | string) => {
+  if (groupIndex < 0 || groupIndex >= batchGroups.value.length) return
+  const group = batchGroups.value[groupIndex]
+  if (!group.entityIds) return
+  group.entityIds = group.entityIds.filter((item) => item !== id && String(item) !== String(id))
+  emitBatchGroupsChange()
+}
+
 </script>
 
 <style scoped lang="scss">
@@ -432,5 +751,73 @@ const handleOpenLink = () => {
     white-space: nowrap;
     flex-shrink: 0;
   }
+}
+
+/* ENTITY_REF / ENTITY_REF_MULTI：展示与选择按钮分离 */
+.entity-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+}
+
+.entity-ref-tags {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.entity-ref-placeholder {
+  font-size: 14px;
+  color: #c0c4cc;
+}
+
+.entity-ref-actions {
+  flex-shrink: 0;
+}
+
+.batch-entity-ref {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-entity-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.batch-entity-ref-label {
+  flex: 0 0 140px;
+}
+
+.batch-entity-ref-display {
+  flex: 1;
+  min-width: 0;
+}
+
+.batch-entity-ref-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.batch-entity-ref-remove {
+  flex: 0 0 auto;
+}
+
+.batch-entity-ref-add {
+  padding-left: 0;
+}
+
+.batch-entity-ref-preview {
+  font-size: 13px;
+  color: #606266;
 }
 </style>

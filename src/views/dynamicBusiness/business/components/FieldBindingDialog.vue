@@ -574,8 +574,8 @@ const buildModelFieldAssignments = (fields: any[], formData: Record<string, any>
         }
       }
 
-      // ENTITY_REF：在模型字段分配关系上记录目标业务类型和目标 Model 编码（用于后端解析和实体侧弹窗）
-      if (fieldType === 'ENTITY_REF') {
+      // ENTITY_REF / BATCH_ENTITY_REF：在模型字段分配关系上记录目标业务类型和目标 Model 编码（用于后端解析和实体侧弹窗）
+      if (fieldType === 'ENTITY_REF' || fieldType === 'BATCH_ENTITY_REF') {
         const tbt =
           field.targetBusinessType ??
           field.field?.targetBusinessType ??
@@ -1585,8 +1585,8 @@ const handleBindingDrop = async (event: DragEvent) => {
 
   const fieldType = getBoundFieldType(field)
 
-  // 如果是 ENTITY_REF 类型，优先弹出“选择关联业务”弹窗，由用户选择 targetBusinessType 后再真正绑定
-  if (fieldType === 'ENTITY_REF') {
+  // 如果是 ENTITY_REF / BATCH_ENTITY_REF 类型，优先弹出“选择关联业务”弹窗，由用户选择 targetBusinessType 后再真正绑定
+  if (fieldType === 'ENTITY_REF' || fieldType === 'BATCH_ENTITY_REF') {
     // 懒加载一次业务列表
     if (!targetBusinessList.value.length) {
       await loadTargetBusinessList()
@@ -1652,7 +1652,7 @@ const handleBindingDrop = async (event: DragEvent) => {
   isDraggingField.value = false
 }
 
-// 确认为 ENTITY_REF 字段选择关联业务后，真正完成字段绑定并触发批量分配
+// 确认为 ENTITY_REF / BATCH_ENTITY_REF 字段选择关联业务后，真正完成字段绑定并触发批量分配
 const handleConfirmEntityRefBusiness = async () => {
   if (!pendingEntityRefField.value) {
     entityRefBusinessDialogVisible.value = false
@@ -1727,7 +1727,7 @@ const handleConfirmEntityRefBusiness = async () => {
   entityRefBusinessDialogVisible.value = false
 }
 
-// 取消为 ENTITY_REF 选择关联业务：不绑定该字段
+// 取消为 ENTITY_REF / BATCH_ENTITY_REF 选择关联业务：不绑定该字段
 const handleCancelEntityRefBusiness = () => {
   pendingEntityRefField.value = null
   entityRefBusinessDialogVisible.value = false
@@ -1751,9 +1751,9 @@ const handleExternalFieldDropToGroup = async (payload: { groupId: number; target
   const fieldId = field.id
 
   try {
-    // 如果是 ENTITY_REF 类型，并且当前还没有为该字段选择目标业务，则先弹出业务选择弹窗
+    // 如果是 ENTITY_REF / BATCH_ENTITY_REF 类型，并且当前还没有为该字段选择目标业务，则先弹出业务选择弹窗
     const fieldType = getBoundFieldType(field)
-    if (fieldType === 'ENTITY_REF') {
+    if (fieldType === 'ENTITY_REF' || fieldType === 'BATCH_ENTITY_REF') {
       if (!targetBusinessList.value.length) {
         await loadTargetBusinessList()
       }

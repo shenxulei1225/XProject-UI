@@ -154,6 +154,16 @@
                 设置经纬度，并可点击“查看”按钮在地图上查看位置。
               </div>
             </template>
+            <!-- 批量关联字段类型 -->
+            <template v-else-if="currentPreviewType === 'BATCH_ENTITY_REF'">
+              <el-input
+                disabled
+                placeholder="示例：自定义分组名 + 为每组选择多个实体"
+              />
+              <div class="preview-desc">
+                在新增/编辑实体时，按自定义分组名称批量关联多个实体。
+              </div>
+            </template>
           </div>
         </div>
           </template>
@@ -455,6 +465,11 @@ const fieldTypeOptions = [
     label: '关联字段',
     value: 'ENTITY_REF',
     desc: '关联字段组件，支持选择关联字段'
+  },
+  {
+    label: '批量关联字段',
+    value: 'BATCH_ENTITY_REF',
+    desc: '按自定义分组名称批量关联多个实体，在实体录入时配置分组及实体'
   },
 ]
 

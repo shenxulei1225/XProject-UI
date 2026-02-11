@@ -65,9 +65,14 @@ import { pinyin } from 'pinyin-pro'
 import type { BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
 import { checkBusinessCodeExists, checkBusinessNameExists } from '@/api/system/businessPortal'
 
-const props = defineProps<{
-  visible: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    visible: boolean
+    /** 是否为创建模式。仅创建模式下，修改业务名称会自动同步生成业务类型代码；编辑模式下不自动改，需用户手动修改 */
+    isCreateMode?: boolean
+  }>(),
+  { isCreateMode: true }
+)
 
 const emit = defineEmits<{
   (e: 'update:visible', visible: boolean): void
@@ -189,8 +194,9 @@ function generateCode(name: string): string {
   return code
 }
 
+// 仅创建模式下：业务名称变化时同步重新生成业务类型代码；编辑模式下不自动改，由用户手动修改
 const handleNameInput = () => {
-  if (!formData.code || formData.code === generateCode(formData.name)) {
+  if (props.isCreateMode) {
     formData.code = generateCode(formData.name)
   }
 }
