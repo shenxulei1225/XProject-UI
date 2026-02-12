@@ -174,57 +174,75 @@
       </div>
     </template>
 
-<!-- 批量关联字段（BATCH_ENTITY_REF）：方案 B 标签展示 + 独立选择/清空按钮 -->
+<!-- 批量关联字段（BATCH_ENTITY_REF）： 标签展示 + 独立选择/清空按钮，组可拖拽排序 -->
     <template v-else-if="fieldType === 'BATCH_ENTITY_REF'">
       <!-- 实体录入场景：可编辑分组及实体集合 -->
       <div v-if="props.mode === 'form'" class="batch-entity-ref">
-        <div
-          v-for="(group, index) in batchGroups"
-          :key="index"
-          class="batch-entity-ref-row"
+        <draggable
+          v-model="batchGroups"
+          :disabled="disabled"
+          item-key="_groupId"
+          ghost-class="batch-entity-ref-ghost"
+          chosen-class="batch-entity-ref-chosen"
+          drag-class="batch-entity-ref-drag"
+          :animation="200"
+          handle=".batch-entity-ref-drag-handle"
+          class="batch-entity-ref-list"
+          :class="{ 'is-disabled': disabled }"
+          @end="onBatchGroupsDragEnd"
         >
-          <el-input
-            v-model="group.label"
-            :disabled="disabled"
-            size="default"
-            class="batch-entity-ref-label"
-            placeholder="名称"
-            @update:model-value="handleBatchGroupChange"
-          />
-          <div class="batch-entity-ref-display entity-ref-tags">
-            <template v-if="(group.entityIds || []).length > 0">
-              <el-tag
-                v-for="id in (group.entityIds || [])"
-                :key="id"
-                closable
+          <template #item="{ element: group, index }">
+            <div class="batch-entity-ref-row">
+              <div
+                class="batch-entity-ref-drag-handle"
+                title="拖拽调整顺序"
+              >
+                <el-icon><Sort /></el-icon>
+              </div>
+              <el-input
+                v-model="group.label"
                 :disabled="disabled"
                 size="default"
-                class="entity-ref-tag"
-                @close="handleRemoveBatchGroupEntity(index, id)"
-              >
-                {{ getBatchGroupEntityName(index, id) }}
-              </el-tag>
-            </template>
-            <span v-else class="entity-ref-placeholder">{{ placeholder || '请选择关联实体' }}</span>
-          </div>
-          <div class="batch-entity-ref-actions">
-            <el-button type="primary" link size="small" :disabled="disabled" @click="handleOpenBatchEntityRefDialog(index)">
-              选择
-            </el-button>
-            <el-button type="primary" link size="small" :disabled="disabled || (group.entityIds || []).length === 0" @click="handleClearBatchGroupEntities(index)">
-              清空
-            </el-button>
-          </div>
-          <el-button
-            v-if="!disabled"
-            type="danger"
-            link
-            size="default"
-            class="batch-entity-ref-remove"
-            :icon="Delete"
-            @click="removeBatchGroup(index)"
-          />
-        </div>
+                class="batch-entity-ref-label"
+                placeholder="名称"
+                @update:model-value="handleBatchGroupChange"
+              />
+              <div class="batch-entity-ref-display entity-ref-tags">
+                <template v-if="(group.entityIds || []).length > 0">
+                  <el-tag
+                    v-for="id in (group.entityIds || [])"
+                    :key="id"
+                    closable
+                    :disabled="disabled"
+                    size="default"
+                    class="entity-ref-tag"
+                    @close="handleRemoveBatchGroupEntity(index, id)"
+                  >
+                    {{ getBatchGroupEntityName(index, id) }}
+                  </el-tag>
+                </template>
+                <span v-else class="entity-ref-placeholder">{{ placeholder || '请选择关联实体' }}</span>
+              </div>
+              <div class="batch-entity-ref-actions">
+                <el-button type="primary" link size="small" :disabled="disabled" @click="handleOpenBatchEntityRefDialog(index)">
+                  选择
+                </el-button>
+                <el-button type="primary" link size="small" :disabled="disabled || (group.entityIds || []).length === 0" @click="handleClearBatchGroupEntities(index)">
+                  清空
+                </el-button>
+              </div>
+              <el-button
+                v-if="!disabled"
+                type="danger"
+                link
+                size="default"
+                class="batch-entity-ref-remove"
+                :icon="Delete"
+                @click="removeBatchGroup(index)"
+              />
+            </div>
+          </template>
+        </draggable>
         <el-button
           v-if="!disabled"
           type="primary"
@@ -353,7 +371,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Delete, Plus } from '@element-plus/icons-vue'
+import { Delete, Plus, Sort } from '@element-plus/icons-vue'
+import draggable from 'vuedraggable'
 import { getFieldUnit, getFieldType, getEnumOptions, getBooleanUiConfig } from './fieldUtils'
 import type { DynamicFieldRendererProps } from './types'
 import { UploadImg } from '@/components/UploadFile'
@@ -443,10 +462,8 @@ const isMapLike = (val: unknown): val is Map<any, any> => {
   return !!val && typeof val === 'object' && typeof (val as any).get === 'function'
 }
 
-// ===== getEntityDisplayName 调试开关与日志 =====
-// 开启方式（二选一）：
-// 1) 控制台执行：localStorage.setItem('__DBG_ENTITY_NAME__','1')
-// 2) 控制台执行：window.__DBG_ENTITY_NAME__ = true
+
+
 const __dbgEntityNameEnabled = (): boolean => {
   try {
     return (
@@ -460,8 +477,6 @@ const __dbgEntityNameEnabled = (): boolean => {
 
 const __dbgEntityNameLog = (...args: any[]) => {
   if (!__dbgEntityNameEnabled()) return
-  // eslint-disable-next-line no-console
-  // console.log('[getEntityDisplayName]', ...args)
 }
 
 // 从「对应业务」名称映射中取实体名称；支持 plain object / Map；取不到返回空串
@@ -626,6 +641,8 @@ interface BatchEntityGroup {
   label: string
   entityIds: Array<number | string>
   entityNames?: string[]
+  /** 前端拖拽用稳定 key，不提交后端 */
+  _groupId?: string
 }
 
 const parseBatchGroups = (raw: any): BatchEntityGroup[] => {
@@ -640,13 +657,14 @@ const parseBatchGroups = (raw: any): BatchEntityGroup[] => {
     }
   }
   if (!Array.isArray(value)) return []
-  return value.map((item: any) => {
+  return value.map((item: any, idx: number) => {
     const ids = Array.isArray(item?.entityIds) ? item.entityIds : []
     const names = Array.isArray(item?.entityNames) ? item.entityNames : undefined
     return {
       label: typeof item?.label === 'string' ? item.label : '',
       entityIds: ids,
-      entityNames: names
+      entityNames: names,
+      _groupId: item?._groupId ?? `g_${idx}_${Date.now()}_${Math.random().toString(36).slice(2)}`
     } as BatchEntityGroup
   })
 }
@@ -674,14 +692,25 @@ watch(
   }
 )
 
+/** 提交时去掉前端用的 _groupId，只传 label/entityIds/entityNames */
 const emitBatchGroupsChange = () => {
-  emit('update:modelValue', batchGroups.value)
+  const payload = batchGroups.value.map((g) => ({
+    label: g.label,
+    entityIds: g.entityIds ?? [],
+    entityNames: g.entityNames
+  }))
+  emit('update:modelValue', payload)
+}
+
+const onBatchGroupsDragEnd = () => {
+  emitBatchGroupsChange()
 }
 
 const addBatchGroup = () => {
   batchGroups.value.push({
     label: '',
-    entityIds: []
+    entityIds: [],
+    _groupId: `g_${Date.now()}_${Math.random().toString(36).slice(2)}`
   })
   emitBatchGroupsChange()
 }
@@ -814,6 +843,45 @@ const handleRemoveBatchGroupEntity = (groupIndex: number, id: number | string) =
 
 .batch-entity-ref-add {
   padding-left: 0;
+}
+
+.batch-entity-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-entity-ref-drag-handle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--el-text-color-placeholder);
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+  .batch-entity-ref-chosen &,
+  .batch-entity-ref-drag & {
+    cursor: grabbing;
+  }
+  .batch-entity-ref-list.is-disabled & {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+.batch-entity-ref-ghost {
+  opacity: 0.5;
+}
+
+.batch-entity-ref-chosen .batch-entity-ref-row {
+  background-color: var(--el-fill-color-light);
+}
+
+.batch-entity-ref-drag .batch-entity-ref-row {
+  box-shadow: var(--el-box-shadow-light);
 }
 
 .batch-entity-ref-preview {

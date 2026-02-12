@@ -813,9 +813,8 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
   }
   const fieldCode = fieldAssignment.field?.code
 
-  // 如果已经加载过且有数据，不重复加载
-  // 注意：如果之前加载返回空数组，允许重新加载
-  if (entityRefOptions.value[fieldId] !== undefined && entityRefOptions.value[fieldId]?.length > 0) {
+  // 如果已经加载过（含空结果），不重复加载，避免空数据时 watchEffect 导致无限请求
+  if (entityRefOptions.value[fieldId] !== undefined) {
     return
   }
 
@@ -863,15 +862,7 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
  
     const res = await BusinessEntityApi.getBusinessEntityList(params)
     const entities = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
-    console.log('[EntityRef] 目标业务实体数据:', {
-      fieldId,
-      fieldCode,
-      targetBusinessType,
-      targetModelCode,
-      count: Array.isArray(entities) ? entities.length : 0,
-      entities,
-    })
-    
+
     // 处理实体列表，提取显示名称
     const options = entities.map((entity: any) => {
       let displayName = entity.name // 默认使用 name 字段
