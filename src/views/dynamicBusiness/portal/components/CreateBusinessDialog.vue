@@ -62,8 +62,7 @@ import { ElForm, ElMessage } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
 import { IconSelect } from '@/components/Icon'
 import { pinyin } from 'pinyin-pro'
-import type { BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
-import { checkBusinessCodeExists, checkBusinessNameExists } from '@/api/system/businessPortal'
+import { checkBusinessTypeExists } from '@/api/system/businessType'
 
 const props = withDefaults(
   defineProps<{
@@ -88,7 +87,15 @@ const visible = computed({
 const formRef = ref<InstanceType<typeof ElForm>>()
 const loading = ref(false)
 
-const formData = reactive<BusinessPortalCreateReqVO>({
+interface CreateBusinessForm {
+  name: string
+  code: string
+  alias?: string
+  icon?: string
+  description?: string
+}
+
+const formData = reactive<CreateBusinessForm>({
   name: '',
   code: '',
   alias: '',
@@ -103,16 +110,8 @@ const validateNameUnique = async (rule: any, value: string, callback: any) => {
     return
   }
   
-  try {
-    const exists = await checkBusinessNameExists(value)
-    if (exists) {
-      callback(new Error('业务名称已存在'))
-    } else {
-      callback()
-    }
-  } catch (error) {
-    callback(new Error('校验失败，请重试'))
-  }
+  // 名称唯一性校验暂时依赖业务约定，如需严格校验可在后端增加接口
+  callback()
 }
 
 // 异步验证：业务类型代码唯一性
@@ -123,7 +122,7 @@ const validateCodeUnique = async (rule: any, value: string, callback: any) => {
   }
   
   try {
-    const exists = await checkBusinessCodeExists(value)
+    const exists = await checkBusinessTypeExists(value)
     if (exists) {
       callback(new Error('业务类型代码已存在'))
     } else {

@@ -43,18 +43,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@/components/Icon'
-import type { BusinessPortalRespVO } from '@/api/system/businessPortal'
+import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
 // 图标大小常量
 const iconSize = 18
 
 const props = defineProps<{
-  business: BusinessPortalRespVO
+  business: BusinessTypeDetailRespVO
 }>()
 
 const emit = defineEmits<{
-  (e: 'click', business: BusinessPortalRespVO): void
-  (e: 'edit', business: BusinessPortalRespVO): void
+  (e: 'click', business: BusinessTypeDetailRespVO): void
+  (e: 'edit', business: BusinessTypeDetailRespVO): void
 }>()
 
 const pageCountText = computed(() => {

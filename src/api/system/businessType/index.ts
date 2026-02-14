@@ -3,7 +3,7 @@ import request from '@/config/axios'
 // ==================== 类型定义 ====================
 
 /**
- * 业务类型响应 VO
+ * 业务类型下拉/映射响应 VO（/system/business/types）
  */
 export interface BusinessTypeRespVO {
   id: number
@@ -95,31 +95,63 @@ export interface BusinessTypeBaseFieldDataTypeOption {
   description: string
 }
 
+/**
+ * 业务类型全量信息 VO（/system/business-type/* 系列）
+ *
+ * 对应后端 BusinessTypeRespVO & BusinessTypeBaseVO：
+ * - 核心字段：id、name、code、parentId、status、description、icon、sort
+ * - 存储配置：storageType、dedicatedTableName、physicalColumnMapping、enableRuleEngine
+ * - 扩展字段：createTime、typeLevel、children、associationFields
+ */
+export interface BusinessTypeDetailRespVO {
+  /** 业务类型编号 */
+  id: number
+  /** 显示顺序 */
+  sort: number
+  /** 业务类型名称 */
+  name: string
+  /** 业务类型编码 */
+  code: string
+  /** 父级业务类型编号 */
+  parentId?: number | null
+  /** 状态：active / inactive */
+  status: string
+  /** 描述 */
+  description?: string
+  /** 别名（业务数据是什么，如：产品、设备、人员等） */
+  alias?: string
+  /** 图标 */
+  icon?: string
+  /** 关联字段定义（JSON 格式） */
+  associationFields?: string
+  /** 存储类型：GENERIC / DEDICATED */
+  storageType: string
+  /** 专用表名 */
+  dedicatedTableName?: string
+  /** 物理列映射配置（JSON 格式） */
+  physicalColumnMapping?: string
+  /** 是否启用规则引擎 */
+  enableRuleEngine?: boolean
+  /** 创建时间 */
+  createTime?: string
+  /** 业务类型级别：SYSTEM / USER */
+  typeLevel?: string
+  /** 子业务类型列表（树形结构时使用） */
+  children?: BusinessTypeDetailRespVO[]
+}
+
 // ==================== API 函数 ====================
 
 /**
  * 检查业务类型是否存在
- * @param businessType 业务类型代码
+ * @param businessTypeCode 业务类型代码
  * @returns 是否存在
- *
- * 注意：如果后端没有此接口，可能需要通过列表接口检查
  */
-export function checkBusinessTypeExists(businessType: string) {
-  return request
-    .get({
-      url: '/system/business-type/check',
-      params: { businessType }
-    })
-    .catch(() => {
-      // 如果接口不存在，通过列表接口检查
-      return request.get({
-        url: '/system/business/types'
-      }) as Promise<BusinessTypeRespVO[]>
-    })
-    .then((list: BusinessTypeRespVO[]) => {
-      // return list.some((item) => item.value === businessType)
-      return list
-    })
+export function checkBusinessTypeExists(businessTypeCode: string) {
+  return request.get<boolean>({
+    url: '/system/business-type/exists',
+    params: { businessTypeCode }
+  })
 }
 
 /**
@@ -129,9 +161,42 @@ export function checkBusinessTypeExists(businessType: string) {
  * 注意：实际接口路径是 /system/business/types
  */
 export function getBusinessTypeList() {
-  return request.get({
+  return request.get<BusinessTypeRespVO[]>({
     url: '/system/business/types'
-  }) as Promise<BusinessTypeRespVO[]>
+  })
+}
+
+/**
+ * 获取所有业务类型（扁平列表，对应 /system/business-type/list-all）
+ *
+ * 用途：
+ * - 业务管理门户入口（业务列表）
+ * - 动态业务相关功能中，以业务类型为维度的导航与配置
+ */
+export function getBusinessTypeAllList() {
+  return request.get<BusinessTypeDetailRespVO[]>({
+    url: '/system/business-type/list-all'
+  })
+}
+
+/**
+ * 根据业务类型编码获取业务类型详情
+ */
+export function getBusinessTypeByCode(businessTypeCode: string) {
+  return request.get<BusinessTypeDetailRespVO>({
+    url: '/system/business-type/get-by-code',
+    params: { businessTypeCode }
+  })
+}
+
+/**
+ * 根据业务类型编号获取详情
+ */
+export function getBusinessTypeById(id: number) {
+  return request.get<BusinessTypeDetailRespVO>({
+    url: '/system/business-type/get',
+    params: { id }
+  })
 }
 
 // ==================== BusinessTypeApi ====================
@@ -143,12 +208,20 @@ export function getBusinessTypeList() {
  */
 export const BusinessTypeApi = {
   /**
-   * 获取业务类型列表
+   * 获取业务类型列表（用于下拉选择）
+   * 使用 /system/business-type/list-all 接口，转换为 BusinessTypeRespVO 格式
    */
   getList: async (): Promise<BusinessTypeRespVO[]> => {
-    return await request.get({
-      url: '/system/business/types'
-    })
+    const list = await getBusinessTypeAllList()
+    // 转换为 BusinessTypeRespVO 格式
+    return list.map(item => ({
+      id: item.id,
+      label: item.name,
+      value: item.code,
+      sort: item.sort,
+      status: item.status === 'active' ? 0 : 1,
+      remark: item.description
+    }))
   },
 
   /**
@@ -206,7 +279,7 @@ export const BusinessTypeRelationApi = {
   getAvailableTargets: async (sourceCode: string): Promise<AvailableTarget[]> => {
     return await request.get({
       url: '/system/business-type-relation/available-targets',
-      params: { sourceBusinessTypeCode: sourceCode }
+      params: { currentBusinessTypeCode: sourceCode }
     })
   },
 

@@ -15,11 +15,11 @@
       </el-button>
       <h2>{{ businessInfo?.name || '页面配置' }} - 页面列表</h2>
       <div class="header-actions">
-        <!-- <el-button
+        <!--         <el-button
           type="primary"
           :icon="Plus"
           @click="handleAddPage"
-          :disabled="!businessInfo?.menuId"
+          :disabled="!businessMenuId"
           style="margin-right: 12px;"
         >
           新建页面
@@ -100,8 +100,8 @@
           class="page-card add-card"
           role="button"
           tabindex="0"
-          :class="{ 'is-disabled': !businessInfo?.menuId }"
-          :aria-disabled="!businessInfo?.menuId"
+          :class="{ 'is-disabled': !businessMenuId }"
+          :aria-disabled="!businessMenuId"
           @click="handleAddPage"
         >
           <div class="add-card-content">
@@ -187,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, reactive, computed } from 'vue'
+import { ref, onMounted, onUnmounted, watch, reactive, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Plus, WarnTriangleFilled, Edit, Delete, Link ,Connection,Operation} from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -224,6 +224,16 @@ const { loading, businessInfo, pageList, loadBusinessPages, deletePage, deleteBu
 
 // 卡片展示用：避免 pageList 的类型推断导致模板报错
 const pagesForCard = computed(() => (pageList.value || []) as any[])
+
+// 获取业务类型对应的菜单ID（从第一个页面配置中获取，或从菜单中查找）
+const businessMenuId = computed(() => {
+  // 优先从页面列表中获取第一个页面的 menuId
+  if (pageList.value && pageList.value.length > 0) {
+    return pageList.value[0].menuId
+  }
+  // 如果没有页面，返回 undefined（表示还没有创建菜单）
+  return undefined
+})
 
 
 
@@ -297,17 +307,20 @@ const handleBack = () => {
  * 添加页面
  */
 const handleAddPage = () => {
-  console.log('[index.vue] handleAddPage called. businessInfo.value?.menuId:', businessInfo.value?.menuId) // 新增日志
-  if (!businessInfo.value?.menuId) {
+  if (!businessMenuId.value) {
     ElMessage.warning('该业务还没有创建菜单，无法添加页面')
+    return
+  }
+  if (!businessInfo.value?.code) {
+    ElMessage.warning('业务信息不完整，无法添加页面')
     return
   }
   router.push({
     path: '/dynamicBusiness/templateConfig',
     query: {
-      parentMenuId: businessInfo.value?.menuId,
-      businessType: businessInfo.value?.code,
-      businessCode: businessInfo.value?.code,
+      parentMenuId: businessMenuId.value,
+      businessType: businessInfo.value.code,
+      businessCode: businessInfo.value.code,
       from: 'pages'
     }
   })
@@ -462,19 +475,36 @@ const loadRelationList = async () => {
   }
 }
 
+// 组件是否已卸载的标志
+let isUnmounted = false
+
 /**
  * 加载可关联的目标业务类型列表
  */
 const loadAvailableTargets = async () => {
-  if (!businessInfo.value?.code) return
+  if (!businessInfo.value?.code || isUnmounted) return
 
   try {
     const data = await BusinessTypeRelationApi.getAvailableTargets(businessInfo.value.code)
-    availableTargets.value = Array.isArray(data) ? data : []
+    if (!isUnmounted) {
+      availableTargets.value = Array.isArray(data) ? data : []
+    }
   } catch (error: any) {
+    if (isUnmounted) return
     console.error('加载可关联目标列表失败:', error)
-    message.error('加载可关联目标列表失败：' + (error?.message || '未知错误'))
-    availableTargets.value = []
+    const errorMsg = error?.response?.data?.msg || error?.message || '未知错误'
+    const status = error?.response?.status
+    // 显示错误信息，帮助用户了解问题
+    if (status === 400) {
+      message.warning(`加载可关联目标列表失败：${errorMsg}`)
+    } else if (status === 404) {
+      console.info('可关联目标列表 API 不存在，功能可能未启用')
+    } else {
+      message.error(`加载可关联目标列表失败：${errorMsg}`)
+    }
+    if (!isUnmounted) {
+      availableTargets.value = []
+    }
   }
 }
 
@@ -596,9 +626,6 @@ onMounted(async () => {
 
   await loadBusinessPages(businessCode)
 
-  console.log('[index.vue] onMounted after loadBusinessPages. businessInfo.value:', businessInfo.value); // 新增日志
-  console.log('[index.vue] onMounted after loadBusinessPages. businessInfo.value?.menuId:', businessInfo.value?.menuId); // 新增日志
-
   // 初始化表单
   if (businessInfo.value) {
     businessForm.value.name = businessInfo.value.name
@@ -612,11 +639,9 @@ onMounted(async () => {
 })
 
 // 监听 businessInfo 的变化，同步更新 businessForm
-watch(
+const stopWatch = watch(
   () => businessInfo.value,
   (newVal) => {
-    console.log('[index.vue] watch businessInfo triggered. newVal:', newVal); // 新增日志
-    console.log('[index.vue] watch businessInfo triggered. newVal?.menuId:', newVal?.menuId); // 新增日志
     if (newVal) {
       businessForm.value.name = newVal.name
       businessForm.value.alias = newVal.alias || ''
@@ -625,6 +650,12 @@ watch(
   },
   { deep: true, immediate: true }
 )
+
+// 组件卸载时清理 watch 和设置卸载标志，避免 HMR 更新时的错误
+onUnmounted(() => {
+  isUnmounted = true
+  stopWatch()
+})
 </script>
 
 <style scoped lang="scss">

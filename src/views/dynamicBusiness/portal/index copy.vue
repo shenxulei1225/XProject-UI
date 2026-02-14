@@ -90,7 +90,7 @@ import { ElMessage } from 'element-plus'
 import BusinessCard from './components/BusinessCard.vue'
 import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'
-import type { BusinessPortalRespVO, BusinessPortalCreateReqVO } from '@/api/system/businessPortal'
+import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 
 const router = useRouter()
@@ -116,7 +116,7 @@ const showCreateDialog = () => {
   createDialogVisible.value = true
 }
 
-const handleCreateSuccess = async (data: BusinessPortalCreateReqVO) => {
+const handleCreateSuccess = async (data: { name: string; code: string; alias?: string; icon?: string; description?: string }) => {
   try {
     const res = await handleCreateBusiness(data)
     createDialogVisible.value = false
@@ -141,7 +141,7 @@ const handleCreateSuccess = async (data: BusinessPortalCreateReqVO) => {
   }
 }
 
-const handleBusinessClick = async (business: BusinessPortalRespVO) => {
+const handleBusinessClick = async (business: BusinessTypeDetailRespVO) => {
   // 跳转到功能页面管理界面（/dynamicBusiness/:code/pages）
   router.push(`/dynamicBusiness/${business.code}/pages`)
 }

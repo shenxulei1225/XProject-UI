@@ -102,12 +102,11 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import BusinessCard from './components/BusinessCard.vue'
 import BusinessCardv2 from './components/BusinessCard-v2.vue'
 import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
 import EditBusinessDialog from './components/EditBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'
-import type { BusinessPortalRespVO, BusinessPortalCreateReqVO, BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
+import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 
 const router = useRouter()
@@ -117,61 +116,57 @@ const permissionStore = usePermissionStoreWithOut()
 const searchKeyword = ref('')
 const createDialogVisible = ref(false)
 const editDialogVisible = ref(false)
-const currentEditBusiness = ref<BusinessPortalRespVO | null>(null)
+const currentEditBusiness = ref<BusinessTypeDetailRespVO | null>(null)
 
 const filteredBusinessList = computed(() => {
   if (!searchKeyword.value) {
     return businessList.value
   }
   const keyword = searchKeyword.value.toLowerCase()
-  return businessList.value.filter(business =>
-    business.name.toLowerCase().includes(keyword) ||
-    business.code.toLowerCase().includes(keyword) ||
-    business.alias?.toLowerCase().includes(keyword) ||
-    business.description?.toLowerCase().includes(keyword)
-  )
+  return businessList.value.filter((business: any) => {
+    const name = business.name?.toLowerCase?.() || ''
+    const code = business.code?.toLowerCase?.() || ''
+    const description = business.description?.toLowerCase?.() || ''
+    return name.includes(keyword) || code.includes(keyword) || description.includes(keyword)
+  })
 })
 
 const showCreateDialog = () => {
   createDialogVisible.value = true
 }
 
-const handleCreateSuccess = async (data: BusinessPortalCreateReqVO) => {
+const handleCreateSuccess = async (data: { name: string; code: string; alias?: string; icon?: string; description?: string }) => {
+  await handleCreateBusiness(data)
+  createDialogVisible.value = false
+  ElMessage.success('业务创建成功')
+
+  // 动态添加路由（确保新创建的菜单路由立即生效）
   try {
-    const res = await handleCreateBusiness(data)
-    createDialogVisible.value = false
-    ElMessage.success('业务创建成功')
-    
-    // 动态添加路由（确保新创建的菜单路由立即生效）
-    try {
-      const routes = permissionStore.getAddRouters
-      routes.forEach((route) => {
-        router.addRoute(route as any)
-      })
-      await nextTick()
-    } catch (routeError) {
-      console.warn('添加路由时出错:', routeError)
-      // 路由添加失败不影响功能，路由会在下次导航时自动更新
-    }
-    
-    // 跳转到功能页面管理界面
-    router.push(`/dynamicBusiness/${data.code}/pages`)
-  } catch (error) {
-    // 错误已在 hook 中处理
+    const routes = permissionStore.getAddRouters
+    routes.forEach((route) => {
+      router.addRoute(route as any)
+    })
+    await nextTick()
+  } catch (routeError) {
+    console.warn('添加路由时出错:', routeError)
+    // 路由添加失败不影响功能，路由会在下次导航时自动更新
   }
+
+  // 跳转到功能页面管理界面
+  router.push(`/dynamicBusiness/${data.code}/pages`)
 }
 
-const handleBusinessClick = async (business: BusinessPortalRespVO) => {
+const handleBusinessClick = async (business: BusinessTypeDetailRespVO) => {
   // 跳转到功能页面管理界面（/dynamicBusiness/:code/pages）
   router.push(`/dynamicBusiness/${business.code}/pages`)
 }
 
-const handleBusinessEdit = (business: BusinessPortalRespVO) => {
+const handleBusinessEdit = (business: BusinessTypeDetailRespVO) => {
   currentEditBusiness.value = business
   editDialogVisible.value = true
 }
 
-const handleEditSuccess = async (data: BusinessPortalUpdateReqVO) => {
+const handleEditSuccess = async (data: { alias?: string; icon?: string; description?: string }) => {
   if (!currentEditBusiness.value) return
   
   try {
