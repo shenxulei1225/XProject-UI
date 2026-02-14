@@ -169,12 +169,15 @@ const drawerTitle = computed(() => {
     : '基础字段配置'
 })
 
+const emit = defineEmits<{ refresh: [] }>()
+
 const loadFieldList = async () => {
   if (!businessTypeCode.value) return
   loading.value = true
   try {
     const list = await BusinessTypeBaseFieldApi.listByBusinessTypeCode(businessTypeCode.value)
     fieldList.value = Array.isArray(list) ? list : []
+    emit('refresh')
   } catch (error: any) {
     console.error('加载基础字段失败', error)
     ElMessage.error(`加载基础字段失败：${error?.message || '未知错误'}`)

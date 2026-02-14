@@ -146,22 +146,19 @@ watch(
 
 <template>
   <div class="selector">
-    <ElInput v-model="inputValue" @click="visible = !visible" :clearable="props.clearable" @clear="clearIcon">
+    <ElInput v-model="inputValue" :clearable="props.clearable" @clear="clearIcon" readonly @click="visible = true">
       <template #append>
         <ElPopover
+          v-model:visible="visible"
           :popper-options="{
             placement: 'auto'
           }"
-          :visible="visible"
           :width="355"
           popper-class="pure-popper"
           trigger="click"
         >
           <template #reference>
-            <div
-              class="h-32px w-40px flex cursor-pointer items-center justify-center"
-              @click="visible = !visible"
-            >
+            <div class="h-32px w-40px flex cursor-pointer items-center justify-center">
               <img
                 v-if="currentActiveType === 'businessIcon:' && icon"
                 :src="businessIconMap[icon]"
