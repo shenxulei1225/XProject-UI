@@ -1,15 +1,16 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getBusinessPagesByCode, deleteBusiness, updateBusiness, type BusinessPortalRespVO, type BusinessPortalUpdateReqVO } from '@/api/system/businessPortal'
-import { PageConfigApi } from '@/api/system/pageConfig'
+import { PageConfigApi, PAGE_TYPE_DATA_MANAGEMENT, type PageConfigRespVO } from '@/api/system/pageConfig'
+import { getMenu, type MenuVO } from '@/api/system/menu'
+import { getBusinessTypeByCode, getBusinessTypeById, type BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
 /**
  * 页面管理 Hook
  */
 export function usePageManage() {
   const loading = ref(false)
-  const businessInfo = ref<BusinessPortalRespVO | null>(null)
-  const pageList = ref<BusinessPortalRespVO['pages']>([])
+  const businessInfo = ref<BusinessTypeDetailRespVO | null>(null)
+  const pageList = ref<PageInfo[]>([])
   const savingSettings = ref(false)
 
   /**
@@ -18,11 +19,44 @@ export function usePageManage() {
   async function loadBusinessPages(businessCode: string) {
     loading.value = true
     try {
-      const res = await getBusinessPagesByCode(businessCode)
-      console.log('[usePageManage] API 响应:', res) // 添加日志
-      businessInfo.value = res
-      console.log('[usePageManage] businessInfo.value:', businessInfo.value) // 添加日志
-      pageList.value = res.pages || []
+      // 1. 获取业务类型基本信息
+      const biz = await getBusinessTypeByCode(businessCode)
+      businessInfo.value = biz
+
+      // 2. 获取所有 data_management 类型的页面配置
+      const allConfigs: PageConfigRespVO[] = await PageConfigApi.getPageConfigListByPageType(PAGE_TYPE_DATA_MANAGEMENT)
+
+      // 3. 过滤出当前业务类型的页面
+      const relatedConfigs = (allConfigs || []).filter((cfg) => {
+        const cfgBizType = (cfg.config as any)?.businessType
+        return cfgBizType === businessCode
+      })
+
+      // 4. 补齐菜单路径等信息
+      const pages: PageInfo[] = []
+      for (const cfg of relatedConfigs) {
+        let path = ''
+        try {
+          const menu = (await getMenu(cfg.menuId)) as MenuVO
+          path = menu?.path || ''
+        } catch {
+          // 菜单获取失败时仅记录日志，不阻断
+          console.warn('[usePageManage] 获取菜单失败, menuId =', cfg.menuId)
+        }
+
+        const configData = (cfg.config || {}) as any
+        pages.push({
+          id: cfg.id,
+          name: configData.pageName || biz.name,
+          path,
+          menuId: cfg.menuId,
+          pageConfigId: cfg.id,
+          pattern: configData.pattern,
+          createTime: cfg.createTime
+        })
+      }
+
+      pageList.value = pages
     } catch (error: any) {
       console.error('[usePageManage] 加载业务页面失败:', error)
       if (error.response?.status === 403) {
@@ -97,7 +131,10 @@ export function usePageManage() {
 
       loading.value = true
       try {
-        await deleteBusiness(businessId)
+        await request.delete({
+          url: '/system/business-type/delete',
+          params: { id: businessId }
+        })
         ElMessage.success('删除成功')
         return true
       } catch (error: any) {
@@ -118,12 +155,36 @@ export function usePageManage() {
   /**
    * 更新业务设置
    */
-  async function updateBusinessSettings(businessId: number, data: BusinessPortalUpdateReqVO) {
+  async function updateBusinessSettings(businessId: number, data: { name: string; alias?: string; icon?: string; description?: string }) {
     savingSettings.value = true
     try {
-      await updateBusiness(businessId, data)
+      const current = await getBusinessTypeById(businessId)
+      if (!current) {
+        throw new Error('业务不存在')
+      }
+
+      const payload = {
+        id: current.id,
+        sort: current.sort,
+        name: data.name,
+        code: current.code,
+        parentId: current.parentId ?? null,
+        status: current.status,
+        description: data.description ?? current.description,
+        icon: data.icon ?? current.icon,
+        associationFields: current.associationFields,
+        storageType: current.storageType,
+        dedicatedTableName: current.dedicatedTableName,
+        physicalColumnMapping: current.physicalColumnMapping,
+        enableRuleEngine: current.enableRuleEngine
+      }
+
+      await request.put({
+        url: '/system/business-type/update',
+        data: payload
+      })
+
       ElMessage.success('业务设置保存成功')
-      // 刷新业务信息，确保页面显示最新数据
       if (businessInfo.value) {
         await loadBusinessPages(businessInfo.value.code)
       }

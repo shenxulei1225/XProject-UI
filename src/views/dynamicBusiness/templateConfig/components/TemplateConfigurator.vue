@@ -139,7 +139,7 @@ const applying = ref(false);
 const initializing = ref(false);
 
 // 使用 Hooks
-const { validate, clearErrors, getErrorsObject, errors } = useConfigValidator(formData);
+const { validate, clearErrors, clearError, validatePageName, validateTabs, validateFields, getErrorsObject, errors } = useConfigValidator(formData);
 const { preview } = useTemplatePreview(formData);
 const { generatePageConfig, validatePageConfig } = useConfigGenerator();
 const { ensureTopLevelCategories } = useCategorySystem();
@@ -611,7 +611,12 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
   // ⚠️ 重要：完全使用 pageConfig 中的值，不使用 formData，确保使用经过验证和处理后的配置
   // fields 从 pageConfig.views[0].fields 获取（所有视图共享相同的字段列表）
   // parentMenuId 优先使用表单中的值，如果没有则使用 props 中的值
-  const requestData = {
+  const fields = pageConfig.views[0]?.fields || []
+  const finalFields = (fields && fields.length > 0)
+    ? fields
+    : (formData.value.fields || [])
+
+  const requestData: any = {
     menuId: menuId,
     parentMenuId: formData.value.parentMenuId || props.parentMenuId || undefined,
     templateId: props.template?.templateId || '',
@@ -619,8 +624,14 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     businessType: pageConfig.businessType, // ✅ 使用 pageConfig.businessType
     pageIcon: formData.value.pageIcon || undefined, // 可选页面图标
     tabs: tabs, // ✅ 已使用 pageConfig.views 构建
-    fields: pageConfig.views[0]?.fields || [], // ✅ 从 pageConfig.views[0].fields 获取
-  };
+  }
+  
+  // 只有当 fields 不为空时才添加到请求数据中
+  // 后端验证：如果提供了 fields 数组，它不能为空
+  // 所以如果 fields 为空，就不发送这个字段
+  if (finalFields && finalFields.length > 0) {
+    requestData.fields = finalFields
+  }
   
   console.log('[applyTemplateToBackend] 📤 准备发送请求到后端:', {
     isEditMode,
@@ -705,18 +716,23 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     });
     
     // 如果有后端返回的错误信息，在错误消息中包含它
-    if (error?.response?.data?.msg) {
-      const backendMsg = error.response.data.msg;
-      console.error('[applyTemplateToBackend] 后端错误消息:', backendMsg);
+    const backendMsg = error?.response?.data?.msg
+    const backendCode = error?.response?.data?.code
+    const errorStatus = error?.response?.status
+    
+    if (backendMsg) {
+      console.error('[applyTemplateToBackend] 后端错误消息:', {
+        code: backendCode,
+        msg: backendMsg,
+        status: errorStatus,
+        fullResponse: error?.response?.data
+      })
       // 创建一个包含后端错误信息的新错误
-      const originalErrorMsg = error?.message || '未知错误';
-      const enhancedError = new Error(
-        '后端返回错误: ' + backendMsg + '。' +
-        '原始错误: ' + originalErrorMsg
-      );
-      (enhancedError as any).originalError = error;
-      (enhancedError as any).backendError = error.response.data;
-      throw enhancedError;
+      const enhancedError = new Error(backendMsg)
+      ;(enhancedError as any).originalError = error
+      ;(enhancedError as any).backendError = error.response.data
+      ;(enhancedError as any).backendCode = backendCode
+      throw enhancedError
     }
     
     // 重新抛出原始错误
@@ -961,6 +977,29 @@ const handleApply = async () => {
     console.log('[handleApply] 🏁 应用模板流程结束');
   }
 };
+
+// 监听表单变化并即时重新校验（针对选项 B：输入即重新校验）
+watch(
+  () => formData.value.pageName,
+  async (newVal) => {
+    if (newVal && errors.value.some(e => e.field === 'pageName')) {
+      const pageNameErrors = await validatePageName();
+      // 更新错误列表：移除旧的 pageName 错误，加入新的（如果有）
+      errors.value = errors.value.filter(e => e.field !== 'pageName').concat(pageNameErrors);
+    }
+  }
+);
+
+watch(
+  () => formData.value.tabs,
+  async (newTabs) => {
+    if (newTabs?.length > 0 && errors.value.some(e => e.field === 'tabs')) {
+      const tabsErrors = await validateTabs();
+      errors.value = errors.value.filter(e => e.field !== 'tabs').concat(tabsErrors);
+    }
+  },
+  { deep: true }
+);
 
 // 监听模板变化，初始化表单
 watch(

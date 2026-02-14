@@ -64,7 +64,12 @@ export const removeLoginForm = () => {
 // ========== 租户相关 ==========
 
 export const getTenantId = () => {
-  return wsCache.get(CACHE_KEY.TenantId)
+  const tenantId = wsCache.get(CACHE_KEY.TenantId)
+  // 开发环境默认租户ID为1
+  if (!tenantId && import.meta.env.DEV) {
+    return '1'
+  }
+  return tenantId
 }
 
 export const setTenantId = (tenantId: number) => {

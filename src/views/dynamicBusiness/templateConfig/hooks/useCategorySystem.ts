@@ -35,7 +35,8 @@ export function useCategorySystem() {
     })
 
     try {
-      const response = await CategoryApi.getCategoryTree({ businessTypeCode })
+      // 后端接口期望的参数名是 categoryTypeCode，而不是 businessTypeCode
+      const response = await CategoryApi.getCategoryTree({ categoryTypeCode: businessTypeCode })
       
       // 处理不同的响应格式
       let categoryTree: any[] = []
@@ -59,11 +60,26 @@ export function useCategorySystem() {
 
       return categoryTree
     } catch (error: any) {
+      const errorMsg = error?.response?.data?.msg || error?.message || '未知错误'
+      const status = error?.response?.status
       console.error('[useCategorySystem] 加载分类树失败:', {
         businessTypeCode,
-        error: error?.message || error
+        error: errorMsg,
+        status,
+        fullError: error
       })
-      throw new Error(`加载分类树失败: ${error?.message || '未知错误'}`)
+      
+      // 如果是 400 错误，可能是参数问题
+      if (status === 400) {
+        throw new Error(`加载分类树失败：${errorMsg}（请检查业务类型代码是否正确）`)
+      }
+      
+      // 如果是 404 错误，可能是接口不存在
+      if (status === 404) {
+        throw new Error(`加载分类树失败：接口不存在（请检查后端服务）`)
+      }
+      
+      throw new Error(`加载分类树失败: ${errorMsg}`)
     }
   }
 

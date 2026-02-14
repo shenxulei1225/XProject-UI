@@ -23,15 +23,15 @@
 <script setup lang="ts">
 import { Icon } from '@/components/Icon'
 import enterIcon from '@/assets/imgs/进入.png'
-import type { BusinessPortalRespVO } from '@/api/system/businessPortal'
+import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
 const props = defineProps<{
-  business: BusinessPortalRespVO
+  business: BusinessTypeDetailRespVO
 }>()
 
 const emit = defineEmits<{
-  (e: 'click', business: BusinessPortalRespVO): void
-  (e: 'edit', business: BusinessPortalRespVO): void
+  (e: 'click', business: BusinessTypeDetailRespVO): void
+  (e: 'edit', business: BusinessTypeDetailRespVO): void
 }>()
 
 const handleClick = () => {

@@ -1,5 +1,6 @@
 import { ref, nextTick } from 'vue'
-import { getBusinessList, createBusiness, updateBusiness, getBusinessPages, deleteBusiness, type BusinessPortalRespVO, type BusinessPortalCreateReqVO, type BusinessPortalCreateRespVO, type BusinessPortalUpdateReqVO, type PageInfo } from '@/api/system/businessPortal'
+import { getBusinessList, createBusiness, type BusinessCreateReqVO, type BusinessCreateRespVO } from '@/api/system/businessPortal'
+import { getBusinessTypeById, type BusinessTypeDetailRespVO } from '@/api/system/businessType'
 import { ElMessage } from 'element-plus'
 import * as MenuApi from '@/api/system/menu'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
@@ -11,7 +12,7 @@ import { useUserStoreWithOut } from '@/store/modules/user'
  * 业务管理 Hook
  */
 export function useBusinessManage() {
-  const businessList = ref<BusinessPortalRespVO[]>([])
+  const businessList = ref<BusinessTypeDetailRespVO[]>([])
   const loading = ref(false)
   const { wsCache } = useCache()
   const permissionStore = usePermissionStoreWithOut()
@@ -72,7 +73,7 @@ export function useBusinessManage() {
   /**
    * 创建业务
    */
-  async function handleCreateBusiness(data: BusinessPortalCreateReqVO): Promise<BusinessPortalCreateRespVO> {
+  async function handleCreateBusiness(data: BusinessCreateReqVO): Promise<BusinessCreateRespVO> {
     try {
       // 1. 创建业务
       const res = await createBusiness(data)
@@ -147,14 +148,39 @@ export function useBusinessManage() {
   /**
    * 更新业务
    */
-  async function handleUpdateBusiness(businessId: number, data: BusinessPortalUpdateReqVO): Promise<void> {
+  async function handleUpdateBusiness(businessId: number, data: { alias?: string; icon?: string; description?: string }): Promise<void> {
     try {
-      await updateBusiness(businessId, data)
+      // 1. 先根据 ID 获取最新的业务类型详情
+      const current = await getBusinessTypeById(businessId)
+      if (!current) {
+        throw new Error('业务不存在')
+      }
+
+      // 2. 组装更新请求体：仅在保持后端字段完整的前提下，覆盖名称/描述/图标等基础信息
+      const payload = {
+        id: current.id,
+        sort: current.sort,
+        name: current.name,
+        code: current.code,
+        parentId: current.parentId ?? null,
+        status: current.status,
+        description: data.description ?? current.description,
+        icon: data.icon ?? current.icon,
+        associationFields: current.associationFields,
+        storageType: current.storageType,
+        dedicatedTableName: current.dedicatedTableName,
+        physicalColumnMapping: current.physicalColumnMapping,
+        enableRuleEngine: current.enableRuleEngine
+      }
+
+      await request.put({
+        url: '/system/business-type/update',
+        data: payload
+      })
+
       await loadBusinessList()
     } catch (error: any) {
       console.error('更新业务失败:', error)
-
-      // 根据错误类型显示不同消息
       let errorMessage = '更新业务失败'
       if (error?.code === 400) {
         errorMessage = error.message || '请求参数错误'
@@ -167,7 +193,6 @@ export function useBusinessManage() {
       } else if (error?.message) {
         errorMessage = error.message
       }
-      
       ElMessage.error(errorMessage)
       throw error
     }
@@ -178,7 +203,10 @@ export function useBusinessManage() {
    */
   async function handleDeleteBusiness(businessId: number): Promise<void> {
     try {
-      await deleteBusiness(businessId)
+      await request.delete({
+        url: '/system/business-type/delete',
+        params: { id: businessId }
+      })
       await loadBusinessList()
     } catch (error: any) {
       console.error('删除业务失败:', error)

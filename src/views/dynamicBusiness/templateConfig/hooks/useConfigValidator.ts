@@ -118,7 +118,9 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
     // API 检查
     try {
       const response = await checkBusinessTypeExists(value)
-      const exists = response?.data ?? response
+      // 响应格式：{ code: 200, data: true/false, msg: "" }
+      // Axios 拦截器在 code === 200 时返回整个 data 对象
+      const exists = typeof response === 'boolean' ? response : (response?.data ?? false)
       
       // 更新缓存
       businessTypeCache.set(value, !!exists)
@@ -133,12 +135,24 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
       }
       
       return []
-    } catch (error) {
+    } catch (error: any) {
       console.error('业务类型检查失败:', error)
+      // 如果是业务错误（如业务类型不存在），不应该返回验证失败
+      // 只有当网络错误或服务器错误时才返回验证失败
+      const errorMsg = error?.response?.data?.msg || error?.message || '未知错误'
+      const status = error?.response?.status
+      
+      // 404 表示接口不存在，应该使用备用方案
+      if (status === 404) {
+        console.warn('业务类型检查接口不存在，跳过验证')
+        // 接口不存在时，不进行验证，允许通过
+        return []
+      }
+      
       return [{
         field: 'businessType',
         rule: 'checkFailed',
-        message: '业务类型验证失败，请稍后重试',
+        message: `业务类型验证失败：${errorMsg}`,
         value
       }]
     }
@@ -208,13 +222,11 @@ export function useConfigValidator(formData: Ref<ConfigFormData>) {
 
   /**
    * 验证字段列表
-   * TODO: 字段配置校验已暂停，后期恢复
    */
   const validateFields = async (): Promise<ValidationError[]> => {
-    // 暂时跳过字段配置校验
+    // 字段选择已迁移到 Tab 配置弹窗（defaultDisplayFields）中进行提醒与引导
+    // 这里不再对 formData.fields 做强制校验，避免用户在页面底部找不到错误来源
     return []
-    // const fields = formData.value.fields
-    // return validateField('fields', fields, VALIDATION_RULES.fields)
   }
 
   /**

@@ -46,16 +46,16 @@ import { ref, reactive, watch, computed } from 'vue'
 import { ElForm } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
 import { IconSelect } from '@/components/Icon'
-import type { BusinessPortalUpdateReqVO, BusinessPortalRespVO } from '@/api/system/businessPortal'
+import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
 const props = defineProps<{
   visible: boolean
-  business?: BusinessPortalRespVO | null
+  business?: BusinessTypeDetailRespVO | null
 }>()
 
 const emit = defineEmits<{
   (e: 'update:visible', visible: boolean): void
-  (e: 'success', data: BusinessPortalUpdateReqVO): void
+  (e: 'success', data: { alias?: string; icon?: string; description?: string }): void
   (e: 'cancel'): void
 }>()
 
@@ -83,13 +83,11 @@ const handleSubmit = async () => {
   if (!props.business) return
 
   loading.value = true
-  const payload: BusinessPortalUpdateReqVO = {
-    name: props.business.name,
+  emit('success', {
     alias: formData.alias?.trim() || undefined,
     icon: formData.icon,
     description: formData.description
-  }
-  emit('success', payload)
+  })
   // 实际的更新逻辑在父组件中处理，loading 状态由父组件控制 / 弹窗关闭时重置
 }
 

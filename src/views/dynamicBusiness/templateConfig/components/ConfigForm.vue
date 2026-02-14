@@ -144,33 +144,11 @@
           
           <el-button type="primary" :icon="CopyDocument" style="width: 48%; margin-left: 4%;" @click="handleReuseTabData">复用已有tab数据</el-button>
         </div>
-        <div v-if="getFieldError('tabs')" class="form-item-error">
+          <div v-if="getFieldError('tabs') && formData.tabs.length === 0" class="form-item-error">
           {{ getFieldError('tabs') }}
         </div>
       </el-form-item>
 
-      <!-- 字段配置 -->
-      <!-- <el-divider content-position="left" >
-        <span class="section-title">字段配置</span>
-      </el-divider>
-
-      <el-form-item label="显示字段" prop="fields" :error="getFieldError('fields')">
-        <div class="field-list">
-          <el-checkbox-group v-model="formData.fields">
-            <el-checkbox
-              v-for="field in availableFields"
-              :key="field.value"
-              :label="field.value"
-              :value="field.value"
-            >
-              {{ field.label }}
-            </el-checkbox>
-          </el-checkbox-group>
-        </div>
-        <div v-if="getFieldError('fields')" class="form-item-error">
-          {{ getFieldError('fields') }}
-        </div>
-      </el-form-item> -->
     </el-form>
 
     <!-- Tab编辑对话框 -->
@@ -255,13 +233,13 @@
           </div>
         </el-form-item>
 
-        <!-- 基础字段选择 -->
         <el-form-item 
           v-if="editingTab.rightContentBusinessType && baseFields.length > 0" 
           label="列表显示字段"
           prop="defaultDisplayFields"
+          required
         >
-          <div class="base-fields-list">
+          <div class="base-fields-list" :class="{ 'has-error': (editingTab.defaultDisplayFields?.length || 0) <= 1 }">
             <el-checkbox-group v-model="editingTab.defaultDisplayFields">
               <el-checkbox 
                 label="name" 
@@ -291,6 +269,9 @@
           </div>
           <div class="form-item-tip">
             选择列表默认显示的字段，勾选的字段将在初始化时默认显示
+          </div>
+          <div v-if="(editingTab.defaultDisplayFields?.length || 0) <= 1" class="form-item-error" style="color: #f56c6c; font-size: 12px; margin-top: 4px;">
+            <el-icon><component :is="Warning" /></el-icon> 必须选择至少一个除“名称”以外的显示字段。
           </div>
         </el-form-item>
         <el-form-item 
@@ -349,13 +330,12 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { Plus, Rank, CopyDocument, Edit } from '@element-plus/icons-vue'
+import { Plus, Rank, CopyDocument, Edit, Warning } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
-import { BusinessTypeApi, type BusinessTypeRespVO } from '@/api/system/businessType'
-import { BusinessTypeBaseFieldApi, type BusinessTypeBaseFieldRespVO } from '@/api/system/businessType'
+import { BusinessTypeApi, BusinessTypeBaseFieldApi, type BusinessTypeRespVO, type BusinessTypeBaseFieldRespVO } from '@/api/system/businessType'
 import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
@@ -589,10 +569,23 @@ const tabRules: FormRules = {
     { required: true, message: '请选择架构模式', trigger: 'change' }
   ],
   leftTreeBusinessType: [
-    { required: true, message: '请选择左侧树业务类型', trigger: 'change' }
+    { required: false, message: '请选择左侧树业务类型', trigger: 'change' }
   ],
   rightContentBusinessType: [
     { required: true, message: '请选择右侧业务对象', trigger: 'change' }
+  ],
+  defaultDisplayFields: [
+    {
+      validator: (_rule, value, callback) => {
+        // value 包含强制的 name；因此要求至少还有 1 个额外字段
+        if (!value || !Array.isArray(value) || value.length <= 1) {
+          callback(new Error('必须选择至少一个除“名称”以外的显示字段'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'change'
+    }
   ],
 }
 
@@ -955,24 +948,25 @@ const handleAliasDialogConfirm = () => {
     (opt) => String(opt.fieldId) === String(field.id) && opt.fieldCode === field.fieldCode
   )
 
-  if (!newAlias) {
-    // 没有别名则删除已有配置
+  if (newAlias) {
     if (idx !== -1) {
-      editingTab.aliasOption.splice(idx, 1)
+      editingTab.aliasOption[idx] = {
+        ...editingTab.aliasOption[idx],
+        alias: newAlias
+      }
+    } else {
+      editingTab.aliasOption.push({
+        fieldCode: field.fieldCode,
+        fieldId: field.id,
+        fieldType: (field as any).dataType || 'string',
+        alias: newAlias
+      })
     }
   } else if (idx !== -1) {
-    editingTab.aliasOption[idx] = {
-      ...editingTab.aliasOption[idx],
-      alias: newAlias
-    }
-  } else {
-    editingTab.aliasOption.push({
-      fieldCode: field.fieldCode,
-      fieldId: field.id,
-      fieldType: (field as any).dataType || 'string',
-      alias: newAlias
-    })
+    // 没有别名则删除已有配置
+    editingTab.aliasOption.splice(idx, 1)
   }
+
 
   aliasDialogVisible.value = false
 }
@@ -1097,6 +1091,7 @@ const validate = async (): Promise<boolean> => {
     await formRef.value.validate()
     return true
   } catch (error) {
+    console.warn('[ConfigForm] 表单校验失败:', error)
     return false
   }
 }
