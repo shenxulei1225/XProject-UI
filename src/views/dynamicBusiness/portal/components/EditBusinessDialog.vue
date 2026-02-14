@@ -9,6 +9,10 @@
         <span>{{ business?.name }}</span>
       </el-form-item>
 
+      <el-form-item label="存储类型">
+        <span>{{ storageTypeLabel }}</span>
+      </el-form-item>
+
       <el-form-item label="业务数据是什么" prop="alias">
         <el-input
           v-model="formData.alias"
@@ -48,6 +52,14 @@ import { Dialog } from '@/components/Dialog'
 import { IconSelect } from '@/components/Icon'
 import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
+/** 存储类型展示文案（与创建时写死的选项一致；含后端可能返回的其它 code） */
+const STORAGE_TYPE_LABELS: Record<string, string> = {
+  GENERIC: '通用表存储',
+  DEDICATED: '专用表存储',
+  DEDICATED_STATIC: '预制专用表存储',
+  DEDICATED_DYNAMIC: '动态专用表存储'
+}
+
 const props = defineProps<{
   visible: boolean
   business?: BusinessTypeDetailRespVO | null
@@ -77,6 +89,11 @@ const formData = reactive<EditFormData>({
   alias: '',
   icon: '',
   description: ''
+})
+
+const storageTypeLabel = computed(() => {
+  const t = props.business?.storageType
+  return t ? (STORAGE_TYPE_LABELS[t] ?? t) : '—'
 })
 
 const handleSubmit = async () => {

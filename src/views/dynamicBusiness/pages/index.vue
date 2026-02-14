@@ -100,7 +100,7 @@
           class="page-card add-card"
           role="button"
           tabindex="0"
-          :class="{ 'is-disabled': !businessMenuId }"
+          :class="{ 'is-disabled': !businessMenuId && false }"
           :aria-disabled="!businessMenuId"
           @click="handleAddPage"
         >
@@ -307,10 +307,10 @@ const handleBack = () => {
  * 添加页面
  */
 const handleAddPage = () => {
-  if (!businessMenuId.value) {
-    ElMessage.warning('该业务还没有创建菜单，无法添加页面')
-    return
-  }
+  // if (!businessMenuId.value) {
+  //   ElMessage.warning('该业务还没有创建菜单，无法添加页面')
+  //   return
+  // }
   if (!businessInfo.value?.code) {
     ElMessage.warning('业务信息不完整，无法添加页面')
     return

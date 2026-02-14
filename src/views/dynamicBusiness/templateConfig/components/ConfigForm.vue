@@ -495,9 +495,9 @@ const rules: FormRules = {
   businessType: [
     { required: true, message: '请选择业务类型', trigger: 'change' }
   ],
-  // parentMenuId: [
-  //   { required: true, message: '请选择', trigger: 'change' }
-  // ],
+  parentMenuId: [
+    { required: true, message: '请选择', trigger: 'change' }
+  ],
   tabs: [
     {
       validator: (_rule, value, callback) => {

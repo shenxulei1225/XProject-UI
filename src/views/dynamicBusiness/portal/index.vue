@@ -107,6 +107,7 @@ import CreateBusinessDialog from './components/CreateBusinessDialog.vue'
 import EditBusinessDialog from './components/EditBusinessDialog.vue'
 import { useBusinessManage } from './hooks/useBusinessManage'
 import type { BusinessTypeDetailRespVO } from '@/api/system/businessType'
+import type { BusinessCreateReqVO } from '@/api/system/businessPortal'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 
 const router = useRouter()
@@ -135,7 +136,7 @@ const showCreateDialog = () => {
   createDialogVisible.value = true
 }
 
-const handleCreateSuccess = async (data: { name: string; code: string; alias?: string; icon?: string; description?: string }) => {
+const handleCreateSuccess = async (data: BusinessCreateReqVO) => {
   await handleCreateBusiness(data)
   createDialogVisible.value = false
   ElMessage.success('业务创建成功')

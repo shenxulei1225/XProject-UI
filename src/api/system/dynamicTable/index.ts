@@ -130,10 +130,10 @@ export const listDynamicTableAuditLogs = (dynamicTableId: number) => {
 // ==================== 业务类型配置 API ====================
 
 /**
- * 获取所有存储类型选项
+ * 获取所有存储类型选项（与后端 BusinessTypeController /config/storage-types 一致）
  */
 export const getStorageTypes = () => {
-  return request.get({ url: '/system/business-type-config/storage-types' })
+  return request.get({ url: '/system/business-type/config/storage-types' })
 }
 
 /**

@@ -24,6 +24,24 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="存储类型" prop="storageType">
+        <el-select
+          v-model="formData.storageType"
+          placeholder="请选择存储类型"
+          style="width: 100%"
+        >
+          <el-option
+            v-for="item in STORAGE_TYPE_OPTIONS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+        <div class="form-tip">
+          通用表存储：多业务共用表；专用表存储：该业务独立表
+        </div>
+      </el-form-item>
+
       <el-form-item label="业务数据是什么" prop="alias">
         <el-input
           v-model="formData.alias"
@@ -58,11 +76,12 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed } from 'vue'
-import { ElForm, ElMessage } from 'element-plus'
+import { ElForm } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
 import { IconSelect } from '@/components/Icon'
 import { pinyin } from 'pinyin-pro'
 import { checkBusinessTypeExists } from '@/api/system/businessType'
+import type { StorageTypeEnum } from '@/api/system/businessPortal'
 
 const props = withDefaults(
   defineProps<{
@@ -87,9 +106,16 @@ const visible = computed({
 const formRef = ref<InstanceType<typeof ElForm>>()
 const loading = ref(false)
 
+/** 存储类型选项（写死：通用表存储、专用表存储） */
+const STORAGE_TYPE_OPTIONS: { value: StorageTypeEnum; label: string }[] = [
+  { value: 'GENERIC', label: '通用表存储' },
+  { value: 'DEDICATED', label: '专用表存储' }
+]
+
 interface CreateBusinessForm {
   name: string
   code: string
+  storageType?: StorageTypeEnum
   alias?: string
   icon?: string
   description?: string
@@ -98,6 +124,7 @@ interface CreateBusinessForm {
 const formData = reactive<CreateBusinessForm>({
   name: '',
   code: '',
+  storageType: 'GENERIC',
   alias: '',
   icon: '',
   description: ''
@@ -216,6 +243,7 @@ const handleClose = () => {
   formRef.value?.resetFields()
   formData.name = ''
   formData.code = ''
+  formData.storageType = 'GENERIC'
   formData.alias = ''
   formData.icon = ''
   formData.description = ''
@@ -226,6 +254,7 @@ watch(() => props.visible, (val) => {
   if (val) {
     formData.name = ''
     formData.code = ''
+    formData.storageType = 'GENERIC'
     formData.alias = ''
     formData.icon = ''
     formData.description = ''

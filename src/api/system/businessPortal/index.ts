@@ -9,9 +9,23 @@ import { getBusinessTypeByCode } from '@/api/system/businessType'
 /**
  * 业务管理Portal创建请求 VO
  */
+/** 存储类型：GENERIC=通用存储，DEDICATED=专用表 */
+export type StorageTypeEnum = 'GENERIC' | 'DEDICATED'
+
+/** 业务状态（与后端 BusinessTypeBaseVO.status 一致：String） */
+export type BusinessStatusEnum = 'active' | 'inactive'
+
 export interface BusinessCreateReqVO {
   name: string
   code: string
+  /** 显示顺序，不传时默认 0（后端 @NotNull） */
+  sort?: number
+  /** 存储类型，不传时默认 GENERIC（后端 @NotBlank） */
+  storageType?: StorageTypeEnum
+  /** 状态，不传时默认 active（后端 @NotNull，String） */
+  status?: BusinessStatusEnum
+  /** 父级业务类型 ID，不传时默认 null（根级） */
+  parentId?: number | null
   /** 别名（仅前端使用，可映射到 description） */
   alias?: string
   icon?: string
@@ -47,9 +61,16 @@ export function getBusinessList() {
 }
 
 export function createBusiness(data: BusinessCreateReqVO) {
+  const payload = {
+    ...data,
+    sort: data.sort ?? 0,
+    storageType: data.storageType ?? 'GENERIC',
+    status: data.status ?? 'active',
+    parentId: data.parentId ?? null
+  }
   return request.post<BusinessCreateRespVO>({
     url: '/system/business-type/create',
-    data
+    data: payload
   })
 }
 
