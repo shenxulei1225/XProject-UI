@@ -94,15 +94,15 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item label="关联名称" prop="relationName">
+        <!-- <el-form-item label="关联名称" prop="relationName">
           <el-input
             v-model="addFormData.relationName"
             placeholder="留空则自动生成"
             clearable
           />
-        </el-form-item>
+        </el-form-item> -->
 
-        <el-form-item label="默认字段名称" prop="defaultFieldName">
+        <el-form-item label="字段名称" prop="defaultFieldName">
           <el-input
             v-model="addFormData.defaultFieldName"
             placeholder="留空则自动生成"

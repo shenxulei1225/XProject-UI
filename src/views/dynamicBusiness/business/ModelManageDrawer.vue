@@ -1531,9 +1531,39 @@ const handleModelInfoSuccess = async (modelId: number, _modelName: string) => {
   // 刷新模型列表
   await loadModelTree()
   
-  // 切换到编辑模式并加载模型数据
-  isPreviewMode.value = false
-  await loadModelForEdit(modelId)
+  // 查找新创建的模型节点
+  const findModelNode = (nodes: any[]): any => {
+    for (const node of nodes) {
+      if (node.id === modelId) {
+        return node
+      }
+      if (node.children && node.children.length > 0) {
+        const found = findModelNode(node.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  
+  const newModelNode = findModelNode(modelTree.value)
+  if (newModelNode) {
+    // 设置选中的节点
+    selectedNode.value = newModelNode
+    isTemplateMode.value = false
+    
+    // 等待DOM更新后选中树节点
+    await nextTick()
+    if (modelTreeRef.value) {
+      modelTreeRef.value.setCurrentKey(modelId)
+    }
+  }
+  
+  // 设置 formData.id，确保字段绑定弹窗能获取到模型ID
+  formData.value.id = modelId
+  
+  // 切换到预览模式并加载模型预览
+  isPreviewMode.value = true
+  await loadModelPreview(modelId)
   
   // 打开字段绑定弹窗
   openFieldBindingDialog()

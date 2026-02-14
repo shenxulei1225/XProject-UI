@@ -57,6 +57,11 @@ export const searchBusinessModel = (params) => {
 //   - defaultValue 默认值（非必填）
 //   - validationRules 验证规则（非必填）
 export const assignFieldsToModel = (data) => {
+  const list = data && Array.isArray(data.fieldAssignments) ? data.fieldAssignments : []
+  // 如果字段分配列表为空，则不调用后端接口，直接返回已完成的 Promise
+  if (list.length === 0) {
+    return Promise.resolve(true)
+  }
   return request.post({ url: '/system/business/models/fields/batch-assign', data })
 }
 
