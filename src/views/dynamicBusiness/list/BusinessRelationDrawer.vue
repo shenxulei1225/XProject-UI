@@ -86,9 +86,6 @@
             >
               <div style="display: flex; justify-content: space-between">
                 <span>{{ target.businessTypeName }}</span>
-                <span style="color: #909399; font-size: 12px">
-                  {{ target.modelCount }} 个Model
-                </span>
               </div>
             </el-option>
           </el-select>

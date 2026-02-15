@@ -2,14 +2,14 @@ const download0 = (data: Blob, fileName: string, mineType: string) => {
   // 创建 blob
   const blob = new Blob([data], { type: mineType })
   // 创建 href 超链接，点击进行下载
-  window.URL = window.URL || window.webkitURL
+  globalThis.URL = globalThis.URL || (globalThis as any).webkitURL
   const href = URL.createObjectURL(blob)
   const downA = document.createElement('a')
   downA.href = href
   downA.download = fileName
   downA.click()
   // 销毁超连接
-  window.URL.revokeObjectURL(href)
+  globalThis.URL.revokeObjectURL(href)
 }
 
 const download = {
@@ -78,7 +78,7 @@ const download = {
     // 从图片的类型信息中 获取具体的文件格式后缀（png、jpeg、webp）
     const suffix = type.split('/')[1]
     // 使用atob()对base64数据进行解码  结果是一个文件数据流 以字符串的格式输出
-    const bstr = window.atob(data[1])
+    const bstr = globalThis.atob(data[1])
     // 获取解码结果字符串的长度
     let n = bstr.length
     // 根据解码结果字符串的长度创建一个等长的整形数字数组
@@ -86,8 +86,8 @@ const download = {
     const u8arr = new Uint8Array(n)
     // 将整形数组的每个元素填充为解码结果字符串对应位置字符的UTF-16 编码单元
     while (n--) {
-      // charCodeAt()：获取给定索引处字符对应的 UTF-16 代码单元
-      u8arr[n] = bstr.charCodeAt(n)
+      // codePointAt()：获取给定索引处字符对应的 UTF-16 代码单元
+      u8arr[n] = bstr.codePointAt(n) ?? 0
     }
 
     // 将File文件对象返回给方法的调用者

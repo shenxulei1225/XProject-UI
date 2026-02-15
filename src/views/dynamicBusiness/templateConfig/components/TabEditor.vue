@@ -39,8 +39,9 @@
             <el-tag size="small" type="info">
               模式: {{ tab.pattern }}
             </el-tag>
-            <el-tag v-if="tab.leftTreeBusinessType" size="small" type="success">
-              业务类型: {{ tab.leftTreeBusinessType }}
+
+            <el-tag v-if="tab.leftTreeCategoryTypeCode" size="small" type="warning">
+              分类类型: {{ tab.leftTreeCategoryTypeCode }}
             </el-tag>
             <el-tag size="small" type="primary">
               显示顺序: {{ tab.displayOrder + 1 }}
@@ -106,14 +107,33 @@
             style="width: 100%"
           >
             <el-option
-              v-for="type in businessTypes"
+              v-for="type in businessTypeOptions"
               :key="type.value"
               :label="type.label"
               :value="type.value"
             />
           </el-select>
           <div class="form-item-tip">
-            如果不选择，将使用页面的业务类型
+            用于模型、实体相关的业务维度。
+          </div>
+        </el-form-item>
+
+        <el-form-item label="左树分类类型" prop="leftTreeCategoryTypeCode">
+          <el-select
+            v-model="editingTab.leftTreeCategoryTypeCode"
+            placeholder="请选择分类类型（解耦后使用）"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="type in categoryTypeOptions"
+              :key="type.value"
+              :label="type.label"
+              :value="type.value"
+            />
+          </el-select>
+          <div class="form-item-tip">
+            用于左侧树的分类加载。如果不选择，加载左树时将报错（严格模式）。
           </div>
         </el-form-item>
       </el-form>
@@ -127,12 +147,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, onMounted, nextTick } from 'vue'
+import { ref, reactive, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { Plus, Rank } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
+import { BusinessTypeApi } from '@/api/system/businessType'
+import { CategoryTypeApi } from '@/api/system/categoryType'
 
 /**
  * 组件属性
@@ -140,8 +162,6 @@ import type { TabConfig } from '@/api/system/pageTemplate'
 interface Props {
   /** Tab列表 */
   modelValue: TabConfig[]
-  /** 业务类型选项 */
-  businessTypes?: Array<{ label: string; value: string }>
 }
 
 /**
@@ -152,15 +172,37 @@ interface Emits {
   (e: 'update:modelValue', value: TabConfig[]): void
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  businessTypes: () => [
-    { label: '设备', value: 'equipment' },
-    { label: '区域', value: 'region' },
-    { label: '人员', value: 'personnel' }
-  ]
-})
-
+const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
+
+// 选项数据源
+const businessTypeOptions = ref<Array<{ label: string; value: string }>>([])
+const categoryTypeOptions = ref<Array<{ label: string; value: string }>>([])
+
+/**
+ * 加载选项数据
+ */
+const loadOptions = async () => {
+  try {
+    const [bizList, catList] = await Promise.all([
+      BusinessTypeApi.getList(),
+      CategoryTypeApi.getEnabledList()
+    ])
+    
+    businessTypeOptions.value = bizList.map(item => ({
+      label: item.label,
+      value: item.value
+    }))
+    
+    categoryTypeOptions.value = catList.map(item => ({
+      label: item.name,
+      value: item.code
+    }))
+  } catch (error) {
+    console.error('[TabEditor] 加载选项失败:', error)
+    ElMessage.error('加载业务或分类类型选项失败')
+  }
+}
 
 // Tab列表
 const tabs = ref<TabConfig[]>([])
@@ -186,6 +228,7 @@ const editingTab = reactive<TabConfig>({
   name: '',
   pattern: 'A',
   leftTreeBusinessType: '',
+  leftTreeCategoryTypeCode: '',
   displayOrder: 0
 })
 
@@ -332,8 +375,9 @@ const handleSaveTab = async () => {
   }
 }
 
-// 组件挂载后初始化拖拽
+// 组件挂载后初始化拖拽和加载选项
 onMounted(() => {
+  loadOptions()
   nextTick(() => {
     initSortable()
   })

@@ -5,6 +5,19 @@ import { getMenu, type MenuVO } from '@/api/system/menu'
 import { getBusinessTypeByCode, getBusinessTypeById, type BusinessTypeDetailRespVO } from '@/api/system/businessType'
 
 /**
+ * 页面信息接口
+ */
+export interface PageInfo {
+  id: number
+  name: string
+  path: string
+  menuId: number
+  pageConfigId: number
+  pattern?: string
+  createTime?: number
+}
+
+/**
  * 页面管理 Hook
  */
 export function usePageManage() {
@@ -105,8 +118,8 @@ export function usePageManage() {
       } finally {
         loading.value = false
       }
-    } catch (action) {
-      if (action === 'cancel') {
+    } catch (error_) {
+      if (error_ === 'cancel') {
         ElMessage.info('已取消删除')
       }
     }
@@ -144,8 +157,8 @@ export function usePageManage() {
       } finally {
         loading.value = false
       }
-    } catch (action) {
-      if (action === 'cancel') {
+    } catch (error_) {
+      if (error_ === 'cancel') {
         ElMessage.info('已取消删除')
       }
       return false

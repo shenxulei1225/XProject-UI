@@ -7,7 +7,7 @@
  */
 
 import { PageConfigApi } from '@/api/system/pageConfig'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { getBusinessList } from '@/api/system/businessPortal'
 import { ElMessage } from 'element-plus'
 

@@ -63,9 +63,10 @@ export interface TabConfig {
   /** Tab名称 */
   name: string
   /** 架构模式 */
-  pattern: 'A' | 'B' | 'C' | 'D'
-  /** 左侧树业务类型 */
-  leftTreeBusinessType?: string
+  pattern: 'A' | 'B' | 'C' 
+
+  /** 左侧树分类类型代码（用于左树分类加载，解耦后使用） */
+  leftTreeCategoryTypeCode?: string
   /** 右侧内容业务类型（实体列表的业务类型），如果未设置则使用页面级别的businessType */
   rightContentBusinessType?: string
   /** 显示顺序 */

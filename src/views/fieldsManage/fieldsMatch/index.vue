@@ -360,7 +360,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Rank, Edit, Delete } from '@element-plus/icons-vue'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as FieldApi from '@/api/fields'
 import { getDictDataPage } from '@/api/system/dict/dict.data'

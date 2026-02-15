@@ -247,7 +247,7 @@ import { ElMessage } from 'element-plus'
 import { Download, UploadFilled, Loading, ArrowDown } from '@element-plus/icons-vue'
 import * as BusinessModelApi from '@/api/businessModels'
 import * as BusinessEntityApi from '@/api/businessEntities'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import download from '@/utils/download'
 
 const props = defineProps({

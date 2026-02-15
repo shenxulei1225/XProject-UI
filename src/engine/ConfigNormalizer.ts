@@ -160,16 +160,21 @@ export class ConfigNormalizer {
       // 否则，只有第一个视图才默认为默认视图
       const isDefault = v.isDefault === true || (v.isDefault === undefined && index === 0)
 
+      // 自动计算分类类型代码，增加回退逻辑以支持旧配置
+      // 优先级：视图级分类代码 > 视图级通用分类代码 > 视图级业务类型 > 页面级业务类型
+      const categoryTypeCode = (v as any).leftTreeCategoryTypeCode || 
+                              (v as any).categoryTypeCode || 
+                              v.leftTreeBusinessType || 
+                              (config as any).config?.businessType || 
+                              undefined
+
       // 调试日志：检查原始视图配置是否包含第一级别分类字段和右侧业务类型
       if (index === 0) {
         console.log('[ConfigNormalizer] 处理第一个视图配置:', {
           viewId: v.id,
           viewName: v.name,
-          originalTopLevelCategoryId: (v as any).topLevelCategoryId,
-          originalCategorySystemName: (v as any).categorySystemName,
-          originalRightContentBusinessType: (v as any).rightContentBusinessType, // 新增
-          allKeys: Object.keys(v),
-          fullView: JSON.parse(JSON.stringify(v))
+          computedCategoryTypeCode: categoryTypeCode,
+          allKeys: Object.keys(v)
         })
       }
 
@@ -178,7 +183,9 @@ export class ConfigNormalizer {
         name: v.name,
         pattern: v.pattern || 'B', // 默认使用模式B
         leftTreeBusinessType: v.leftTreeBusinessType || undefined,
-        rightContentBusinessType: (v as any).rightContentBusinessType || undefined, // 新增：右侧内容业务类型
+        leftTreeCategoryTypeCode: categoryTypeCode,
+        categoryTypeCode: (v as any).categoryTypeCode || undefined,
+        rightContentBusinessType: (v as any).rightContentBusinessType || (config as any).config?.businessType || undefined,
         isDefault,
         // 保留第一级别分类相关字段
         topLevelCategoryId: (v as any).topLevelCategoryId,

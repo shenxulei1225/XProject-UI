@@ -145,7 +145,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { Plus, Edit, Delete } from '@element-plus/icons-vue'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import * as BusinessModelApi from '@/api/businessModels'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import { useMessage } from '@/hooks/web/useMessage'

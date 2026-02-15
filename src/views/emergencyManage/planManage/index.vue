@@ -157,7 +157,7 @@
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as PlanApi from '@/api/emergency/plan'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import PlanForm from './PlanForm.vue'
 import CategoryDrawer from '@/views/system/category/CategoryDrawer.vue'
 import GuideButton from '../components/GuideButton.vue'
@@ -207,7 +207,7 @@ const expandedKeys = ref<string[]>(['all'])
 /** 获取预案分类树数据（使用业务分类 businessTypeCode = 'emergency_event'） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: BUSINESS_TYPE_CODE })
+    const data = await CategoryApi.getCategoryTree({ categoryTypeCode: BUSINESS_TYPE_CODE })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {

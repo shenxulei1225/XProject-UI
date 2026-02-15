@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed } from 'vue'
-import { ElForm, ElMessage } from 'element-plus'
+import { ElForm } from 'element-plus'
 import { Dialog } from '@/components/Dialog'
 import { IconSelect } from '@/components/Icon'
 import { pinyin } from 'pinyin-pro'
@@ -104,7 +104,7 @@ const formData = reactive<CreateBusinessForm>({
 })
 
 // 异步验证：业务名称唯一性
-const validateNameUnique = async (rule: any, value: string, callback: any) => {
+const validateNameUnique = (_rule: any, value: string, callback: any) => {
   if (!value) {
     callback()
     return
@@ -115,20 +115,27 @@ const validateNameUnique = async (rule: any, value: string, callback: any) => {
 }
 
 // 异步验证：业务类型代码唯一性
-const validateCodeUnique = async (rule: any, value: string, callback: any) => {
+const validateCodeUnique = (_rule: any, value: string, callback: any) => {
   if (!value) {
     callback()
     return
   }
   
   try {
-    const exists = await checkBusinessTypeExists(value)
-    if (exists) {
-      callback(new Error('业务类型代码已存在'))
-    } else {
-      callback()
-    }
+    checkBusinessTypeExists(value)
+      .then((exists) => {
+        if (exists) {
+          callback(new Error('业务类型代码已存在'))
+        } else {
+          callback()
+        }
+      })
+      .catch((error) => {
+        console.error('Validate code unique error:', error)
+        callback(new Error('校验失败，请重试'))
+      })
   } catch (error) {
+    console.error('Validate code unique error:', error)
     callback(new Error('校验失败，请重试'))
   }
 }
@@ -172,13 +179,13 @@ function generateCode(name: string): string {
   }).join('_').toLowerCase()
   
   // 移除特殊字符，只保留字母、数字和下划线
-  code = code.replace(/[^a-z0-9_]/g, '')
+  code = code.replaceAll(/[^a-z0-9_]/g, '')
   
   // 移除连续的下划线
-  code = code.replace(/_+/g, '_')
+  code = code.replaceAll(/_+/g, '_')
   
   // 移除开头和结尾的下划线
-  code = code.replace(/^_+|_+$/g, '')
+  code = code.replaceAll(/(^_+)|(_+$)/g, '')
   
   // 确保以字母开头
   if (!/^[a-z]/.test(code)) {

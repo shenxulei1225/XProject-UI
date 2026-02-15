@@ -76,9 +76,8 @@ interface ExistingViewConfig {
   pageName: string;
   viewName: string;
   businessType: string;
-  leftTreeBusinessType?: string;
   rightContentBusinessType?: string; // 新增：右侧内容业务类型
-  pattern: 'A' | 'B' | 'C' | 'D';
+  pattern: 'A' | 'B' | 'C' ;
   categorySystemName?: string;
   topLevelCategoryId?: number | string | null;
   fields?: string[];
@@ -134,6 +133,12 @@ const formData = ref<ConfigFormData>({
 
 // 应用状态
 const applying = ref(false);
+const savingDraft = ref(false);
+
+// 模式判断
+const isDraftMode = computed(() => !!props.configId && !props.menuId);
+const isEditMode = computed(() => !!(props.configId && props.menuId));
+const isCreateMode = computed(() => !props.configId);
 
 // 初始化状态
 const initializing = ref(false);
@@ -211,7 +216,6 @@ const initFromTemplate = async () => {
           id: tabId,
           name: view.viewName || '',
           pattern: view.pattern || 'A',
-          leftTreeBusinessType: view.leftTreeBusinessType || view.businessType,
           rightContentBusinessType: view.rightContentBusinessType || view.businessType, // 新增：优先使用视图配置的，否则使用来源业务的
           displayOrder: index,
         };
@@ -236,7 +240,6 @@ const initFromTemplate = async () => {
             id: tabId,
             name: view.name || '',
             pattern: view.pattern || 'A',
-            leftTreeBusinessType: view.leftTreeBusinessType,
             rightContentBusinessType: view.rightContentBusinessType, // 新增：支持从已有配置加载
             displayOrder: view.displayOrder ?? index,
             defaultDisplayFields: (view as any).defaultDisplayFields || undefined, // 支持从已有配置加载默认显示字段
@@ -273,7 +276,6 @@ const loadExistingConfig = async () => {
           id: view.id || ('tab-' + index),
           name: view.name || '',
           pattern: view.pattern || 'A',
-          leftTreeBusinessType: view.leftTreeBusinessType || '',
           rightContentBusinessType: view.rightContentBusinessType || '',
           defaultDisplayFields: view.defaultDisplayFields || [],
           displayOrder: view.displayOrder ?? index,
@@ -598,7 +600,7 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
     id: view.id,
     name: view.name,
     pattern: view.pattern,
-    leftTreeBusinessType: view.leftTreeBusinessType,
+    leftTreeCategoryTypeCode: (view as any).leftTreeCategoryTypeCode, // 新增：左侧树分类类型
     rightContentBusinessType: view.rightContentBusinessType|| pageConfig.businessType , // 新增：右侧内容业务类型--（(1.27晚，whq注释,加了个businessType，是为了能够在绑定关联数据时，将这些右侧数据为绑定业务的分类视角收集起来，不然左侧分类没法选）
     displayOrder: view.displayOrder,
     // ✅ 关键：包含 topLevelCategoryId 和 categorySystemName
@@ -645,7 +647,6 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
         id: t.id,
         name: t.name,
         pattern: t.pattern,
-        leftTreeBusinessType: t.leftTreeBusinessType,
         rightContentBusinessType: t.rightContentBusinessType, // 新增
         displayOrder: t.displayOrder,
         topLevelCategoryId: t.topLevelCategoryId,
@@ -707,7 +708,6 @@ const applyTemplateToBackend = async (pageConfig: PageConfig) => {
           id: t.id,
           name: t.name,
           pattern: t.pattern,
-          leftTreeBusinessType: t.leftTreeBusinessType,
           rightContentBusinessType: t.rightContentBusinessType, // 新增
           hasTopLevelCategoryId: !!t.topLevelCategoryId,
           topLevelCategoryId: t.topLevelCategoryId

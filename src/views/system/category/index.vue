@@ -19,28 +19,28 @@
       @add="handleAdd"
     >
       <template #left-panel>
-        <div class="business-type-filter">
+        <div class="category-type-filter">
           <div class="filter-title">
-            <span>业务分类</span>
+            <span>分类类型</span>
             <el-button
               type="primary"
               
               size="small"
               :icon="Plus"
-              @click="handleCreateBusinessType"
+              @click="handleCreateCategoryType"
             >
               新增
             </el-button>
           </div>
-          <div class="business-type-list">
+          <div class="category-type-list">
             <div
-              v-for="item in businessTypeOptions"
+              v-for="item in categoryTypeOptions"
               :key="item.value"
               :class="[
-                'business-type-item',
-                queryParams.businessTypeCode === item.value ? 'is-active' : ''
+                'category-type-item',
+                queryParams.categoryTypeCode === item.value ? 'is-active' : ''
               ]"
-              @click="handleBusinessTypeChange(item.value)"
+              @click="handleCategoryTypeChange(item.value)"
             >
               {{ item.label }}
             </div>
@@ -61,7 +61,7 @@
         <el-button
           link
           type="primary"
-          @click="openForm('update', row.id, row.businessTypeCode)"
+          @click="openForm('update', row.id, row.categoryTypeCode)"
         >
           编辑
         </el-button>
@@ -72,12 +72,12 @@
 
   <CategoryDrawer
     ref="drawerRef"
-    :business-type-options="businessTypeOptions"
-    :default-business-type="queryParams.businessTypeCode as string"
+    :category-type-options="categoryTypeOptions"
+    :default-category-type-code="queryParams.categoryTypeCode as string"
     @success="handleRefresh"
   />
 
-  <DictDataForm ref="dictDataFormRef" @success="handleBusinessTypeCreated" />
+  <DictDataForm ref="dictDataFormRef" @success="handleCategoryTypeCreated" />
 </template>
 
 <script lang="ts" setup>
@@ -86,7 +86,7 @@ import { formatDate } from '@/utils/formatTime'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getDictOptions } from '@/utils/dict'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import CategoryDrawer from './CategoryDrawer.vue'
 import DictDataForm from '@/views/system/dict/data/DictDataForm.vue'
 import { Plus } from '@element-plus/icons-vue'
@@ -95,7 +95,7 @@ interface CategoryVO {
   id?: number
   name: string
   parentId?: number | null
-  businessTypeCode: string | number
+  categoryTypeCode: string | number
   sort?: number
   description?: string
   status?: number
@@ -113,34 +113,34 @@ const queryParams = reactive<{
   pageNo: number
   pageSize: number
   name: string
-  businessTypeCode: string | number
+  categoryTypeCode: string | number
   status: string | number
 }>({
   pageNo: 1,
   pageSize: 10,
   name: '',
-  businessTypeCode: '',
+  categoryTypeCode: '',
   status: ''
 })
 
-// 业务类型选项（从字典中获取 dictType=business_type 的数据）
-const businessTypeOptions = ref<any[]>([])
+// 分类类型选项（从字典中获取 dictType=business_type 的数据，虽然字典名还没改，但逻辑上它现在服务于分类类型）
+const categoryTypeOptions = ref<any[]>([])
 
-// 加载业务类型选项（从字典中获取 dictType=business_type 的数据）
-const loadBusinessTypeOptions = async () => {
+// 加载分类类型选项
+const loadCategoryTypeOptions = async () => {
   try {
     const dictOptions = getDictOptions(DICT_TYPE.BUSINESS_TYPE)
     console.log('dictOptions', dictOptions)
-    businessTypeOptions.value = dictOptions.map((item) => ({
+    categoryTypeOptions.value = dictOptions.map((item) => ({
       label: item.label,
       value: item.value
     }))
-    queryParams.businessTypeCode = businessTypeOptions.value?.[0]?.value || ''
-    console.log('queryParams.businessTypeCode', queryParams.businessTypeCode)
+    queryParams.categoryTypeCode = categoryTypeOptions.value?.[0]?.value || ''
+    console.log('queryParams.categoryTypeCode', queryParams.categoryTypeCode)
     getList()
   } catch (error) {
-    console.error('加载业务类型失败:', error)
-    businessTypeOptions.value = []
+    console.error('加载分类类型失败:', error)
+    categoryTypeOptions.value = []
   }
 }
 
@@ -189,7 +189,7 @@ const buildParentNameMap = (tree: any[]) => {
 
 const loadCategoryTree = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: '' })
+    const data = await CategoryApi.getCategoryTree({ categoryTypeCode: '' })
     const tree = Array.isArray(data) ? data : data?.list || []
     categoryTree.value = tree
     buildParentNameMap(tree)
@@ -255,7 +255,7 @@ const handleSearch = (params: Record<string, any>) => {
 const handleReset = () => {
   queryParams.pageNo = 1
   queryParams.name = ''
-  queryParams.businessTypeCode = businessTypeOptions.value?.[0]?.value || ''
+  queryParams.categoryTypeCode = categoryTypeOptions.value?.[0]?.value || ''
   queryParams.status = ''
   getList()
 }
@@ -274,13 +274,13 @@ const drawerRef = ref()
 const openForm = (
   type: 'create' | 'update',
   id?: number,
-  businessTypeCode?: string | number,
+  categoryTypeCode?: string | number,
   parentId?: number | null,
   sort?: number
 ) => {
-  drawerRef.value?.open(type, id, businessTypeCode, parentId, sort)
+  drawerRef.value?.open(type, id, categoryTypeCode, parentId, sort)
 }
-const handleAdd = () => openForm('create', undefined, queryParams.businessTypeCode)
+const handleAdd = () => openForm('create', undefined, queryParams.categoryTypeCode)
 const handleAddChild = (row: CategoryVO) => {
   // 计算该父节点下所有子节点的最大sort值
   let maxSort = 0
@@ -292,30 +292,30 @@ const handleAddChild = (row: CategoryVO) => {
   }
   // sort自增
   const nextSort = maxSort + 1
-  openForm('create', undefined, row.businessTypeCode, (row.id ?? null) as number | null, nextSort)
+  openForm('create', undefined, row.categoryTypeCode, (row.id ?? null) as number | null, nextSort)
 }
 
-const handleBusinessTypeChange = (value: string | number) => {
+const handleCategoryTypeChange = (value: string | number) => {
   queryParams.pageNo = 1
-  queryParams.businessTypeCode = value
+  queryParams.categoryTypeCode = value
   getList()
 }
 
 const dictDataFormRef = ref()
-const handleCreateBusinessType = () => {
+const handleCreateCategoryType = () => {
   dictDataFormRef.value?.open('create', undefined, DICT_TYPE.BUSINESS_TYPE)
 }
-const handleBusinessTypeCreated = async () => {
-  // 重新加载业务类型列表
-  await loadBusinessTypeOptions()
+const handleCategoryTypeCreated = async () => {
+  // 重新加载分类类型列表
+  await loadCategoryTypeOptions()
   // 刷新列表
   handleRefresh()
 }
 
-const setDefaultBusinessType = () => {
-  const defaultCode = businessTypeOptions.value?.[0]?.value
-  if (defaultCode && !queryParams.businessTypeCode) {
-    queryParams.businessTypeCode = defaultCode
+const setDefaultCategoryType = () => {
+  const defaultCode = categoryTypeOptions.value?.[0]?.value
+  if (defaultCode && !queryParams.categoryTypeCode) {
+    queryParams.categoryTypeCode = defaultCode
   }
 }
 
@@ -331,7 +331,7 @@ const handleDelete = async (row: CategoryVO) => {
     await message.delConfirm(content)
     const obj = {
       id: row.id,
-      businessTypeCode: row.businessTypeCode,
+      categoryTypeCode: row.categoryTypeCode,
       // 删除时显式传递是否级联删除
       cascade: hasChildren ? true : false
     }
@@ -355,15 +355,15 @@ const formatCreateTime = (val: any) => {
 }
 
 onMounted(async () => {
-  // 先加载业务类型选项
-  await loadBusinessTypeOptions()
-  setDefaultBusinessType()
+  // 先加载分类类型选项
+  await loadCategoryTypeOptions()
+  setDefaultCategoryType()
   await handleRefresh()
 })
 </script>
 
 <style scoped lang="scss">
-.business-type-filter {
+.category-type-filter {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -377,13 +377,13 @@ onMounted(async () => {
   color: #333;
 }
 
-.business-type-list {
+.category-type-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.business-type-item {
+.category-type-item {
   padding: 8px 10px;
   border-radius: 6px;
   cursor: pointer;
@@ -393,12 +393,12 @@ onMounted(async () => {
   transition: all 0.15s ease-in-out;
 }
 
-.business-type-item:hover {
+.category-type-item:hover {
   background: #eef1f6;
   color: #2f7ae5;
 }
 
-.business-type-item.is-active {
+.category-type-item.is-active {
   background: #e6f0ff;
   color: #2f7ae5;
   font-weight: 500;

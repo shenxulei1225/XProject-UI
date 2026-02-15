@@ -12,7 +12,7 @@
  */
 
 import { PageConfigApi } from '@/api/system/pageConfig'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { getBusinessList } from '@/api/system/businessPortal'
 import { CommonStatusEnum } from '@/utils/constants'
 import { pinyin } from 'pinyin-pro'
@@ -34,7 +34,7 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
       
       // 方法1: 尝试从 Vue Router 获取
       try {
-        const router = (window as any).__VUE_ROUTER__
+        const router = (globalThis as any).__VUE_ROUTER__
         if (router?.currentRoute?.value) {
           const route = router.currentRoute.value
           const metaId = (route.meta as any)?.id
@@ -53,7 +53,7 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
 
       // 方法2: 尝试从 URL 参数获取
       if (!currentMenuId) {
-        const urlParams = new URLSearchParams(window.location.search)
+        const urlParams = new URLSearchParams(globalThis.location.search)
         const menuIdParam = urlParams.get('menuId')
         if (menuIdParam) {
           currentMenuId = Number(menuIdParam)
@@ -65,7 +65,7 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
       if (!currentMenuId) {
         try {
           // 尝试从 Vue 应用的全局属性获取
-          const app = (window as any).__VUE_APP__
+          const app = (globalThis as any).__VUE_APP__
           if (app?.config?.globalProperties?.$route) {
             const route = app.config.globalProperties.$route
             const metaId = route?.meta?.id
@@ -101,7 +101,7 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
         try {
           // 从 URL 路径中提取业务类型代码
           // 例如：/dynamicBusiness/equipment -> equipment
-          const pathMatch = window.location.pathname.match(/\/dynamicBusiness\/([^\/\?]+)/)
+          const pathMatch = globalThis.location.pathname.match(/\/dynamicBusiness\/([^\/\?]+)/)
           if (pathMatch && pathMatch[1]) {
             const businessTypeCode = pathMatch[1]
             console.log('[addTopCategoryToRegionView] 从 URL 路径提取到业务类型代码:', businessTypeCode)
@@ -183,13 +183,13 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
           return pageConfig
         }
       } catch (error) {
-        console.warn('[addTopCategoryToRegionView] 现有 topLevelCategoryId 对应的分类不存在，将创建新分类')
+        console.warn('[addTopCategoryToRegionView] 获取 topLevelCategoryId 对应分类失败，将创建新分类', error)
       }
     }
 
     // 5. 获取所有 region 业务类型的分类
     const allCategoryList = await CategoryApi.getCategoryList({ 
-      businessTypeCode: 'region'
+      categoryTypeCode: 'region'
     })
 
     const allCategories = Array.isArray(allCategoryList) 
@@ -223,8 +223,9 @@ export async function addTopCategoryToRegionView(menuId?: number): Promise<any> 
       console.log('[addTopCategoryToRegionView] 未找到根分类，创建新的根分类...')
       
       const categorySystemName = '区域分类'
-      const categoryCode = String(pinyin(categorySystemName, { toneType: 'none', type: 'all' }))
-        .replace(/\s+/g, '_')
+      const categoryCode = pinyin(categorySystemName, { 
+        toneType: 'none'
+      }).replaceAll(/\s+/g, '_')
         .toLowerCase()
 
       const categoryPayload: any = {
@@ -350,7 +351,7 @@ export async function getCurrentMenuId(): Promise<number | null> {
 
   // 方法1: 从 Vue Router 获取
   try {
-    const router = (window as any).__VUE_ROUTER__
+    const router = (globalThis as any).__VUE_ROUTER__
     if (router?.currentRoute?.value) {
       const route = router.currentRoute.value
       const metaId = (route.meta as any)?.id
@@ -365,7 +366,7 @@ export async function getCurrentMenuId(): Promise<number | null> {
   }
 
   // 方法2: 从 URL 参数获取
-  const urlParams = new URLSearchParams(window.location.search)
+  const urlParams = new URLSearchParams(globalThis.location.search)
   const menuIdParam = urlParams.get('menuId')
   if (menuIdParam) {
     menuId = Number(menuIdParam)
@@ -375,7 +376,7 @@ export async function getCurrentMenuId(): Promise<number | null> {
 
   // 方法3: 从 Vue 应用实例获取
   try {
-    const app = (window as any).__VUE_APP__
+    const app = (globalThis as any).__VUE_APP__
     if (app?.config?.globalProperties?.$route) {
       const route = app.config.globalProperties.$route
       const metaId = route?.meta?.id
@@ -391,9 +392,8 @@ export async function getCurrentMenuId(): Promise<number | null> {
 
   // 方法4: 通过业务类型代码查找（从 URL 路径）
   try {
-    const pathMatch = window.location.pathname.match(/\/dynamicBusiness\/([^\/\?]+)/)
-    if (pathMatch && pathMatch[1]) {
-      const businessTypeCode = pathMatch[1]
+    const businessTypeCode = globalThis.location.pathname.match(/\/dynamicBusiness\/([^/]+)/)?.[1]
+    if (businessTypeCode) {
       console.log('从 URL 路径提取到业务类型代码:', businessTypeCode)
       
       const businessList = await getBusinessList()
@@ -427,7 +427,7 @@ export async function getCurrentMenuId(): Promise<number | null> {
  * - window.addRegionViewTopCategory(menuId)
  * - window.getCurrentMenuId()  // 获取当前菜单ID
  */
-if (typeof window !== 'undefined') {
-  (window as any).addRegionViewTopCategory = addTopCategoryToRegionView
-  ;(window as any).getCurrentMenuId = getCurrentMenuId
+if (typeof globalThis.window !== 'undefined') {
+  ;(globalThis.window as any).addRegionViewTopCategory = addTopCategoryToRegionView
+  ;(globalThis.window as any).getCurrentMenuId = getCurrentMenuId
 }

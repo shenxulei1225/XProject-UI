@@ -290,7 +290,7 @@ import type { ArchitecturePattern } from '@/types/pattern-config'
 import { getPatternDefaults, updatePagePatternConfig } from '@/config/pattern-config-map'
 import { CommonStatusEnum, SystemMenuTypeEnum } from '@/utils/constants'
 import { ElLoading } from 'element-plus'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { pinyin } from 'pinyin-pro'
 
 const { wsCache } = useCache()

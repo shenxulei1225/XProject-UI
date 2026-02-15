@@ -838,6 +838,17 @@ const remainingRouter: AppRouteRecordRaw[] = [
           hidden: true
         },
         component: () => import('@/views/dynamicBusiness/pages/index.vue')
+      },
+      {
+        path: 'page-preview/:configId',
+        name: 'PageConfigPreview',
+        meta: {
+          title: '页面配置预览',
+          icon: 'ep:view',
+          hidden: true,
+          noTagsView: false
+        },
+        component: () => import('@/views/system/pageConfig/Preview.vue')
       }
     ]
   },

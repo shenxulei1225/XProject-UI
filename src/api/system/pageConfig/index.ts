@@ -14,7 +14,7 @@ export interface DataManagementConfig {
   /** 本页面右侧列表使用的业务类型编码 */
   businessType?: string
   /** 架构模式 (A/B/C/D) */
-  pattern: 'A' | 'B' | 'C' | 'D'
+  pattern: 'A' | 'B' | 'C' 
   /** 左侧树类型 */
   leftTreeType: 'category' | 'category-model'
   /** 右侧内容类型 */
@@ -102,13 +102,51 @@ export interface PageConfigSaveReqVO {
 }
 
 /**
- * 更新页面配置内容请求 VO
+ * 页面配置更新配置内容请求 VO（按菜单ID）
  */
 export interface PageConfigUpdateConfigReqVO {
   /** 关联菜单ID */
   menuId: number
   /** 配置内容(JSON) */
   config: Record<string, any>
+}
+
+/**
+ * 页面配置草稿创建请求 VO
+ */
+export interface PageConfigDraftCreateReqVO {
+  /** 配置代码 */
+  configCode?: string
+  /** 页面类型 */
+  pageType: string
+  /** 配置内容(JSON) */
+  config?: Record<string, any>
+}
+
+/**
+ * 页面配置更新配置内容请求 VO（按配置ID）
+ */
+export interface PageConfigUpdateConfigByIdReqVO {
+  /** 页面配置ID */
+  id: number
+  /** 配置内容(JSON) */
+  config: Record<string, any>
+}
+
+/**
+ * 页面配置发布请求 VO
+ */
+export interface PageConfigPublishReqVO {
+  /** 页面配置ID */
+  pageConfigId: number
+  /** 页面名称 */
+  pageName: string
+  /** 业务类型代码 */
+  businessType: string
+  /** 父菜单ID */
+  parentMenuId?: number
+  /** 菜单图标 */
+  icon?: string
 }
 
 /**
@@ -171,6 +209,27 @@ export const PageConfigApi = {
   updatePageConfigContent: async (data: PageConfigUpdateConfigReqVO): Promise<boolean> => {
     return await request.put({
       url: '/system/page-config/update-config',
+      data
+    })
+  },
+
+  createDraft: async (data: PageConfigDraftCreateReqVO): Promise<number> => {
+    return await request.post({
+      url: '/system/page-config/create-draft',
+      data
+    })
+  },
+
+  updatePageConfigById: async (data: PageConfigUpdateConfigByIdReqVO): Promise<boolean> => {
+    return await request.put({
+      url: '/system/page-config/update-config-by-id',
+      data
+    })
+  },
+
+  publish: async (data: PageConfigPublishReqVO): Promise<number> => {
+    return await request.post({
+      url: '/system/page-config/publish',
       data
     })
   },

@@ -279,7 +279,7 @@ import { useMessage } from '@/hooks/web/useMessage'
 import { useI18n } from '@/hooks/web/useI18n'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
 
 
@@ -466,7 +466,7 @@ const loadCategoryTree = async () => {
       categoryTree.value = []
       return
     }
-    const res = await CategoryApi.getCategoryTree({ businessTypeCode: businessCode })
+    const res = await CategoryApi.getCategoryTree({ categoryTypeCode: businessCode })
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
     const normalizedTreeData = normalizeTreeData(treeData)

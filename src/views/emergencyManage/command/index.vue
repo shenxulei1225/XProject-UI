@@ -86,7 +86,7 @@
 <script lang="ts" setup>
 import { formatDate } from '@/utils/formatTime'
 import * as CommandApi from '@/api/emergency/command'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
@@ -135,7 +135,7 @@ const treeRef = ref()
 /** 获取预案分类树数据（使用业务分类 businessTypeCode = 'emergency_event'） */
 const getPlanCategoryTreeOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'emergency_event' })
+    const data = await CategoryApi.getCategoryTree({ categoryTypeCode: 'emergency_event' })
     // 如果返回的是树形数据，直接使用；否则使用 handleTree 转换
     let treeData: any[] = []
     if (Array.isArray(data) && data.length > 0 && data[0].children) {

@@ -135,7 +135,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import * as BusinessEntityApi from '@/api/businessEntities'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { PageConfigApi } from '@/api/system/pageConfig'
 import { EntityQueryScene, type EntityQueryParams } from '@/types/entity-query-scene'
 
@@ -144,6 +144,8 @@ defineOptions({ name: 'RefMultiEntitySelector' })
 interface Props {
   modelValue: boolean
   targetBusinessType: string | number
+  /** 分类类型代码（用于加载左侧分类树，解耦后使用） */
+  categoryTypeCode?: string
   fieldName?: string
   displayFieldCode?: string
   selectedIds?: (number | string)[]
@@ -152,7 +154,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   fieldName: '',
   displayFieldCode: undefined,
-  selectedIds: () => []
+  selectedIds: () => [],
+  categoryTypeCode: ''
 })
 
 const emit = defineEmits<{
@@ -602,10 +605,11 @@ const loadCategoryTreeByView = async (view: any) => {
     return
   }
   
-  // 确定要加载的业务类型：优先使用 leftTreeBusinessType，否则使用 targetBusinessType
-  const businessTypeCode = view.leftTreeBusinessType || props.targetBusinessType
+  // 严格模式：优先使用 props 传入的解耦分类类型
+  const code = props.categoryTypeCode || view.leftTreeCategoryTypeCode || view.categoryTypeCode
   
-  if (!businessTypeCode) {
+  if (!code) {
+    console.warn('[RefMultiEntitySelector] 严格模式：缺失 categoryTypeCode，分类树将不会加载')
     categoryTree.value = []
     return
   }
@@ -614,7 +618,7 @@ const loadCategoryTreeByView = async (view: any) => {
   
   try {
     // 加载完整的分类树
-    const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode }).catch(() => [])
+    const categoryTreeRes = await CategoryApi.getCategoryTree({ categoryTypeCode: code }).catch(() => [])
     const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
     const normalizedTree = normalizeTreeData(treeData)
     fullCategoryTree.value = normalizedTree
@@ -675,19 +679,25 @@ const loadData = async () => {
       activeViewId.value = firstView.id
       await loadCategoryTreeByView(firstView)
     } else {
-      // 没有匹配的视图，使用默认方式加载分类树
-      categoryTreeLoading.value = true
-      try {
-        const categoryTreeRes = await CategoryApi.getCategoryTree({ businessTypeCode: props.targetBusinessType }).catch(() => [])
-        const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
-        categoryTree.value = normalizeTreeData(treeData)
-        fullCategoryTree.value = categoryTree.value
-      } catch (error) {
-        console.error('加载分类树失败:', error)
+      // 没有匹配的视图，严格使用 props.categoryTypeCode 加载分类树
+      if (props.categoryTypeCode) {
+        categoryTreeLoading.value = true
+        try {
+          const categoryTreeRes = await CategoryApi.getCategoryTree({ categoryTypeCode: props.categoryTypeCode }).catch(() => [])
+          const treeData = (Array.isArray(categoryTreeRes) && categoryTreeRes) || categoryTreeRes?.list || categoryTreeRes?.records || categoryTreeRes?.data || []
+          categoryTree.value = normalizeTreeData(treeData)
+          fullCategoryTree.value = categoryTree.value
+        } catch (error) {
+          console.error('加载分类树失败:', error)
+          categoryTree.value = []
+          fullCategoryTree.value = []
+        } finally {
+          categoryTreeLoading.value = false
+        }
+      } else {
+        console.warn('[RefMultiEntitySelector] 没有匹配视图且缺失 categoryTypeCode，不加载分类树')
         categoryTree.value = []
         fullCategoryTree.value = []
-      } finally {
-        categoryTreeLoading.value = false
       }
     }
     

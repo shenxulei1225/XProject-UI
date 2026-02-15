@@ -142,7 +142,7 @@
 import { formatDate } from '@/utils/formatTime'
 import ProTable from '@/components/ProTable/index.vue'
 import type { ProColumn } from '@/components/ProTable/index.vue'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 
 // import { Stamp, Finished } from '@element-plus/icons-vue' // 与审核/处理按钮相关的图标按需求注释
 import * as EventApi from '@/api/emergency/event'
@@ -236,7 +236,7 @@ const flattenTreeData = (tree: Array<{ id: number | string; name: string; childr
 
 const getEventLevelOptions = async () => {
   try {
-    const data = await CategoryApi.getCategoryTree({ businessTypeCode: 'emergency_event' })
+    const data = await CategoryApi.getCategoryTree({ categoryTypeCode: 'emergency_event' })
     // console.log('获取分类树数据成功:', data)
     const treeData = Array.isArray(data) ? data : (data?.list || data?.records || data?.data || [])
     // 保留树形数据用于 EventDrawer

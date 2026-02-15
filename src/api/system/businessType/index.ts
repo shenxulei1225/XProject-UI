@@ -7,11 +7,16 @@ import request from '@/config/axios'
  */
 export interface BusinessTypeRespVO {
   id: number
-  label: string
-  value: string
-  sort: number
-  status: number
-  remark?: string
+  name: string
+  code: string
+  parentId?: number
+  status?: number
+}
+
+export interface BusinessTypeSimpleRespVO {
+  code: string
+  name: string
+  description?: string
 }
 
 /**
@@ -41,8 +46,8 @@ export interface BusinessTypeRelationCreateReqVO {
  * 可用目标业务类型
  */
 export interface AvailableTarget {
-  value: string
-  label: string
+  businessTypeCode: string
+  businessTypeName: string
 }
 
 // ==================== 业务基础字段类型定义 ====================
@@ -79,7 +84,12 @@ export interface BusinessTypeBaseFieldSaveReqVO {
   sortOrder?: number
   status?: number
 }
-
+export interface BusinessTypePageReqVO {
+  pageNo?: number
+  pageSize?: number
+  keyword?: string
+  status?: number
+}
 export interface BusinessTypeBaseFieldPageReqVO {
   pageNo?: number
   pageSize?: number
@@ -138,6 +148,8 @@ export interface BusinessTypeDetailRespVO {
   typeLevel?: string
   /** 子业务类型列表（树形结构时使用） */
   children?: BusinessTypeDetailRespVO[]
+  /** 关联页面列表 */
+  pages?: any[]
 }
 
 // ==================== API 函数 ====================
@@ -179,6 +191,12 @@ export function getBusinessTypeAllList() {
   })
 }
 
+export function getBusinessTypeSimpleList() {
+  return request.get<BusinessTypeSimpleRespVO[]>({
+    url: '/system/business-type/list-simple'
+  })
+}
+
 /**
  * 根据业务类型编码获取业务类型详情
  */
@@ -204,7 +222,7 @@ export function getBusinessTypeById(id: number) {
 /**
  * 业务类型 API
  *
- * 注意：实际接口路径是 /system/business/types，与 TemplateModelApi 中的业务类型接口一致
+ * 注意：实际接口路径是 /system/business-types，与 TemplateModelApi 中的业务类型接口一致
  */
 export const BusinessTypeApi = {
   /**
@@ -216,12 +234,15 @@ export const BusinessTypeApi = {
     // 转换为 BusinessTypeRespVO 格式
     return list.map(item => ({
       id: item.id,
-      label: item.name,
-      value: item.code,
-      sort: item.sort,
-      status: item.status === 'active' ? 0 : 1,
-      remark: item.description
+      name: item.name,
+      code: item.code,
+      parentId: item.parentId ?? undefined,
+      status: item.status === 'active' ? 0 : 1
     }))
+  },
+
+  getSimpleList: async (): Promise<BusinessTypeSimpleRespVO[]> => {
+    return await getBusinessTypeSimpleList()
   },
 
   /**
@@ -385,3 +406,4 @@ export const BusinessTypeBaseFieldApi = {
     })
   }
 }
+

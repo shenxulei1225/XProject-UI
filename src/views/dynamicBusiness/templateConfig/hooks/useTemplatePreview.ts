@@ -45,7 +45,8 @@ export function useTemplatePreview(formData: Ref<ConfigFormData>) {
       tabs: formData.value.tabs.map(tab => ({
         name: tab.name,
         pattern: tab.pattern,
-        businessType: tab.leftTreeBusinessType
+        businessType: tab.leftTreeBusinessType,
+        categoryType: tab.leftTreeCategoryTypeCode
       })),
       fields: formData.value.fields
     }

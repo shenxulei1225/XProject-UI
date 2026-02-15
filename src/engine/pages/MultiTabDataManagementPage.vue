@@ -203,12 +203,35 @@ watch(
 )
 
 /**
- * 左侧树使用的业务类型代码
+ * 左侧树使用的分类类型代码
  * 
- * 【优化】直接使用 patternStrategy.currentLeftTreeBusinessType
- * 移除冗余的 viewBusinessTypeCode 和 activeBusinessTypeCodeForTree
- * CategoryTreeContent 现在支持 computed prop，可以直接传入
+ * 取值逻辑（优先级从高到低）：
+ * 1. 视图配置中的 leftTreeCategoryTypeCode
+ * 2. 视图配置中的 categoryTypeCode
+ * 3. 如果是设备管理相关页面，默认使用 'equipment'
+ * 4. 如果都没有，在严格模式下将报错且不加载分类树
  */
+const leftTreeCategoryTypeCode = computed<string>(() => {
+  const view: any = activeView.value
+  let code = view?.leftTreeCategoryTypeCode || view?.categoryTypeCode
+  
+  // 补丁：如果代码为空且显示分类树，尝试从右侧业务类型推断或使用默认值
+  if (!code && showCategoryTree.value) {
+    const businessType = rightContentBusinessType.value
+    if (businessType === 'equipment' || routeBusinessType.value === 'equipment') {
+      code = 'equipment'
+    }
+  }
+
+  if (!code && showCategoryTree.value) {
+    console.error('[MultiTabDataManagementPage] 严格模式错误：当前视图未配置 leftTreeCategoryTypeCode 或 categoryTypeCode', {
+      viewId: activeViewId.value,
+      viewName: activeView.value?.name
+    })
+  }
+  
+  return code || ''
+})
 
 // 分类树相关
 const categoryDrawerRef = ref()
@@ -239,7 +262,7 @@ const {
   categoryTreeExpanded
 } = useCategoryTree({
   rightContentBusinessType: rightContentBusinessType,
-  viewBusinessTypeCode: patternStrategy.currentLeftTreeBusinessType,
+  categoryTypeCode: leftTreeCategoryTypeCode,
   patternStrategy,
   categoryDrawerRef,
   categoryTreeRef,
@@ -916,7 +939,7 @@ watch(() => activeView.value, async (newView, oldView) => {
           <template v-if="showCategoryTree" #[`left-panel`]>
             <CategoryTreeContent
               ref="categoryTreeRef"
-              :active-business-type-code="patternStrategy.currentLeftTreeBusinessType.value"
+              :active-category-type-code="leftTreeCategoryTypeCode"
               :tree-data="filteredCategoryTree"
               :page-business-type="routeBusinessType"
               :has-related-business="false"
@@ -1031,6 +1054,7 @@ watch(() => activeView.value, async (newView, oldView) => {
       :model-list="leftTreeModelList"
       :showCategoryTree="showCategoryTree"
       :top-level-category-id="activeView?.topLevelCategoryId ?? null"
+      :category-type-code="leftTreeCategoryTypeCode"
       :views="config.views || []"
       :active-view-id="activeViewId"
       :alias-options="activeAliasOptions"

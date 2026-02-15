@@ -8,7 +8,7 @@
  * 4. 确保所有视图的分类体系配置完整
  */
 
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { pinyin } from 'pinyin-pro'
 import { CommonStatusEnum } from '@/utils/constants'
 import type { PageConfig } from './useConfigGenerator'
@@ -192,7 +192,7 @@ export function useCategorySystem() {
     const categoryPayload: any = {
       name: categorySystemName,
       code: categoryCode,
-      businessTypeCode: businessTypeCode,
+      categoryTypeCode: businessTypeCode,
       parentId: null,
       status: CommonStatusEnum.ENABLE,
       sort: 0,

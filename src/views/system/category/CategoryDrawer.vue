@@ -34,15 +34,15 @@
         <el-input v-model="formData.name" placeholder="请输入分类名称" />
       </el-form-item>
 
-      <!-- <el-form-item label="业务类型" prop="businessTypeCode" required>
+      <!-- <el-form-item label="分类类型" prop="categoryTypeCode" required>
         <el-select
-          v-model="formData.businessTypeCode"
-          placeholder="请选择业务类型"
+          v-model="formData.categoryTypeCode"
+          placeholder="请选择分类类型"
           class="w-100"
           clearable
         >
           <el-option
-            v-for="item in businessTypeOptions"
+            v-for="item in CategoryTypeOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -93,10 +93,10 @@
 
 <script lang="ts" setup>
 import type { FormRules } from 'element-plus'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 defineOptions({ name: 'CategoryDrawer' })
 
-interface BusinessTypeOption {
+interface CategoryTypeOption {
   value: string | number
   label: string
   dictType?: string
@@ -105,9 +105,9 @@ interface BusinessTypeOption {
 }
 
 const props = defineProps<{
-  businessTypeOptions?: BusinessTypeOption[]
-  defaultBusinessType?: string | number
-  fixedBusinessTypeCode?: string | number // 固定的业务类型代码，设置后不可修改
+  categoryTypeOptions?: CategoryTypeOption[]
+  defaultCategoryTypeCode?: string | number
+  fixedCategoryTypeCode?: string | number // 固定的分类类型代码，设置后不可修改
 }>()
 
 const message = useMessage()
@@ -119,7 +119,7 @@ interface CategoryFormModel {
   id?: number
   name: string
   parentId: number | null
-  businessTypeCode: string | number
+  categoryTypeCode: string | number
   sort: number
   description: string
   status: number
@@ -134,12 +134,12 @@ const formRef = ref()
 const formData = ref<CategoryFormModel>({
   name: '',
   parentId: null,
-  // 注意：fixedBusinessTypeCode 可能会被父组件以空字符串传入（例如路由尚未就绪）
-  // 空字符串不应当视为“固定业务类型”，否则会覆盖 open() 传入的 businessTypeCode
-  businessTypeCode:
-    (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== ''
-      ? props.fixedBusinessTypeCode
-      : (props.defaultBusinessType || '')),
+  // 注意：fixedCategoryTypeCode 可能会被父组件以空字符串传入（例如路由尚未就绪）
+  // 空字符串不应当视为“固定分类类型”，否则会覆盖 open() 传入的 categoryTypeCode
+  categoryTypeCode:
+    (props.fixedCategoryTypeCode !== undefined && props.fixedCategoryTypeCode !== null && props.fixedCategoryTypeCode !== ''
+      ? props.fixedCategoryTypeCode
+      : (props.defaultCategoryTypeCode || '')),
   sort: 1,
   description: '',
   status: 1
@@ -147,14 +147,13 @@ const formData = ref<CategoryFormModel>({
 
 const formRules = reactive<FormRules>({
   name: [{ required: true, message: '分类名称不能为空', trigger: 'blur' }],
-  businessTypeCode: [{ required: true, message: '业务类型不能为空', trigger: 'change' }],
+  categoryTypeCode: [{ required: true, message: '分类类型不能为空', trigger: 'change' }],
   sort: [{ required: true, message: '排序不能为空', trigger: 'change' }],
   status: [{ required: true, message: '状态不能为空', trigger: 'change' }]
 })
 
 const parentTreeOptions = ref<any[]>([])
 const treeProps = { label: 'name', value: 'id', children: 'children', disabled: 'disabled' }
-const businessTypeOptions = computed(() => props.businessTypeOptions || [])
 
 const buildTreeWithDisabled = (tree: any[], currentId?: number | string) => {
   return tree.map((node) => {
@@ -166,11 +165,11 @@ const buildTreeWithDisabled = (tree: any[], currentId?: number | string) => {
   })
 }
 
-const loadParentTree = async (currentId?: number, businessTypeCode?: string | number) => {
+const loadParentTree = async (currentId?: number, categoryTypeCode?: string | number) => {
   try {
     const params: any = {}
-    if (businessTypeCode !== undefined && businessTypeCode !== null) {
-      params.businessTypeCode = businessTypeCode
+    if (categoryTypeCode !== undefined && categoryTypeCode !== null) {
+      params.categoryTypeCode = categoryTypeCode
     }
     const data = await CategoryApi.getCategoryTree(params)
     const tree = Array.isArray(data) ? data : data?.list || []
@@ -189,10 +188,10 @@ const resetForm = () => {
     id: undefined,
     name: '',
     parentId: null,
-    businessTypeCode:
-      (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== ''
-        ? props.fixedBusinessTypeCode
-        : (props.defaultBusinessType ?? '')),
+    categoryTypeCode:
+      (props.fixedCategoryTypeCode !== undefined && props.fixedCategoryTypeCode !== null && props.fixedCategoryTypeCode !== ''
+        ? props.fixedCategoryTypeCode
+        : (props.defaultCategoryTypeCode ?? '')),
     sort: 1,
     description: '',
     status: 1
@@ -203,7 +202,7 @@ const resetForm = () => {
 const open = async (
   type: FormType,
   id?: number,
-  businessTypeCode?: string | number,
+  categoryTypeCode?: string | number,
   parentId?: number | null,
   sort?: number
 ) => {
@@ -215,8 +214,8 @@ const open = async (
   if (type === 'update' && id) {
     formLoading.value = true
     const params: Record<string, any> = { id }
-    if (businessTypeCode !== undefined && businessTypeCode !== null) {
-      params.businessTypeCode = businessTypeCode
+    if (categoryTypeCode !== undefined && categoryTypeCode !== null) {
+      params.categoryTypeCode = categoryTypeCode
     }
     try {
       const data = await CategoryApi.getCategoryById(params)
@@ -224,13 +223,13 @@ const open = async (
     } finally {
       formLoading.value = false
     }
-    await loadParentTree(id, formData.value.businessTypeCode)
+    await loadParentTree(id, formData.value.categoryTypeCode)
   } else {
-    // 如果设置了固定业务类型代码，优先使用固定的值
-    if (props.fixedBusinessTypeCode !== undefined && props.fixedBusinessTypeCode !== null && props.fixedBusinessTypeCode !== '') {
-      formData.value.businessTypeCode = props.fixedBusinessTypeCode
-    } else if (businessTypeCode !== undefined) {
-      formData.value.businessTypeCode = businessTypeCode
+    // 如果设置了固定分类类型代码，优先使用固定的值
+    if (props.fixedCategoryTypeCode !== undefined && props.fixedCategoryTypeCode !== null && props.fixedCategoryTypeCode !== '') {
+      formData.value.categoryTypeCode = props.fixedCategoryTypeCode
+    } else if (categoryTypeCode !== undefined) {
+      formData.value.categoryTypeCode = categoryTypeCode
     }
     if (parentId !== undefined) {
       formData.value.parentId = parentId
@@ -239,26 +238,26 @@ const open = async (
     if (sort !== undefined && sort !== null) {
       formData.value.sort = sort
     }
-    await loadParentTree(undefined, formData.value.businessTypeCode || businessTypeCode || props.fixedBusinessTypeCode)
+    await loadParentTree(undefined, formData.value.categoryTypeCode || categoryTypeCode || props.fixedCategoryTypeCode)
   }
 }
 defineExpose({ open })
 watch(
-  () => props.defaultBusinessType,
+  () => props.defaultCategoryTypeCode,
   (val) => {
-    if (formType.value === 'create' && props.fixedBusinessTypeCode === undefined) {
-      formData.value.businessTypeCode = val || ''
+    if (formType.value === 'create' && props.fixedCategoryTypeCode === undefined) {
+      formData.value.categoryTypeCode = val || ''
     }
   }
 )
 
-// 监听固定业务类型代码变化
+// 监听固定分类类型代码变化
 watch(
-  () => props.fixedBusinessTypeCode,
+  () => props.fixedCategoryTypeCode,
   (val) => {
-    // 空字符串不应覆盖 open() 传入的 businessTypeCode
+    // 空字符串不应覆盖 open() 传入的 categoryTypeCode
     if (val !== undefined && val !== null && val !== '') {
-      formData.value.businessTypeCode = val
+      formData.value.categoryTypeCode = val
     }
   },
   { immediate: true }

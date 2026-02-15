@@ -122,8 +122,12 @@ export interface ParsedViewConfig {
   name: string
   /** 架构模式 */
   pattern: ArchitecturePattern
-  /** 左侧树业务类型 */
+  /** 左侧树业务类型（旧字段，逐步废弃：分类加载请使用 leftTreeCategoryTypeCode/categoryTypeCode） */
   leftTreeBusinessType?: string
+  /** 左侧树分类类型代码（用于左树分类加载，解耦后使用） */
+  leftTreeCategoryTypeCode?: string
+  /** 通用分类类型代码（无左右区分的页面/或作为 fallback） */
+  categoryTypeCode?: string
   /** 右侧内容业务类型（实体列表的业务类型），如果未设置则使用页面级别的businessType */
   rightContentBusinessType?: string
   /** 是否为默认视图 */

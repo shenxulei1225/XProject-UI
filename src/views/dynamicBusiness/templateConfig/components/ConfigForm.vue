@@ -32,28 +32,7 @@
         </div>
       </el-form-item>
 
-      <!-- <el-form-item label="数据业务类型" prop="businessType" :error="getFieldError('businessType')">
-        <el-select
-          v-model="formData.businessType"
-          placeholder="请选择业务类型"
-          clearable
-          filterable
-          :loading="businessTypesLoading"
-          style="width: 100%"
-        >
-          <el-option
-            v-for="type in businessTypes"
-            :key="type.value"
-            :label="type.label"
-            :value="type.value"
-          />
-        </el-select>
-        <div class="form-item-tip">
-          右侧表格显示的数据类型（设备、区域、人员等）
-        </div>
-      </el-form-item> -->
-
-      <el-form-item label="父菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')" > 
+      <el-form-item label="上级菜单" prop="parentMenuId" :error="getFieldError('parentMenuId')" > 
         <el-tree-select
           v-model="formData.parentMenuId"
           :data="menuTree"
@@ -119,8 +98,8 @@
                 <el-tag size="small" type="info">
                   模式: {{ tab.pattern }}
                 </el-tag>
-                <el-tag v-if="tab.leftTreeBusinessType" size="small" type="success">
-                  业务类型: {{ tab.leftTreeBusinessType }}
+                <el-tag v-if="tab.leftTreeCategoryTypeCode" size="small" type="success">
+                  分类体系: {{ getCategoryTypeName(tab.leftTreeCategoryTypeCode) }}
                 </el-tag>
                 <el-tag size="small" type="primary">
                   显示顺序: {{ tab.displayOrder + 1 }}
@@ -173,48 +152,47 @@
           />
         </el-form-item>
 
-        <el-form-item label="架构模式" prop="pattern">
+        <el-form-item label="分类模式" prop="pattern">
           <el-select
             v-model="editingTab.pattern"
-            placeholder="请选择架构模式"
+            placeholder="请选择分类模式"
             style="width: 100%"
           >
-            <el-option label="模式A - 纯分类树" value="A" />
-            <el-option label="模式B - 分类+模型混合树" value="B" />
-            <el-option label="模式C - 分类即实体" value="C" />
-            <el-option label="模式D - 自定义模式" value="D" />
+            <el-option label="简单分类" value="A" />
+            <el-option label="分类附带模型" value="B" />
+            <el-option label="分类附带详情" value="C" />
           </el-select>
         </el-form-item>
 
-        <el-form-item label="左侧树业务类型" prop="leftTreeBusinessType">
+        <el-form-item label="左侧树的分类方法" prop="leftTreeCategoryTypeCode">
           <el-select
-            v-model="editingTab.leftTreeBusinessType"
-            placeholder="请选择业务类型（可选）"
+            v-model="editingTab.leftTreeCategoryTypeCode"
+            placeholder="请选择分类体系（可选）"
             clearable
             filterable
-            :loading="businessTypesLoading"
+            :loading="categoryTypesLoading"
             style="width: 100%"
           >
             <el-option
-              v-for="type in businessTypes"
+              v-for="type in categoryTypes"
               :key="type.value"
               :value="type.value"
               :label="type.label"
-              :disabled="isBusinessTypeSelected(type.value)"
+              :disabled="isCategoryTypeSelected(type.value)"
             >
               <span style="flex: 1">{{ type.label }}</span>
-              <span v-if="isBusinessTypeSelected(type.value)" class="selected-tag">已选择</span>
+              <span v-if="isCategoryTypeSelected(type.value)" class="selected-tag">已选择</span>
             </el-option>
           </el-select>
           <div class="form-item-tip">
-            左侧树显示的分类类型。<span v-if="editingTab.isReused && !editingTab.leftTreeBusinessType" class="text-warning">⚠️ 复用的视图未配置左侧树业务类型，建议手动设置</span>
+            左侧树显示的分类体系（来源于 CategoryType / Category 表）。<span v-if="editingTab.isReused && !editingTab.leftTreeCategoryTypeCode" class="text-warning">⚠️ 复用的视图未配置左侧树分类体系，建议手动设置</span>
           </div>
         </el-form-item>
 
-        <el-form-item label="右侧业务对象" prop="rightContentBusinessType">
+        <el-form-item label="右侧展示哪种业务数据" prop="rightContentBusinessType">
           <el-select
             v-model="editingTab.rightContentBusinessType"
-            placeholder="请选择业务类型（可选）"
+            placeholder="请选择业务数据类型"
             clearable
             filterable
             :loading="businessTypesLoading"
@@ -229,13 +207,13 @@
             />
           </el-select>
           <div class="form-item-tip">
-            右侧实体列表显示的业务对象类型。<span v-if="editingTab.isReused && !editingTab.rightContentBusinessType" class="text-warning">⚠️ 复用的视图未配置右侧业务对象，建议手动设置</span>
+            右侧实体列表显示的业务数据类型。<span v-if="editingTab.isReused && !editingTab.rightContentBusinessType" class="text-warning">⚠️ 复用的视图未配置右侧业务对象，建议手动设置</span>
           </div>
         </el-form-item>
 
         <el-form-item 
           v-if="editingTab.rightContentBusinessType && baseFields.length > 0" 
-          label="列表显示字段"
+          label="右侧数据表中显示的字段"
           prop="defaultDisplayFields"
           required
         >
@@ -336,6 +314,7 @@ import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
 import type { TabConfig } from '@/api/system/pageTemplate'
 import { BusinessTypeApi, BusinessTypeBaseFieldApi, type BusinessTypeRespVO, type BusinessTypeBaseFieldRespVO } from '@/api/system/businessType'
+import { CategoryTypeApi, type CategoryTypeRespVO } from '@/api/system/categoryType'
 import { getBusinessPagesByCode } from '@/api/system/businessPortal'
 import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
@@ -424,10 +403,35 @@ const businessTypes = ref<{ label: string; value: string }[]>([])
 // 业务类型加载状态
 const businessTypesLoading = ref(false)
 
+// 分类类型选项（CategoryType）
+const categoryTypes = ref<{ label: string; value: string }[]>([])
+// 分类类型加载状态
+const categoryTypesLoading = ref(false)
+
 // 菜单树数据
 const menuTree = ref<any[]>([])
 // 菜单加载状态
 const menusLoading = ref(false)
+
+
+ /**
+ * 加载分类类型列表
+ */
+const loadCategoryTypes = async () => {
+  categoryTypesLoading.value = true
+  try {
+    const list: CategoryTypeRespVO[] = await CategoryTypeApi.getEnabledList()
+    categoryTypes.value = (list || []).map((item) => ({
+      label: item.name,
+      value: item.code
+    }))
+  } catch (error) {
+    console.error('加载分类类型列表失败:', error)
+    ElMessage.error('加载分类类型列表失败')
+  } finally {
+    categoryTypesLoading.value = false
+  }
+}
 
 /**
  * 加载业务类型列表
@@ -435,10 +439,10 @@ const menusLoading = ref(false)
 const loadBusinessTypes = async () => {
   businessTypesLoading.value = true
   try {
-    const list: BusinessTypeRespVO[] = await BusinessTypeApi.getList()
+    const list = await BusinessTypeApi.getSimpleList()
     businessTypes.value = list.map(item => ({
-      label: item.label,
-      value: item.value
+      label: item.name,
+      value: item.code
     }))
   } catch (error) {
     console.error('加载业务类型列表失败:', error)
@@ -538,7 +542,7 @@ const editingTab = reactive<ExtendedTabConfig>({
   id: '',
   name: '',
   pattern: 'A',
-  leftTreeBusinessType: '',
+  leftTreeCategoryTypeCode: '',
   rightContentBusinessType: '', // 新增：右侧内容业务类型
   displayOrder: 0,
   defaultDisplayFields: [], // 默认显示的字段列表
@@ -568,8 +572,8 @@ const tabRules: FormRules = {
   pattern: [
     { required: true, message: '请选择架构模式', trigger: 'change' }
   ],
-  leftTreeBusinessType: [
-    { required: false, message: '请选择左侧树业务类型', trigger: 'change' }
+  leftTreeCategoryTypeCode: [
+    { required: false, message: '请选择左侧树分类体系', trigger: 'change' }
   ],
   rightContentBusinessType: [
     { required: true, message: '请选择右侧业务对象', trigger: 'change' }
@@ -678,6 +682,8 @@ const getFieldError = (fieldName: string): string => {
 
 // 组件挂载后初始化拖拽和加载业务类型
 onMounted(() => {
+  // 加载分类类型列表
+  loadCategoryTypes()
   // 加载业务类型列表
   loadBusinessTypes()
   // 加载菜单列表
@@ -705,7 +711,7 @@ const handleAddTab = () => {
     id: `tab-${Date.now()}`,
     name: '',
     pattern: 'A',
-    leftTreeBusinessType: '',
+    leftTreeCategoryTypeCode: '',
     rightContentBusinessType: '', // 新增：右侧内容业务类型
     displayOrder: formData.tabs.length,
     defaultDisplayFields: [], // 默认显示的字段列表（字段ID）
@@ -837,6 +843,31 @@ const initSortable = async () => {
 }
 
 /**
+ * 获取分类类型名称
+ */
+const getCategoryTypeName = (code: string): string => {
+  const type = categoryTypes.value.find(item => item.value === code)
+  return type ? type.label : code
+}
+
+/**
+ * 判断分类体系是否已被其他Tab选择（需要同时匹配分类体系和模式）
+ */
+const isCategoryTypeSelected = (categoryTypeCode: string): boolean => {
+  if (!categoryTypeCode) return false
+  
+  // 检查所有已存在的Tab（排除当前正在编辑的Tab）
+  return formData.tabs.some((tab, index) => {
+    // 如果是编辑模式，排除当前正在编辑的Tab
+    if (editingTabIndex.value !== -1 && index === editingTabIndex.value) {
+      return false
+    }
+    // 检查该Tab是否选择了该分类体系，并且模式相同
+    return tab.leftTreeCategoryTypeCode === categoryTypeCode && tab.pattern === editingTab.pattern
+  })
+}
+
+/**
  * 判断业务类型是否已被其他Tab选择（需要同时匹配业务类型和模式）
  */
 const isBusinessTypeSelected = (businessType: string): boolean => {
@@ -849,7 +880,7 @@ const isBusinessTypeSelected = (businessType: string): boolean => {
       return false
     }
     // 检查该Tab是否选择了该业务类型，并且模式相同
-    return tab.leftTreeBusinessType === businessType && tab.pattern === editingTab.pattern
+    return tab.rightContentBusinessType === businessType && tab.pattern === editingTab.pattern
   })
 }
 
@@ -1056,15 +1087,14 @@ const handleReuseTabConfirm = (views: any[]) => {
   // 将选中的视图转换为Tab配置
   views.forEach((view) => {
     // 修复：只使用视图级别的业务类型，不使用页面 businessType 作为兜底
-    // 原因：跨业务视图（如区域视图）的 leftTreeBusinessType 可能与页面 businessType 不同
-    // 例如：当前页面是 Task，但区域视图的 leftTreeBusinessType 是 region
+    // 例如：当前页面是 Task，但区域视图的 leftTreeCategoryTypeCode 是 region_category
     // 如果使用 Task 作为兜底，会导致区域视图的左侧树业务类型错误
     // 如果视图没有配置业务类型，应该留空，让用户在配置表单中手动设置
     const newTab: ExtendedTabConfig = {
       id: `tab-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       name: view.viewName,
       pattern: view.pattern,
-      leftTreeBusinessType: view.leftTreeBusinessType || undefined, // 修复：只使用视图级别的业务类型，不兜底
+      leftTreeCategoryTypeCode: view.leftTreeCategoryTypeCode || undefined,
       rightContentBusinessType: view.rightContentBusinessType || props.modelValue.businessType, // 修复：只使用视图级别的业务类型，不兜底--(1.27晚，whq注释,加了个props.modelValue.businessType，是为了能够在绑定关联数据时，将这些右侧数据为绑定业务的分类视角收集起来，不然左侧分类没法选)
       displayOrder: formData.tabs.length,
       topLevelCategoryId: view.topLevelCategoryId,

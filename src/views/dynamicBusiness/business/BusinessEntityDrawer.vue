@@ -294,7 +294,7 @@ import { ArrowDown } from '@element-plus/icons-vue'
 import { useMessage } from '@/hooks/web/useMessage'
 import * as BusinessEntityApi from '@/api/businessEntities'
 import * as BusinessModelApi from '@/api/businessModels'
-import * as CategoryApi from '@/api/system/category'
+import { CategoryApi } from '@/api/system/category'
 import { TemplateModelApi } from '@/api/template'
 import type { ParsedViewConfig } from '@/engine/types'
 import RefMultiEntitySelector from './components/dialog/RefMultiEntitySelector.vue'
@@ -362,6 +362,8 @@ const props = withDefaults(
     aliasOptions?: any[]
     // 实体别名（用于显示标题）
     entityAlias?: string
+    /** 分类类型代码（解耦后使用） */
+    categoryTypeCode?: string
   }>(),
   {
     showCategory: true,
@@ -370,7 +372,8 @@ const props = withDefaults(
     views: () => [],
     activeViewId: '',
     aliasOptions: () => [],
-    entityAlias: ''
+    entityAlias: '',
+    categoryTypeCode: ''
   }
 )
 
@@ -734,14 +737,17 @@ const loadCategoryTree = async () => {
       categoryTree.value = []
       return
     }
-    const businessCode = String(formData.value.businessTypeCode || props.defaultBusinessTypeCode || '')
-    if (!businessCode) {
+    
+    // 严格模式：优先使用传入的 categoryTypeCode
+    const code = props.categoryTypeCode
+    
+    if (!code) {
+      console.warn('[BusinessEntityDrawer] 严格模式：缺失 categoryTypeCode，分类树将不会加载')
       categoryTree.value = []
       return
     }
-    const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
- 
-    const res = await CategoryApi.getCategoryTree({ businessTypeCode: businessCode })
+    
+    const res = await CategoryApi.getCategoryTree({ categoryTypeCode: code })
   
     const treeData = (Array.isArray(res) && res) || res?.list || res?.records || res?.data || []
     // 规范化数据，确保 children 不会是 null
