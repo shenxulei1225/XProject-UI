@@ -105,7 +105,7 @@ export interface UseEntityListReturn {
   /** 处理编辑实体 */
   handleEditEntity: (entity: any) => void
   /** 处理删除实体 */
-  handleDeleteEntity: (entity: any) => Promise<void>
+  handleDeleteEntity: (entity: any, skipConfirm?: boolean) => Promise<void>
   /** 处理查看实体详情 */
   handleViewEntity: (entity: any) => void
   /** 处理添加子实体 */
@@ -856,14 +856,18 @@ export function useEntityList(options: UseEntityListOptions): UseEntityListRetur
 
   /**
    * 处理删除实体
+   * @param entity 要删除的实体
+   * @param skipConfirm 是否跳过确认弹框（默认 false）
    */
-  const handleDeleteEntity = async (entity: any) => {
+  const handleDeleteEntity = async (entity: any, skipConfirm: boolean = false) => {
     try {
-      await ElMessageBox.confirm(`确定要删除实体"${entity.name}"吗？`, '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
+      if (!skipConfirm) {
+        await ElMessageBox.confirm(`确定要删除实体"${entity.name}"吗？`, '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+      }
       await BusinessEntityApi.deleteBusinessEntity(entity.id, viewBusinessTypeCode.value || '', false)
       ElMessage.success('删除成功')
       await loadEntityList(selectedModelId.value, selectedCategoryId.value)

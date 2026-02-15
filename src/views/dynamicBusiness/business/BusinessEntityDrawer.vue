@@ -830,7 +830,10 @@ const loadEntityRefOptions = async (fieldAssignment: any) => {
   }
   
   // 获取关联目标信息（从字段分配数据中获取；兼容直接传入 field 包装对象时从 field 上取）
-  const targetBusinessType = fieldAssignment.targetBusinessType ?? fieldAssignment.field?.targetBusinessType
+  // 内层 field.targetBusinessType 可能为空，此时优先使用外层的 targetBusinessType
+  const targetBusinessType =
+    fieldAssignment.targetBusinessType ||
+    fieldAssignment.field?.targetBusinessType
   const targetModelCode = fieldAssignment.targetModelCode ?? fieldAssignment.field?.targetModelCode
   const displayFieldCode = fieldAssignment.displayFieldCode || fieldAssignment.targetNameFieldCode || fieldAssignment.field?.displayFieldCode || fieldAssignment.field?.targetNameFieldCode
   
@@ -1015,7 +1018,27 @@ const getRefMultiDisplayText = (fieldId: number) => {
   if (!selectedIds || !Array.isArray(selectedIds) || selectedIds.length === 0) {
     return ''
   }
-  return `已选择 ${selectedIds.length} 项`
+
+  // 优先使用已加载的实体名称映射（与 ENTITY_REF / BATCH_ENTITY_REF 一致）
+  const nameMap = entityRefNameMap.value[fieldId] || {}
+  const names = selectedIds
+    .map((id: any) => {
+      const keyVariants = [id, String(id)]
+      if (typeof id === 'string' && /^\d+$/.test(id)) {
+        keyVariants.push(Number(id))
+      }
+      for (const k of keyVariants) {
+        const name = (nameMap as any)[k]
+        if (name != null && String(name).trim() !== '') {
+          return String(name)
+        }
+      }
+      return ''
+    })
+    .filter((v: string) => v && v.trim() !== '')
+
+  // 若找到了名称，则直接展示实体名称列表；否则返回空串，让子组件用 options 再兜底
+  return names.length > 0 ? names.join('，') : ''
 }
 
 /**
@@ -1115,6 +1138,30 @@ const handleRefMultiConfirm = async (selectedIds: number[]) => {
   } else {
     // ENTITY_REF / REF_Multi：统一按多选处理
     formData.value.customFields[fieldId] = Array.isArray(selectedIds) ? selectedIds : []
+
+    // 同步更新名称映射，保证 REF_Multi / ENTITY_REF_MULTI 标签中展示实体名称而不是纯 ID
+    try {
+      const businessTypeCode = String(
+        refMultiTargetBusinessType.value ||
+          (currentRefMultiField.value as any)?.targetBusinessType ||
+          currentRefMultiField.value.field?.targetBusinessType ||
+          ''
+      )
+      const idsForNames = Array.isArray(selectedIds) ? selectedIds : []
+      if (businessTypeCode && idsForNames.length > 0) {
+        const nameMap = await loadEntityNamesByBusinessTypeAndIds(
+          businessTypeCode,
+          idsForNames
+        )
+        const oldMap = entityRefNameMap.value[fieldId] || {}
+        entityRefNameMap.value[fieldId] = {
+          ...oldMap,
+          ...nameMap
+        }
+      }
+    } catch (e) {
+      console.error('更新 REF_Multi / ENTITY_REF 名称映射失败', e)
+    }
   }
 }
 
@@ -1610,15 +1657,21 @@ const openForEdit = async (entity: any) => {
         formData.value.customFields = restoredCustomFields
 
         // ENTITY_REF / ENTITY_REF_MULTI / REF_Multi：按目标业务请求已选实体的名称，用于显示实体名称（不预加载选项）
-        const singleMultiRefFields = modelFields.value.filter(f =>
-          f.field.type === 'ENTITY_REF' || f.field.type === 'ENTITY_REF_MULTI' || f.field.type === 'REF_Multi'
+        const singleMultiRefFields = modelFields.value.filter(
+          (f) =>
+            f.field.type === 'ENTITY_REF' ||
+            f.field.type === 'ENTITY_REF_MULTI' ||
+            f.field.type === 'REF_Multi'
         )
         if (singleMultiRefFields.length > 0) {
           const idsByField = new Map<number, Set<number>>()
           const targetTypeByField = new Map<number, string>()
-          for (const wrap of singleMultiRefFields) {
+          for (const wrap of singleMultiRefFields as any[]) {
             const fieldId = wrap.field.id
-            const targetType = wrap.field.targetBusinessType ?? (wrap as any).targetBusinessType
+            // 内层 field.targetBusinessType 可能为空或空字符串，优先使用外层的 targetBusinessType
+            const targetType =
+              (wrap as any).targetBusinessType ||
+              wrap.field?.targetBusinessType
             if (!targetType) continue
             const raw = formData.value.customFields[fieldId]
             const ids = new Set<number>()
@@ -1649,13 +1702,18 @@ const openForEdit = async (entity: any) => {
           }))
         }
         // BATCH_ENTITY_REF：单独请求一份数据，仅用于已选实体名称回显（不改变聚焦再加载选项的流程）
-        const batchRefFields = modelFields.value.filter(f => f.field.type === 'BATCH_ENTITY_REF')
+        const batchRefFields = modelFields.value.filter(
+          (f) => f.field.type === 'BATCH_ENTITY_REF'
+        )
         if (batchRefFields.length > 0) {
           const idsByField = new Map<number, Set<number>>()
           const targetTypeByField = new Map<number, string>()
-          for (const wrap of batchRefFields) {
+          for (const wrap of batchRefFields as any[]) {
             const fieldId = wrap.field.id
-            const targetType = wrap.field.targetBusinessType ?? (wrap as any).targetBusinessType
+            // 同样处理：内层为空时用外层 targetBusinessType
+            const targetType =
+              (wrap as any).targetBusinessType ||
+              wrap.field?.targetBusinessType
             if (!targetType) continue
             const raw = formData.value.customFields[fieldId]
             const arr = Array.isArray(raw) ? raw : (typeof raw === 'string' ? (() => { try { return JSON.parse(raw) } catch { return [] } })() : [])

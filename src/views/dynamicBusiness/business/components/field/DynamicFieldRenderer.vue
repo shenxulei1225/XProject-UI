@@ -327,19 +327,26 @@
       <span v-if="fieldUnit" class="unit-text">{{ fieldUnit }}</span>
     </template>
 
-    <!-- REF_Multi 类型 -->
+    <!-- REF_Multi 类型：标签展示 + 独立选择按钮（与 ENTITY_REF_MULTI 风格一致） -->
     <template v-else-if="fieldType === 'REF_Multi'">
-      <el-input
-        :model-value="refMultiDisplayText || getRefMultiDisplayText"
-        :placeholder="placeholder || '请选择实体'"
-        readonly
-        clearable
-        :disabled="disabled"
-        :size="size"
-        style="width: 100%"
-        @clear="handleClearRefMulti"
-      >
-        <template #suffix>
+      <div class="entity-ref-row">
+        <div class="entity-ref-tags">
+          <template v-if="refMultiIds.length > 0">
+            <el-tag
+              v-for="id in refMultiIds"
+              :key="id"
+              closable
+              :disabled="disabled"
+              size="default"
+              class="entity-ref-tag"
+              @close="handleRemoveRefMultiId(id)"
+            >
+              {{ getEntityRefMultiName(id) }}
+            </el-tag>
+          </template>
+          <span v-else class="entity-ref-placeholder">{{ placeholder || '请选择实体' }}</span>
+        </div>
+        <div class="entity-ref-actions">
           <el-button
             type="primary"
             link
@@ -349,8 +356,8 @@
           >
             选择
           </el-button>
-        </template>
-      </el-input>
+        </div>
+      </div>
     </template>
 
     <!-- 其他类型（默认使用输入框） -->
@@ -573,6 +580,7 @@ const entityRefSingleId = computed(() => {
 const entityRefDisplayText = computed(() => {
   const id = entityRefSingleId.value
   if (id == null || id === '') return ''
+  console.log('entityRefDisplayText', id, props.entityRefEntityNames)
   return getEntityDisplayName(props.entityRefEntityNames as any, id)
 })
 
@@ -591,6 +599,20 @@ const getEntityRefMultiName = (id: number | string) => {
 // ENTITY_REF_MULTI：从已选列表中移除一个实体
 const handleRemoveEntityRefMulti = (id: number | string) => {
   const ids = entityRefMultiIds.value
+  const next = ids.filter((item) => item !== id && String(item) !== String(id))
+  emit('update:modelValue', next)
+}
+
+// REF_Multi：当前选中的 ID 数组（来自上层传入的 refMultiSelectedIds）
+const refMultiIds = computed(() => {
+  const v = props.refMultiSelectedIds || []
+  if (!Array.isArray(v)) return []
+  return v.filter((id) => id != null && id !== '')
+})
+
+// REF_Multi：从已选列表中移除一个实体
+const handleRemoveRefMultiId = (id: number | string) => {
+  const ids = refMultiIds.value
   const next = ids.filter((item) => item !== id && String(item) !== String(id))
   emit('update:modelValue', next)
 }

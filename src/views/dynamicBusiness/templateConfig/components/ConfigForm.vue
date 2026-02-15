@@ -136,6 +136,7 @@
       :title="editingTabIndex === -1 ? '添加Tab' : '编辑Tab'"
       width="600px"
       :close-on-click-modal="false"
+      @closed="() => tabFormRef?.clearValidate()"
     >
       <el-form
         ref="tabFormRef"
@@ -178,10 +179,10 @@
               :key="type.value"
               :value="type.value"
               :label="type.label"
-              :disabled="isCategoryTypeSelected(type.value)"
+              :disabled="isBusinessTypeSelected(type.value)"
             >
               <span style="flex: 1">{{ type.label }}</span>
-              <span v-if="isCategoryTypeSelected(type.value)" class="selected-tag">已选择</span>
+              <span v-if="isBusinessTypeSelected(type.value)" class="selected-tag">已选择</span>
             </el-option>
           </el-select>
           <div class="form-item-tip">
@@ -213,11 +214,10 @@
 
         <el-form-item 
           v-if="editingTab.rightContentBusinessType && baseFields.length > 0" 
-          label="右侧数据表中显示的字段"
+          label="列表显示字段"
           prop="defaultDisplayFields"
-          required
         >
-          <div class="base-fields-list" :class="{ 'has-error': (editingTab.defaultDisplayFields?.length || 0) <= 1 }">
+          <div class="base-fields-list">
             <el-checkbox-group v-model="editingTab.defaultDisplayFields">
               <el-checkbox 
                 label="name" 
@@ -248,9 +248,14 @@
           <div class="form-item-tip">
             选择列表默认显示的字段，勾选的字段将在初始化时默认显示
           </div>
-          <div v-if="(editingTab.defaultDisplayFields?.length || 0) <= 1" class="form-item-error" style="color: #f56c6c; font-size: 12px; margin-top: 4px;">
-            <el-icon><component :is="Warning" /></el-icon> 必须选择至少一个除“名称”以外的显示字段。
-          </div>
+          <el-button
+            type="primary"
+            link
+            style="margin-top: 8px; padding-left: 0;"
+            @click="handleOpenBaseFieldDrawer"
+          >
+            业务基础字段管理
+          </el-button>
         </el-form-item>
         <el-form-item 
           v-else-if="editingTab.rightContentBusinessType && baseFieldsLoading" 
@@ -265,6 +270,12 @@
         <el-button type="primary" @click="handleSaveTab">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 业务基础字段管理抽屉 -->
+    <BusinessBaseFieldDrawer
+      ref="baseFieldDrawerRef"
+      @refresh="handleBaseFieldDrawerRefresh"
+    />
 
     <!-- 复用已有Tab数据选择器 -->
     <ExistingViewSelector
@@ -308,7 +319,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { Plus, Rank, CopyDocument, Edit, Warning } from '@element-plus/icons-vue'
+import { Plus, Rank, CopyDocument, Edit } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import Sortable from 'sortablejs'
@@ -320,6 +331,7 @@ import { getSimpleMenusList, type MenuVO } from '@/api/system/menu'
 import { handleTree } from '@/utils/tree'
 import { IconSelect } from '@/components/Icon'
 import ExistingViewSelector from './ExistingViewSelector.vue'
+import BusinessBaseFieldDrawer from '@/views/dynamicBusiness/list/BusinessBaseFieldDrawer.vue'
 import type { AliasOption } from '@/types/view-config'
 
 /**
@@ -491,9 +503,9 @@ const rules: FormRules = {
   businessType: [
     { required: true, message: '请选择业务类型', trigger: 'change' }
   ],
-  // parentMenuId: [
-  //   { required: true, message: '请选择', trigger: 'change' }
-  // ],
+  parentMenuId: [
+    { required: true, message: '请选择', trigger: 'change' }
+  ],
   tabs: [
     {
       validator: (_rule, value, callback) => {
@@ -556,6 +568,9 @@ const baseFieldsLoading = ref(false)
 // 当前业务的别名
 const currentEntityAlias = ref<string>('')
 
+// 业务基础字段管理抽屉
+const baseFieldDrawerRef = ref<InstanceType<typeof BusinessBaseFieldDrawer> | null>(null)
+
 // 字段别名编辑弹窗状态
 const aliasDialogVisible = ref(false)
 const aliasDialogField = ref<BusinessTypeBaseFieldRespVO | null>(null)
@@ -576,17 +591,12 @@ const tabRules: FormRules = {
     { required: false, message: '请选择左侧树分类体系', trigger: 'change' }
   ],
   rightContentBusinessType: [
-    { required: true, message: '请选择右侧业务对象', trigger: 'change' }
+    { required: true, message: '请选择右侧业务对象', trigger: 'blur' }
   ],
   defaultDisplayFields: [
     {
-      validator: (_rule, value, callback) => {
-        // value 包含强制的 name；因此要求至少还有 1 个额外字段
-        if (!value || !Array.isArray(value) || value.length <= 1) {
-          callback(new Error('必须选择至少一个除“名称”以外的显示字段'))
-        } else {
-          callback()
-        }
+      validator: (_rule, _value, callback) => {
+        callback()
       },
       trigger: 'change'
     }
@@ -843,31 +853,6 @@ const initSortable = async () => {
 }
 
 /**
- * 获取分类类型名称
- */
-const getCategoryTypeName = (code: string): string => {
-  const type = categoryTypes.value.find(item => item.value === code)
-  return type ? type.label : code
-}
-
-/**
- * 判断分类体系是否已被其他Tab选择（需要同时匹配分类体系和模式）
- */
-const isCategoryTypeSelected = (categoryTypeCode: string): boolean => {
-  if (!categoryTypeCode) return false
-  
-  // 检查所有已存在的Tab（排除当前正在编辑的Tab）
-  return formData.tabs.some((tab, index) => {
-    // 如果是编辑模式，排除当前正在编辑的Tab
-    if (editingTabIndex.value !== -1 && index === editingTabIndex.value) {
-      return false
-    }
-    // 检查该Tab是否选择了该分类体系，并且模式相同
-    return tab.leftTreeCategoryTypeCode === categoryTypeCode && tab.pattern === editingTab.pattern
-  })
-}
-
-/**
  * 判断业务类型是否已被其他Tab选择（需要同时匹配业务类型和模式）
  */
 const isBusinessTypeSelected = (businessType: string): boolean => {
@@ -880,7 +865,7 @@ const isBusinessTypeSelected = (businessType: string): boolean => {
       return false
     }
     // 检查该Tab是否选择了该业务类型，并且模式相同
-    return tab.rightContentBusinessType === businessType && tab.pattern === editingTab.pattern
+    return tab.leftTreeBusinessType === businessType && tab.pattern === editingTab.pattern
   })
 }
 
@@ -1007,6 +992,29 @@ const handleAliasDialogConfirm = () => {
  */
 const handleAliasDialogCancel = () => {
   aliasDialogVisible.value = false
+}
+
+/**
+ * 打开业务基础字段管理抽屉
+ */
+const handleOpenBaseFieldDrawer = () => {
+  const code = editingTab.rightContentBusinessType
+  if (!code) {
+    ElMessage.warning('请先选择右侧业务对象')
+    return
+  }
+  const businessType = businessTypes.value.find(t => t.value === code)
+  const name = businessType?.label || ''
+  baseFieldDrawerRef.value?.open(code, name)
+}
+
+/**
+ * 业务基础字段管理抽屉内数据变更后刷新列表显示字段
+ */
+const handleBaseFieldDrawerRefresh = () => {
+  if (editingTab.rightContentBusinessType) {
+    loadBaseFields(editingTab.rightContentBusinessType)
+  }
 }
 
 /**
@@ -1278,27 +1286,6 @@ defineExpose({
     font-size: 12px;
     color: #f56c6c;
     line-height: 1.5;
-  }
-
-  // 已选择标签样式
-  :deep(.el-select-dropdown__item) {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    .selected-tag {
-      font-size: 12px;
-      color: #909399;
-        margin-left: 8px;
-    }
-
-    &.is-disabled {
-      .selected-tag {
-        font-size: 10px;
-        color: #c0c4cc;
-        margin-left: 8px;
-      }
-    }
   }
 
   .base-field-label {

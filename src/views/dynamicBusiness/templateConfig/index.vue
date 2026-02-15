@@ -99,13 +99,20 @@ onMounted(async () => {
     configId.value = Number(configIdParam)
     isEditMode.value = true
     await loadPageConfig(Number(configIdParam))
-  } else if (fromParam === 'portal' && parentMenuId.value) {
+  } else if (fromParam === 'portal') {
     // 创建模式：从 portal 页面跳转过来的，自动打开模板选择器
     selectorVisible.value = true
-  } else if (fromParam === 'pages' && parentMenuId.value) {
+  } else if (fromParam === 'pages' ) {
     // 创建模式：从 pages 页面跳转过来的，自动打开模板选择器
     selectorVisible.value = true
   }
+  // } else if (fromParam === 'portal' && parentMenuId.value) {
+  //   // 创建模式：从 portal 页面跳转过来的，自动打开模板选择器
+  //   selectorVisible.value = true
+  // } else if (fromParam === 'pages' && parentMenuId.value) {
+  //   // 创建模式：从 pages 页面跳转过来的，自动打开模板选择器
+  //   selectorVisible.value = true
+  // }
 })
 
 /**

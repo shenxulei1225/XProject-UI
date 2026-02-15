@@ -360,7 +360,8 @@ const handleDeleteEntityWithAlias = async (entity: any) => {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    await handleDeleteEntity(entity)
+    // 跳过 handleDeleteEntity 内部的确认弹框，因为已经在这里确认过了
+    await handleDeleteEntity(entity, true)
   } catch (error) {
     // 取消操作不显示错误
   }

@@ -38,6 +38,7 @@ export function usePageManage() {
 
       // 2. 获取所有 data_management 类型的页面配置
       const allConfigs: PageConfigRespVO[] = await PageConfigApi.getPageConfigListByPageType(PAGE_TYPE_DATA_MANAGEMENT)
+      console.log('[usePageManage] 所有页面配置----->>:', allConfigs)
 
       // 3. 过滤出当前业务类型的页面
       const relatedConfigs = (allConfigs || []).filter((cfg) => {
